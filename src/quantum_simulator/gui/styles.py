@@ -32,15 +32,16 @@ QPushButton:disabled, QPushButton#runButton:disabled {{
 }}
 QPushButton:focus {{ border-color: {ACCENT}; }}
 QLineEdit {{ selection-background-color: {LAVENDER}; selection-color: {INK}; }}
-ArrowSpinBox {{
+QAbstractSpinBox, QComboBox {{
     background: {SURFACE}; color: {INK};
     border: 1px solid #c8bedf; border-radius: 5px; padding-left: 8px;
 }}
-QSpinBox#initialState QLineEdit {{ placeholder-text-color: #60576f; }}
-ArrowSpinBox:focus {{ border-color: {ACCENT}; }}
-ArrowSpinBox:disabled {{ background: #f5f2fa; border-color: {BORDER}; color: #716782; }}
-ArrowSpinBox::up-button {{ subcontrol-position: top right; }}
-ArrowSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QComboBox {{ min-height: 28px; padding-right: 8px; }}
+#initialState QLineEdit {{ placeholder-text-color: #60576f; }}
+QAbstractSpinBox:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
+QAbstractSpinBox:disabled, QComboBox:disabled {{ background: #f5f2fa; border-color: {BORDER}; color: #716782; }}
+QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
+QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; }}
 QGraphicsView, QTableWidget {{ border: 1px solid {BORDER}; border-radius: 5px; }}
 QGraphicsView#circuitGrid QScrollBar, QGraphicsView#circuitGrid::corner {{ background: #f2eff9; }}
 QGraphicsView#circuitGrid QScrollBar:horizontal {{ height: 14px; }}

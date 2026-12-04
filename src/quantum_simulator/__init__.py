@@ -1,9 +1,10 @@
-"""Expose circuits, runs and state vectors for simulations in Python."""
+"""Expose circuits, runs, state vectors and density matrices for simulations in Python."""
 
 from .backend import (
     Circuit,
     CircuitGate,
     ControlledGate,
+    DensityMatrixState,
     GateOperation,
     MatrixGate,
     Outcome,
@@ -15,6 +16,6 @@ from .backend import (
 )
 
 __all__ = [
-    "Circuit", "CircuitGate", "ControlledGate", "GateOperation", "MatrixGate", "Outcome", "PlacedGate",
-    "QuantumState", "RunSettings", "run", "state_to_dict",
+    "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",
+    "PlacedGate", "QuantumState", "RunSettings", "run", "state_to_dict",
 ]

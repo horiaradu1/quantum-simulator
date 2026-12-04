@@ -1,4 +1,4 @@
-"""Define user gates and look up any gate's matrix, label and wire roles in one place.
+"""Define user gates and look up any gate's matrix, label and symbol in one place.
 
 A matrix gate is given by its unitary matrix. A controlled gate adds one control wire before
 the wires of an existing gate. A gate from a circuit applies a sequence of other gates to its own
@@ -16,19 +16,16 @@ from numpy.typing import ArrayLike, NDArray
 
 from .gate_catalog import GATE_CATALOG, GateSpec, WireMark
 from .gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
-from .state import QuantumState
+from .state import MAX_STATE_QUBITS, QuantumState
 
-# A circuit must have at most this many qubits.
-# The limit is checked for every circuit and gate, so a manually edited file fails.
-MAX_QUBITS = 20
+# A circuit can have at most this many qubits, so a manually edited file with more fails to open.
+# Each simulation mode checks its own, lower limit when the circuit runs.
+MAX_QUBITS = 100
+# A wider gate from a circuit could never run.
+MAX_CIRCUIT_GATE_WIRES = MAX_STATE_QUBITS
 MAX_MATRIX_WIRES = 3
 MAX_NAME_LENGTH = 8
 _GATE_NAME = re.compile(rf"[A-Za-z][A-Za-z0-9_]{{0,{MAX_NAME_LENGTH - 1}}}")
-_ORDINALS = (
-    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
-    "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth",
-    "eighteenth", "nineteenth", "twentieth",
-)
 
 
 def validate_gate_name(gate_id: object) -> None:
@@ -127,8 +124,8 @@ class CircuitGate:
 
     def __post_init__(self):
         validate_gate_name(self.gate_id)
-        if type(self.wire_count) is not int or not 1 <= self.wire_count <= MAX_QUBITS:
-            raise ValueError(f"{self.gate_id}: a gate from a circuit acts on 1 to {MAX_QUBITS} wires.")
+        if type(self.wire_count) is not int or not 1 <= self.wire_count <= MAX_CIRCUIT_GATE_WIRES:
+            raise ValueError(f"{self.gate_id}: a gate from a circuit acts on 1 to {MAX_CIRCUIT_GATE_WIRES} wires.")
         object.__setattr__(self, "operations", tuple(self.operations))
         if not self.operations:
             raise ValueError(f"{self.gate_id}: a gate from a circuit needs at least one gate placed in it.")
@@ -275,13 +272,6 @@ def _in_dependency_order(definitions: Iterable[GateDefinition]) -> list[GateDefi
     return ordered
 
 
-def _wire_roles(wire_count: int) -> tuple[str, ...]:
-    """Roles for a gate whose wires have no special meaning: "target", or "first wire", "second wire" and so on."""
-    if wire_count == 1:
-        return ("target",)
-    return tuple(f"{ordinal} wire" for ordinal in _ORDINALS[:wire_count])
-
-
 def _read_matrix(gate_id: object, rows: object) -> list[list[complex]]:
     if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
         raise ValueError(f"{gate_id}: the matrix must be a list of rows.")
@@ -394,11 +384,11 @@ class GateLibrary:
         definition = self._definition(gate_id)
         if isinstance(definition, MatrixGate):
             description = "A custom gate defined by its matrix."
-            return GateSpec(gate_id, _wire_roles(definition.wire_count), description=description)
+            return GateSpec(gate_id, definition.wire_count, description=description)
         if isinstance(definition, CircuitGate):
             labels = [self._label(operation.gate) for operation in definition.operations]
             description = f"Applies {', '.join(labels)} in order."
-            return GateSpec(gate_id, _wire_roles(definition.wire_count), description=description)
+            return GateSpec(gate_id, definition.wire_count, description=description)
         return self._controlled_spec(definition)
 
     def is_builtin(self, gate_id: str) -> bool:
@@ -548,17 +538,17 @@ class GateLibrary:
     def _controlled_spec(self, definition: ControlledGate) -> GateSpec:
         base = self.spec(definition.base)
         gate_id = definition.gate_id
-        wire_roles = ("control", *base.wire_roles)
+        wire_count = base.wire_count + 1
         base_wires = "the last wire" if base.wire_count == 1 else f"the last {base.wire_count} wires"
         description = f"Applies {base.label} to {base_wires} when the control is 1."
 
         if base.symbols is not None:
-            return GateSpec(gate_id, wire_roles, (WireMark.CONTROL, *base.symbols), description)
+            return GateSpec(gate_id, wire_count, (WireMark.CONTROL, *base.symbols), description)
         if base.wire_count == 1:
-            return GateSpec(gate_id, wire_roles, (WireMark.CONTROL, base.label), description)
+            return GateSpec(gate_id, wire_count, (WireMark.CONTROL, base.label), description)
         # A multi-wire base keeps its box, and the new control adds a dot before it.
         return GateSpec(
-            gate_id, wire_roles, description=description,
+            gate_id, wire_count, description=description,
             control_count=base.control_count + 1, box_label=base.box_label or base.label,
         )
 

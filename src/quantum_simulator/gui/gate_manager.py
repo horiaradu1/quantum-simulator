@@ -32,13 +32,6 @@ _PREVIEW_MARGIN = 8
 _MAX_SHOWN_MATRIX_WIRES = 5
 
 
-def _numbered_wires(wire_roles: tuple[str, ...]) -> str:
-    """Number each wire with its role, such as 0 – control, 1 – target."""
-    # The number already gives the order, so "second control" is shown as "control".
-    kinds = [role.split()[-1] for role in wire_roles]
-    return ", ".join(f"{position} – {kind}" for position, kind in enumerate(kinds))
-
-
 def _heading(text: str) -> QLabel:
     label = QLabel(text)
     label.setStyleSheet("font-weight: 600;")
@@ -171,7 +164,7 @@ class GateManagerDialog(QDialog):
         spec = library.spec(gate_id)
         self.title.setText(spec.label)
         self.description.setText(spec.description)
-        self.wires.setText(f"Wires: {_numbered_wires(spec.wire_roles)}")
+        self.wires.setText(f"Wires: {spec.wire_count}")
         self._show_symbol(gate_id, spec.wire_count)
         self._show_matrix(gate_id, spec.wire_count)
         self._show_usage(gate_id)

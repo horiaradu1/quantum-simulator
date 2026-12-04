@@ -6,11 +6,27 @@ Outcome describes one basis state's amplitude and probability.
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from operator import index
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from .gates import gate_matrix
+
+MAX_STATE_QUBITS = 20
+
+type Basis = Literal["computational", "hadamard"]
+BASES: tuple[Basis, ...] = ("computational", "hadamard")
+
+
+def check_basis(basis: object) -> None:
+    if basis not in BASES:
+        raise ValueError('The basis must be "computational" or "hadamard".')
+
+
+def check_probability(p: object) -> None:
+    if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0 <= p <= 1:
+        raise ValueError("The noise probability p must be a number from 0 to 1.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +60,8 @@ class QuantumState:
             raise ValueError("The qubit count must be a positive integer.") from None
         if n_qubits < 1:
             raise ValueError("The qubit count must be a positive integer.")
+        if n_qubits > MAX_STATE_QUBITS:
+            raise ValueError(f"A state vector supports at most {MAX_STATE_QUBITS} qubits, not {n_qubits}.")
 
         self._n_qubits = n_qubits
         self._rng = rng if rng is not None else np.random.default_rng()
@@ -112,18 +130,30 @@ class QuantumState:
         amplitudes_by_wire[selection] = np.moveaxis(updated_by_wire, leading_axes, target_axes)
         self._amplitudes = amplitudes_by_wire.reshape(-1)
 
-    def sample(self) -> str:
-        """Draw a computational basis label without changing the state."""
-        probabilities = self.probabilities
+    def sample(self, basis: Basis = "computational") -> str:
+        """Draw an outcome in the chosen basis without changing the state."""
+        probabilities = np.abs(self._amplitudes_in(basis)) ** 2
         probabilities /= probabilities.sum()
         basis_index = self._rng.choice(probabilities.size, p=probabilities)
         return self._basis_label(basis_index)
 
-    def measure(self) -> str:
-        """Measure the entire register and collapse it to the returned basis label."""
-        basis = self.sample()
-        self.initialize(basis)
-        return basis
+    def measure(self, basis: Basis = "computational") -> str:
+        """Measure the entire register in the chosen basis and collapse it onto the outcome's basis state."""
+        # TODO Measure selected qubits only (task B7). DensityMatrixState.measure already can.
+        outcome = self.sample(basis)
+        self.initialize(outcome)
+        if basis == "hadamard":
+            self._apply_hadamard_to_all()
+        return outcome
+
+    def apply_flip_noise(self, p: float) -> None:
+        """Flip each qubit's bit (X), then its phase (Z), each with probability p."""
+        check_probability(p)
+        for wire in range(self.n_qubits):
+            if self._rng.random() < p:
+                self.apply_gate("X", wire)
+            if self._rng.random() < p:
+                self.apply_gate("Z", wire)
 
     def outcomes(self) -> Iterator[Outcome]:
         """Yield every computational basis outcome, including zero amplitudes."""
@@ -145,6 +175,21 @@ class QuantumState:
         if len(set(wires)) != len(wires):
             raise ValueError("Gate wires must be distinct.")
         return wires
+
+    def _amplitudes_in(self, basis: Basis) -> NDArray[np.complex128]:
+        """Amplitudes indexed by the outcomes of the chosen basis, computed without changing the register."""
+        check_basis(basis)
+        if basis == "computational":
+            return self._amplitudes
+        rotated = QuantumState(self.n_qubits)
+        rotated._amplitudes = self.amplitudes
+        rotated._apply_hadamard_to_all()
+        return rotated._amplitudes
+
+    def _apply_hadamard_to_all(self) -> None:
+        """H maps |+⟩ and |−⟩ to |0⟩ and |1⟩, and back."""
+        for wire in range(self.n_qubits):
+            self.apply_gate("H", wire)
 
     def _basis_label(self, basis_index: int) -> str:
         return format(basis_index, f"0{self.n_qubits}b")

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+
+  <!-- Quantum orbital rings -->
+  <g fill="none" stroke-linecap="round" stroke-width="5.5">
+    <ellipse cx="134" cy="82" rx="72" ry="25" transform="rotate(-27 134 82)" stroke="#9482DE"></ellipse>
+    <ellipse cx="129" cy="83" rx="63" ry="25" transform="rotate(39 129 83)" stroke="#D3C7FA"></ellipse>
+    <ellipse cx="133" cy="79" rx="65" ry="29" transform="rotate(-58 133 79)" stroke="#9482DE"></ellipse>
+  </g>
+
+  <!-- Duck silhouette -->
+  <path fill="#655F80" d="M112 140
+           C89 130 82 113 88 91
+           C95 68 113 60 136 60
+           C159 59 176 74 180 94
+           L183 113
+           C169 126 165 136 174 145
+           C192 158 201 174 198 191
+           C194 219 169 237 130 238
+           C76 240 39 220 29 187
+           C22 166 26 143 34 133
+           C38 127 40 133 47 139
+           C64 153 89 148 112 140Z"></path>
+
+  <!-- Foreground orbital accent -->
+  <path fill="#B5A4F5" d="M103 122
+           C80 96 107 49 136 34
+           C114 53 89 96 103 122Z"></path>
+
+  <!-- Beak -->
+  <path fill="#D3C7FA" d="M172 99
+           C179 88 185 99 197 99
+           C207 101 214 94 218 100
+           C224 109 207 124 185 124
+           C170 124 150 120 155 113
+           C159 108 166 108 172 99Z"></path>
+
+  <!-- Unobstructed eye -->
+  <circle cx="150" cy="91" r="11.5" fill="#FFFFFF"></circle>
+  <circle cx="155.5" cy="89.5" r="8" fill="#353047"></circle>
+  <circle cx="159" cy="85.5" r="2.7" fill="#FFFFFF"></circle>
+
+  <!-- Circuit traces -->
+  <g fill="none" stroke="#AB98F2" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 165 H51 L61 155 H82"></path>
+    <path d="M35 175 H59 L69 166 H90"></path>
+  </g>
+
+  <g fill="#AB98F2">
+    <circle cx="82" cy="155" r="4"></circle>
+    <circle cx="90" cy="166" r="4"></circle>
+  </g>
+
+  <!-- Interconnecting quantum waves -->
+  <g fill="none" stroke-width="5" stroke-linecap="round">
+    <path stroke="#D3C7FA" d="M43 198
+             C67 167 91 184 112 204
+             S151 225 173 199
+             Q184 188 190 195"></path>
+    <path stroke="#9482DE" d="M43 198
+             C70 225 91 210 112 190
+             S151 180 173 204
+             Q183 211 190 200"></path>
+  </g>
+
+  <!-- Colored orbital nodes -->
+  <circle cx="146" cy="26" r="7" fill="#F02032"></circle>
+  <circle cx="69" cy="101" r="6.5" fill="#2356E8"></circle>
+  <circle cx="194" cy="75" r="6.5" fill="#FBC800"></circle>
+
+</svg>

@@ -71,7 +71,7 @@ class TestCircuitFiles(unittest.TestCase):
             "unknown gate": lambda: Circuit(1, "0", (PlacedGate(0, "FOO", (0,)),)),
             "CNOT on one wire": lambda: Circuit(2, "00", (PlacedGate(0, "CNOT", (0,)),)),
             "bad initial bits": lambda: Circuit(2, "2x"),
-            "too many qubits": lambda: Circuit(40, "0" * 40),
+            "too many qubits": lambda: Circuit(101, "0" * 101),
             "undefined base gate": lambda: Circuit(2, "00", definitions=(ControlledGate("CFoo", "Foo", 2),)),
         }
         for case, build in invalid.items():

@@ -26,7 +26,7 @@ from ..backend.circuit import PlacedGate
 from ..backend.gate_catalog import WireMark
 from ..backend.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
-from .styles import ACCENT, BORDER, INK, LAVENDER, SURFACE
+from .styles import ACCENT, BORDER, INK, SURFACE
 
 _MIN_STEPS = 8
 _GRID_LEFT = 64
@@ -46,7 +46,6 @@ _WIRE = QColor("#6d647d")
 _INK = QColor(INK)
 _ACCENT = QColor(ACCENT)
 _GATE_FILL = QColor(SURFACE)
-_PENDING_WIRE = QColor(LAVENDER)
 
 
 class CircuitView(QGraphicsView):
@@ -70,8 +69,7 @@ class CircuitView(QGraphicsView):
         self._steps = _MIN_STEPS
         self._column_count = 0
         self._gates: tuple[PlacedGate, ...] = ()
-        self._pending_step: int | None = None
-        self._pending_wires: tuple[int, ...] = ()
+        self._pending_gate: PlacedGate | None = None
         self._is_dragging_gate = False
         self._highlighted_cell: tuple[int, int] | None = None
 
@@ -108,14 +106,13 @@ class CircuitView(QGraphicsView):
         n_qubits: int,
         gates: Sequence[PlacedGate],
         column_count: int = 0,
-        pending_step: int | None = None,
-        pending_wires: tuple[int, ...] = (),
+        pending_gate: PlacedGate | None = None,
     ) -> None:
+        """Draw the gates. pending_gate is a gate still waiting for wires, drawn on the wires chosen so far."""
         self._n_qubits = n_qubits
         self._column_count = column_count
         self._gates = tuple(gates)
-        self._pending_step = pending_step
-        self._pending_wires = pending_wires
+        self._pending_gate = pending_gate
         self._draw_circuit(self._step_count())
         self._highlight_cell_under_cursor()
 
@@ -150,7 +147,7 @@ class CircuitView(QGraphicsView):
         visible_steps = available_width // _STEP_WIDTH
         last_step = max((gate.step for gate in self._gates), default=-1)
         steps_after_edit = last_step + 2
-        pending_steps = 0 if self._pending_step is None else self._pending_step + 1
+        pending_steps = 0 if self._pending_gate is None else self._pending_gate.step + 1
         return max(_MIN_STEPS, visible_steps, self._column_count, steps_after_edit, pending_steps)
 
     def _draw_circuit(self, steps: int) -> None:
@@ -160,8 +157,8 @@ class CircuitView(QGraphicsView):
 
         scene = self.scene()
         scene.clear()
-        if self._pending_step is not None:
-            x = _GRID_LEFT + self._pending_step * _STEP_WIDTH
+        if self._pending_gate is not None:
+            x = _GRID_LEFT + self._pending_gate.step * _STEP_WIDTH
             scene.addRect(
                 x, _GRID_TOP, _STEP_WIDTH, bottom - _GRID_TOP,
                 QPen(Qt.PenStyle.NoPen), QBrush(QColor("#f4f0ff")),
@@ -169,12 +166,8 @@ class CircuitView(QGraphicsView):
 
         self._draw_grid(right, bottom)
 
-        if self._pending_step is not None:
-            for wire in self._pending_wires:
-                x, y = self.cell_center(self._pending_step, wire).toTuple()
-                scene.addEllipse(
-                    x - 12, y - 12, 24, 24, QPen(_ACCENT, 1.5), QBrush(_PENDING_WIRE),
-                )
+        if self._pending_gate is not None:
+            self._draw_pending_gate(self._pending_gate)
 
         for gate in self._gates:
             self._draw_gate(gate)
@@ -330,6 +323,20 @@ class CircuitView(QGraphicsView):
             self._add_box(spec.label, self.cell_center(gate.step, gate.wires[0]))
         else:
             self._draw_named_box(gate, spec.box_label or spec.label, spec.control_count)
+
+    def _draw_pending_gate(self, gate: PlacedGate) -> None:
+        """Show each chosen wire with the symbol it gets once the gate is placed."""
+        spec = self._library.spec(gate.name)
+        chosen_count = len(gate.wires)
+        if spec.symbols is not None:
+            symbols = spec.symbols[:chosen_count]
+        else:
+            # A boxed gate numbers its wires inside the box, so each chosen wire shows its number.
+            symbols = [
+                WireMark.CONTROL if position < spec.control_count else str(position)
+                for position in range(chosen_count)
+            ]
+        self._draw_symbols(gate, symbols)
 
     def _draw_symbols(self, gate: PlacedGate, symbols: Sequence[WireMark | str]) -> None:
         points = [self.cell_center(gate.step, wire) for wire in gate.wires]

@@ -1,5 +1,9 @@
-"""Run the test suite in topic order and write a Markdown checklist with links to each test."""
+"""Run the test suite in topic order and write a Markdown checklist with links to each test.
 
+Tests that the tracker's "Check your own code" list links to are labelled TO CHECK YOUR OWN CODE.
+"""
+
+import re
 import sys
 import unittest
 from collections import Counter
@@ -19,6 +23,8 @@ _REPORT_ICONS = {
     "EXPECTED FAILURE": "⚠️",
     "UNEXPECTED PASS": "❌",
 }
+_CHECK_LABEL = "TO CHECK YOUR OWN CODE: "
+_TASKS_PATH = Path(__file__).resolve().parents[1] / "docs" / "tasks.md"
 
 
 @dataclass
@@ -31,9 +37,25 @@ class TestReportEntry:
     subtests: list[tuple[str, str, str]] = field(default_factory=list)
 
 
+def _method_name(test) -> str:
+    return test.id().rsplit(".", 1)[-1]
+
+
+def _assignment_check_tests(tasks_path: Path) -> frozenset[str]:
+    """The test methods that the tracker's "Check your own code" list links to in the report."""
+    try:
+        tasks = tasks_path.read_text(encoding="utf-8")
+    except OSError:
+        return frozenset()
+    _, _, checks = tasks.partition("#### Check your own code")
+    # The list ends at the next heading.
+    checks = checks.split("\n#", 1)[0]
+    return frozenset(re.findall(r"test_results\.md#(test_\w+)", checks))
+
+
 def _test_source_url(test, destination: Path) -> str | None:
     test = getattr(test, "test_case", None) or test
-    method_name = test.id().rsplit(".", 1)[-1]
+    method_name = _method_name(test)
     method = getattr(test, method_name, None)
     if method is None:
         return None
@@ -51,6 +73,11 @@ def _test_source_url(test, destination: Path) -> str | None:
     return f"{quote(relative_path)}#L{line}"
 
 
+def _test_anchor(test) -> str:
+    """Name the entry after its test method, so other documents can link to test_results.md#test_name."""
+    return f'<a id="{_method_name(test)}"></a>'
+
+
 def _link_label(label: str, url: str | None) -> str:
     return f"[{label}]({url})" if url else label
 
@@ -66,6 +93,10 @@ class ChecklistResult(unittest.TextTestResult):
         super().__init__(*args, **kwargs)
         self._report_groups: dict[tuple[str, str], dict[unittest.TestCase, TestReportEntry]] = {}
         self._console_section = None
+        self.check_tests: frozenset[str] = frozenset()
+
+    def _check_label(self, test) -> str:
+        return _CHECK_LABEL if _method_name(test) in self.check_tests else ""
 
     def _report(self, test, marker, status, detail=""):
         entry = self._report_entry(test)
@@ -111,10 +142,10 @@ class ChecklistResult(unittest.TextTestResult):
     def _write_console(self, test, marker, status, detail):
         description = test.shortDescription() or str(test)
         try:
-            self.stream.writeln(f"{marker} {description}{detail}")
+            self.stream.writeln(f"{marker} {self._check_label(test)}{description}{detail}")
         except UnicodeEncodeError:
             encoding = self.stream.encoding
-            text = f"{description}{detail}".encode(encoding, errors="backslashreplace")
+            text = f"{self._check_label(test)}{description}{detail}".encode(encoding, errors="backslashreplace")
             self.stream.writeln(f"[{status}] {text.decode(encoding)}")
 
     def addSuccess(self, test):
@@ -180,7 +211,7 @@ class ChecklistResult(unittest.TextTestResult):
                 source = _test_source_url(test, destination)
                 label = _link_label(entry.description, source)
                 icon = _REPORT_ICONS[entry.status]
-                lines.append(f"- {icon} **{label}**{entry.detail}")
+                lines.append(f"- {_test_anchor(test)}{icon} {self._check_label(test)}**{label}**{entry.detail}")
                 for status, description, detail in entry.subtests:
                     subtest_label = _link_label(f"`{description}`", source)
                     lines.append(f"  - {_REPORT_ICONS[status]} {subtest_label}{detail}")
@@ -200,8 +231,14 @@ class ChecklistRunner(unittest.TextTestRunner):
 
     resultclass = ChecklistResult
 
-    def __init__(self, *, stream=None):
+    def __init__(self, *, stream=None, check_tests: frozenset[str] = frozenset()):
         super().__init__(stream=stream, verbosity=0)
+        self.check_tests = check_tests
+
+    def _makeResult(self) -> ChecklistResult:
+        result = super()._makeResult()
+        result.check_tests = self.check_tests
+        return result
 
 
 def _checklist_order(suite: unittest.TestSuite) -> tuple[bool, int]:
@@ -219,7 +256,7 @@ def main() -> int:
     test_directory = Path(__file__).resolve().parent
     discovered = unittest.defaultTestLoader.discover(str(test_directory))
     suite = unittest.TestSuite(sorted(discovered, key=_checklist_order))
-    runner = ChecklistRunner(stream=sys.stdout)
+    runner = ChecklistRunner(stream=sys.stdout, check_tests=_assignment_check_tests(_TASKS_PATH))
     result = runner.run(suite)
     print(result.outcome_summary())
     report_path = test_directory / "test_results.md"

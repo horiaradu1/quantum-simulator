@@ -1,4 +1,4 @@
-"""Test sampling, measurement in two bases, and the state after measurement."""
+"""Test sampling, measurement in the 0/1 and +/- bases, and the state after measurement."""
 
 import unittest
 from math import sqrt
@@ -6,7 +6,7 @@ from math import sqrt
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from quantum_simulator import QuantumState
+from quantum_simulator import DensityMatrixState, QuantumState
 
 STATE_PREPARATION_GATE = [
     [0.6, -0.8],
@@ -34,20 +34,33 @@ class TestMeasurement(unittest.TestCase):
         self.assertEqual(state.measure(), measured)
 
     def test_plus_minus_basis(self):
-        """Measure in the ± basis using H."""
+        """In the +/- basis, |+⟩ reads 0 and |−⟩ reads 1. Sampling and measuring leave either state unchanged."""
         for bits, sign in (("0", 1), ("1", -1)):
             with self.subTest(basis=bits):
                 state = QuantumState(1, rng=np.random.default_rng(2026))
                 state.initialize(bits)
                 state.apply_gate("H", 0)
                 expected = np.array([1, sign]) / sqrt(2)
+
+                self.assertEqual(state.sample(basis="hadamard"), bits)
+                assert_allclose(state.amplitudes, expected)
+                self.assertEqual(state.measure(basis="hadamard"), bits)
                 assert_allclose(state.amplitudes, expected)
 
-                # H maps the +/- basis to 0/1 for the simulator's measurement.
-                state.apply_gate("H", 0)
-                self.assertEqual(state.measure(), bits)
-                state.apply_gate("H", 0)
-                assert_allclose(state.amplitudes, expected)
+    def test_repeated_measurement_in_the_same_basis(self):
+        """Measuring again in the same basis repeats the outcome, for state vectors and density matrices."""
+        for state_class in (QuantumState, DensityMatrixState):
+            for basis in ("computational", "hadamard"):
+                with self.subTest(state=state_class.__name__, basis=basis):
+                    # Both qubits have two possible outcomes in either basis.
+                    state = state_class(2, rng=np.random.default_rng(2026))
+                    state.apply_gate(STATE_PREPARATION_GATE, 0)
+                    state.apply_gate("H", 1)
+                    state.apply_gate("T", 1)
+
+                    first = state.measure(basis=basis)
+                    for _ in range(5):
+                        self.assertEqual(state.measure(basis=basis), first)
 
     def test_sampling(self):
         """Sampling preserves the state."""

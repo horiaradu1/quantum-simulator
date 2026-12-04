@@ -164,10 +164,8 @@ class TestGatePlacement(WindowTestCase):
         window.initial_state.setValue(0b011)
         grid.gate_dropped.emit("TOFFOLI", 0, 0)
         grid.cell_clicked.emit(0, 2)
-        self.assertEqual(window.circuit_hint.text(), "Choose the target.")
 
         grid.cell_clicked.emit(1, 1)
-        self.assertEqual(window.circuit_hint.text(), "Choose the second control.")
         grid.cell_clicked.emit(1, 2)
         grid.cell_clicked.emit(1, 0)
 
@@ -622,20 +620,75 @@ class TestGateManager(WindowTestCase):
         self.assertIn("64×64", dialog.matrix_note.text())
 
 
-class TechnicalTests(WindowTestCase):
-    """Check Run, Measure, error recovery, the qubit limit, and closing a busy window."""
+class TestRunSettings(WindowTestCase):
+    """Choose the simulation, noise and measurement basis, and keep them with the circuit."""
 
-    def test_typed_count_above_twenty_qubits_is_refused(self):
-        """Typing 25 qubits shows a warning and keeps 2 qubits, so no oversized state is built."""
+    def test_density_run_measured_in_plus_minus_basis_and_reopened(self):
+        """A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file."""
+        window = self.window
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+        window.measure_basis.setCurrentIndex(window.measure_basis.findData("hadamard"))
+        window.circuit_view.gate_dropped.emit("H", 0, 0)
+        window.circuit_view.gate_dropped.emit("CNOT", 1, 0)
+        window.circuit_view.gate_dropped.emit("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        table = window.results_table
+        self.assertTrue(table.isColumnHidden(1))
+        rows = [(table.item(row, 0).text(), table.item(row, 2).text()) for row in range(table.rowCount())]
+        self.assertEqual(rows, [("00", "50.00%"), ("11", "50.00%")])
+        # H on both qubits leaves this Bell pair unchanged, so its +/- outcomes agree too.
+        window.measure_button.click()
+        self.assertIn(table.item(0, 0).text(), ("00", "11"))
+        self.assertIn("+/- basis", window.result_summary.text())
+
+        path = self.data_directory / "density.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            window.save_action.trigger()
+        window.new_circuit_action.trigger()
+        self.assertFalse(window.simulation_mode.currentData())
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            window.open_action.trigger()
+        self.assertTrue(window.simulation_mode.currentData())
+        self.assertEqual(window.measure_basis.currentData(), "hadamard")
+
+    def test_noisy_state_vector_run_is_labelled(self):
+        """With p = 1, X then Z follow the gate on every qubit, and the summary says the result is one random run."""
+        window = self.window
+        window.qubit_count.setValue(1)
+        window.noise_probability.setValue(1)
+        window.circuit_view.gate_dropped.emit("X", 0, 0)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        # X makes |1⟩. The certain bit flip returns it to |0⟩, which the phase flip leaves unchanged.
+        self.assertEqual(window.results_table.item(0, 0).text(), "0")
+        self.assertIn("one random noisy run", window.result_summary.text())
+
+
+class TechnicalTests(WindowTestCase):
+    """Check Run, Measure, error recovery, the qubit limits, and closing a busy window."""
+
+    def test_wide_registers_can_be_edited_but_run_reports_the_limit(self):
+        """101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit."""
         window = self.window
         window.qubit_count.lineEdit().selectAll()
         with patch.object(QMessageBox, "warning") as warning:
-            QTest.keyClicks(window.qubit_count, "25")
+            QTest.keyClicks(window.qubit_count, "101")
             QTest.keyClick(window.qubit_count, Qt.Key.Key_Return)
-
         warning.assert_called_once()
-        self.assertEqual(window.qubit_count.value(), 2)
         self.assertEqual(window.session.qubits, 2)
+
+        window.qubit_count.setValue(40)
+        window.initial_state.lineEdit().selectAll()
+        QTest.keyClicks(window.initial_state, "1" + "0" * 38 + "1")
+        self.assertEqual(window.initial_state.value(), 2**39 + 1)
+
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertIn("at most 20 qubits", window.result_summary.text())
+        self.assertFalse(window.measure_button.isEnabled())
 
     def test_run_then_measure(self):
         """Run shows loading, then the Bell pair can be measured."""

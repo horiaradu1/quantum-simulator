@@ -1,8 +1,8 @@
-"""Provide the arrow buttons shared by the qubit count and binary state inputs."""
+"""Provide the arrow buttons shared by the qubit count, binary state and noise inputs."""
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPolygonF
-from PySide6.QtWidgets import QProxyStyle, QSpinBox, QStyle
+from PySide6.QtWidgets import QAbstractSpinBox, QProxyStyle, QSpinBox, QStyle
 
 from .styles import ACCENT
 
@@ -36,11 +36,16 @@ class _SpinArrowStyle(QProxyStyle):
         painter.restore()
 
 
+def use_arrow_style(spin_box: QAbstractSpinBox) -> None:
+    """Draw the spin box's arrows at a consistent size in the accent color."""
+    style = _SpinArrowStyle("Fusion")
+    style.setParent(spin_box)
+    spin_box.setStyle(style)
+
+
 class ArrowSpinBox(QSpinBox):
     """A spin box with arrows drawn at a consistent size."""
 
     def __init__(self):
         super().__init__()
-        style = _SpinArrowStyle("Fusion")
-        style.setParent(self)
-        self.setStyle(style)
+        use_arrow_style(self)

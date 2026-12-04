@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Quik Quak the Quantum Duck</title>
+  <desc id="description">A golden duck with a smiling bill and a violet plus-state ket marking. Three electron orbits arc behind her head.</desc>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(97 49)" fill="none" stroke="#8471BE" stroke-width="2.4">
+      <ellipse rx="47" ry="15" transform="rotate(-12)"/>
+      <ellipse rx="45" ry="15" transform="rotate(42)"/>
+      <ellipse rx="43" ry="15" transform="rotate(-58)"/>
+    </g>
+    <g fill="#574BAD" stroke="#EFE6FF" stroke-width="1.5">
+      <circle cx="51" cy="59" r="4.3"/>
+      <circle cx="64" cy="19" r="4.3"/>
+      <circle cx="120" cy="13" r="4.3"/>
+    </g>
+    <path d="M21 75 C34 85 49 85 61 76 C69 70 70 66 69 59
+             C66 48 68 38 76 31 Q70 28 68 20 Q79 26 88 24
+             Q85 19 86 15 Q94 21 102 23 C119 25 131 37 131 53
+             C132 64 128 75 119 82 Q114 86 108 88
+             C117 96 118 110 107 120
+             C93 133 67 136 48 129 C28 122 17 106 18 88
+             C18 82 19 77 21 75 Z"
+          fill="#FFD65A" stroke="#322951" stroke-width="4.5"/>
+    <path d="M42 92 C52 97 64 96 76 89 C77 102 66 113 55 111
+             C47 110 42 102 42 92 Z" fill="#F2AB39"/>
+    <g transform="translate(82 38) rotate(-13)" fill="none" stroke="#69417C" stroke-width="2.4">
+      <path d="M0 0 V12 M4 6 H10 M7 3 V9 M13 0 L17 6 L13 12"/>
+    </g>
+    <ellipse cx="106" cy="67" rx="8" ry="4.5" fill="#F8AF52"/>
+    <ellipse cx="116" cy="50.5" rx="5.2" ry="6.8" fill="#322951"/>
+    <circle cx="117.6" cy="48.2" r="1.7" fill="#FFF9E5"/>
+    <path d="M125 58 Q130 55 136 57 Q141 59 147 55
+             Q151 54 148 61 C144 70 129 75 121 67 Q118 63 125 58 Z"
+          fill="#FF914E" stroke="#322951" stroke-width="3.5"/>
+    <path d="M126 65 Q134 67 143 62" fill="none" stroke="#AD553F" stroke-width="1.9"/>
+  </g>
+</svg>

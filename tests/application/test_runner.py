@@ -102,15 +102,30 @@ class TestHttpServer(unittest.TestCase):
         amplitudes = [complex(*outcome["amplitude"]) for outcome in body["outcomes"]]
         assert_array_equal(amplitudes, run(circuit).amplitudes)
 
+    def test_density_request_returns_probabilities_and_matrix(self):
+        """A density-matrix run returns each outcome's probability and the matrix, since it has no amplitudes."""
+        status, body = self.post(BELL_DOCUMENT | {"settings": {"density": True}})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["kind"], "density")
+        assert_allclose([outcome["probability"] for outcome in body["outcomes"]], [0.5, 0, 0, 0.5])
+        matrix = np.array([[complex(*entry) for entry in row] for row in body["matrix"]])
+        assert_allclose(matrix, [[0.5, 0, 0, 0.5], [0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0, 0, 0.5]], atol=1e-12)
+
     def test_invalid_requests_return_an_error(self):
-        """Invalid circuits, a negative seed and nonzero noise return status 400 with a message."""
+        """Invalid circuits and settings, and registers too large for the chosen simulation, return status 400."""
         cases = {
             "unknown gate": {"columns": [[{"gate": "CNOT10", "wires": [0, 1]}]]},
             "missing wire": {"columns": [[{"gate": "CNOT", "wires": [0]}]]},
             "wire outside register": {"columns": [[{"gate": "H", "wires": [2]}]]},
             "boolean wire": {"columns": [[{"gate": "X", "wires": [True]}]]},
             "negative seed": {"settings": {"seed": -1, "p": 0}},
-            "noise": {"settings": {"p": 0.1}},
+            "noise above 1": {"settings": {"p": 1.5}},
+            "density not a boolean": {"settings": {"density": "yes"}},
+            "unknown basis": {"settings": {"basis": "z"}},
+            "21 qubits as a state vector": {"qubits": 21, "initial_bits": "0" * 21, "columns": []},
+            "11 qubits as a density matrix": {
+                "qubits": 11, "initial_bits": "0" * 11, "columns": [], "settings": {"density": True},
+            },
         }
         for case, changes in cases.items():
             with self.subTest(case=case):

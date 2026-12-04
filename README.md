@@ -24,8 +24,11 @@ uv run --locked python -c "import quantum_simulator"
 uv run --locked python -m quantum_simulator
 ```
 
-- Set the qubit count and initial bits. Drag gates onto the circuit or select a gate and click a cell. Right-click to remove a gate.
+- Set the qubit count (up to 100) and initial bits. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
 - **Run** shows amplitudes and probabilities. **Measure** collapses the state to one outcome.
+- **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (probabilities only, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
+- **Noise p** gives every qubit a bit flip and then a phase flip after each gate, each with probability p. A state vector shows one random noisy run. A density matrix shows the exact average.
+- **Measure basis** chooses 0/1 or +/-. A +/- outcome reads `0` for `|+⟩` and `1` for `|−⟩`. These settings are saved with the circuit.
 - Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As…** lets you choose a new path.
 - Under **Gates**, enter a matrix for 1–3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save…** also writes a gate file.
 - Use **Manage gates** to inspect gates, save a custom gate to its own file or delete an unused gate.
@@ -45,7 +48,7 @@ for outcome in state.outcomes():
     print(outcome.basis, outcome.amplitude, outcome.probability)
 ```
 
-`run(circuit, settings)` also accepts `RunSettings(seed=...)` with a non-negative integer seed. Noise (`p`) must be 0 until it is implemented.
+`run(circuit, settings)` also accepts `RunSettings(seed=..., p=..., density=..., basis=...)`. `seed` is a non-negative integer that fixes noise and measurement outcomes. `p` is the noise probability from 0 to 1. With `density=True`, `run` returns a `DensityMatrixState`, which offers `probabilities`, `density_matrix()` for all or some qubits, and `fidelity()`. Either state measures in the +/- basis with `measure(basis="hadamard")`.
 
 Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` through its `definitions` argument.
 
@@ -55,7 +58,7 @@ Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` throug
 uv run --locked python -m quantum_simulator.server --port 8000
 ```
 
-POST a circuit document to `/simulate` with a `Content-Length` header. The server accepts JSON bodies up to 1 MiB and returns HTTP 413 for larger requests. The optional `settings` object takes `seed` and `p`.
+POST a circuit document to `/simulate` with a `Content-Length` header. The server accepts JSON bodies up to 1 MiB and returns HTTP 413 for larger requests. The optional `settings` object takes `seed`, `p`, `density` and `basis`, as in the Python API.
 
 ```json
 {
@@ -72,7 +75,7 @@ POST a circuit document to `/simulate` with a `Content-Length` header. The serve
 
 List custom gates in `definitions`. Matrix entries use `[real, imaginary]`. Gates from circuits use `"kind": "circuit_gate"` and list their operations in order, e.g. `{"gate": "H", "wires": [0]}` for H on the first local wire.
 
-The response lists every basis state with its amplitude as `[real, imaginary]` and its probability. An invalid circuit returns status 400 with an `error` message. The server listens on `127.0.0.1` and allows requests from any browser origin.
+The response lists every basis state with its amplitude as `[real, imaginary]` and its probability. With `"density": true`, it has `"kind": "density"`, lists each basis state with its probability only, and adds the `matrix` as rows of `[real, imaginary]` entries. An invalid circuit, or one too large for the chosen simulation, returns status 400 with an `error` message. The server listens on `127.0.0.1` and allows requests from any browser origin.
 
 ## Tests
 

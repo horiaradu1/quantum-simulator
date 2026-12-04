@@ -1,0 +1,65 @@
+"""Test density matrices: gates, the state of one qubit, measuring part of a register, and fidelity."""
+
+import unittest
+from math import sqrt
+
+import numpy as np
+from numpy.testing import assert_allclose
+
+from quantum_simulator import DensityMatrixState, QuantumState
+
+
+def bell_pair(seed=None):
+    state = DensityMatrixState(2, rng=np.random.default_rng(seed))
+    state.apply_gate("H", 0)
+    state.apply_gate("CNOT", 0, 1)
+    return state
+
+
+class TestDensityState(unittest.TestCase):
+    """Check density matrices against the state vectors they describe."""
+
+    def test_gates_match_the_state_vector(self):
+        """Gates on reversed, non-adjacent and controlled wires give |ψ⟩⟨ψ| of the same state vector."""
+        operations = (
+            ("H", (0,), ()),
+            ("T", (2,), (0,)),
+            ("CY", (3, 1), ()),
+            ("SWAP", (0, 3), ()),
+            ("H", (2,), ()),
+        )
+        vector = QuantumState(4)
+        density = DensityMatrixState(4)
+        for gate, wires, controls in operations:
+            vector.apply_gate(gate, *wires, controls=controls)
+            density.apply_gate(gate, *wires, controls=controls)
+
+        amplitudes = vector.amplitudes
+        assert_allclose(density.density_matrix(), np.outer(amplitudes, amplitudes.conj()), atol=1e-12)
+
+    def test_measuring_one_qubit_of_a_bell_pair(self):
+        """Each qubit of a Bell pair alone is maximally mixed. Measuring q0 leaves q1 holding the same bit."""
+        for seed in range(4):
+            with self.subTest(seed=seed):
+                state = bell_pair(seed)
+                assert_allclose(state.density_matrix(1), np.eye(2) / 2, atol=1e-12)
+
+                bit = state.measure(0)
+                expected = np.zeros((2, 2))
+                expected[int(bit), int(bit)] = 1
+                assert_allclose(state.density_matrix(1), expected, atol=1e-12)
+                self.assertEqual(state.measure(1), bit)
+
+    def test_fidelity(self):
+        """A global phase gives fidelity 1. |0⟩ gives 0 against |1⟩, and 1/2 against |+⟩ or the maximally mixed state."""
+        vector = QuantumState(2)
+        vector.apply_gate("H", 0)
+        vector.apply_gate("CNOT", 0, 1)
+        vector.apply_gate("T", 1)
+        density = DensityMatrixState.from_state(vector)
+        self.assertAlmostEqual(density.fidelity(np.exp(0.7j) * vector.amplitudes), 1)
+
+        zero = DensityMatrixState(1)
+        self.assertAlmostEqual(zero.fidelity([0, 1]), 0)
+        self.assertAlmostEqual(zero.fidelity(np.array([1, 1]) / sqrt(2)), 0.5)
+        self.assertAlmostEqual(zero.fidelity(np.eye(2) / 2), 0.5)

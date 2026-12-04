@@ -2,6 +2,7 @@
 
 import sys
 from collections.abc import Iterator
+from dataclasses import replace
 from functools import partial
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -14,6 +15,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
+    QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -34,14 +37,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend import Outcome, QuantumState
+from ..backend import DensityMatrixState, RunSettings
 from ..backend.circuit import MAX_QUBITS
 from ..backend.circuit_file import load_circuit, save_circuit, shared_circuits
+from ..backend.density_state import MAX_DENSITY_QUBITS
 from ..backend.editor import EditorSession, Placement
 from ..backend.gate_file import export_gates, load_gates, save_gates
-from ..backend.gate_library import ClashChoice, GateDefinition, GateLibrary, NameClash, outermost_gates
+from ..backend.gate_library import (
+    MAX_CIRCUIT_GATE_WIRES,
+    ClashChoice,
+    GateDefinition,
+    GateLibrary,
+    NameClash,
+    outermost_gates,
+)
 from ..backend.json_file import DATA_DIRECTORY
-from .arrow_spin_box import ArrowSpinBox
+from ..backend.runner import SimulatedState
+from ..backend.state import MAX_STATE_QUBITS
+from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .circuit_view import CircuitView
 from .flow_layout import FlowLayout
@@ -51,6 +64,11 @@ from .gate_button import GateButton
 from .styles import WINDOW_STYLE
 
 _DISPLAY_TOLERANCE = 1e-12
+_AMPLITUDE_COLUMN = 1
+_BASIS_DESCRIPTIONS = {
+    "computational": "0/1 basis",
+    "hadamard": "+/- basis (0 = |+⟩, 1 = |−⟩)",
+}
 _LOGO_PATH = files("quantum_simulator") / "resources" / "images" / "MScQCLogo.png"
 _LOGO_HEIGHT = 44
 _MINIMUM_SIZE = QSize(720, 560)
@@ -76,6 +94,16 @@ def _section_title(text: str) -> QLabel:
 def _existing_folder(folder: Path) -> str:
     """Where a file dialog starts: the folder if it exists."""
     return str(folder) if folder.is_dir() else ""
+
+
+def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
+    """Each basis label with its amplitude and probability. A density matrix has no amplitudes."""
+    if isinstance(state, DensityMatrixState):
+        for basis_index, probability in enumerate(state.probabilities):
+            yield format(basis_index, f"0{state.n_qubits}b"), None, float(probability)
+    else:
+        for outcome in state.outcomes():
+            yield outcome.basis, outcome.amplitude, outcome.probability
 
 
 class SimulatorWindow(QMainWindow):
@@ -125,6 +153,9 @@ class SimulatorWindow(QMainWindow):
         self.initial_state.valueChanged.connect(self._edit_initial_state)
         self.initial_state.lineEdit().textChanged.connect(self._edit_initial_state)
         self.initial_state.editingFinished.connect(self._update_run_availability)
+        self.simulation_mode.currentIndexChanged.connect(self._change_simulation)
+        self.noise_probability.valueChanged.connect(self._change_simulation)
+        self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
         self._change_qubits(self.qubit_count.value())
 
     def _build_loading_screen(self) -> QFrame:
@@ -193,6 +224,7 @@ class SimulatorWindow(QMainWindow):
     def _build_controls(self) -> QFrame:
         frame, layout = _panel()
         layout.addLayout(self._build_settings_row())
+        layout.addLayout(self._build_run_settings_row())
         layout.addLayout(self._build_gate_palette())
         return frame
 
@@ -233,6 +265,49 @@ class SimulatorWindow(QMainWindow):
         self.measure_button.setMinimumWidth(90)
         self.measure_button.clicked.connect(self._measure)
         controls.addWidget(self.measure_button)
+        return controls
+
+    def _build_run_settings_row(self) -> QHBoxLayout:
+        """Choose how Run simulates and which basis Measure uses. The choices are saved with the circuit."""
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+
+        self.simulation_mode = QComboBox()
+        self.simulation_mode.addItem("State vector", False)
+        self.simulation_mode.addItem("Density matrix", True)
+        self.simulation_mode.setToolTip(
+            f"A state vector shows amplitudes for up to {MAX_STATE_QUBITS} qubits.\n"
+            f"A density matrix shows exact noisy probabilities for up to {MAX_DENSITY_QUBITS} qubits."
+        )
+        simulation_label = QLabel("&Simulation")
+        simulation_label.setBuddy(self.simulation_mode)
+        controls.addWidget(simulation_label)
+        controls.addWidget(self.simulation_mode)
+        controls.addSpacing(8)
+
+        self.noise_probability = QDoubleSpinBox()
+        use_arrow_style(self.noise_probability)
+        self.noise_probability.setRange(0, 1)
+        self.noise_probability.setDecimals(3)
+        self.noise_probability.setSingleStep(0.01)
+        self.noise_probability.setKeyboardTracking(False)
+        self.noise_probability.setMinimumSize(80, 30)
+        self.noise_probability.setToolTip(
+            "After each gate, every qubit gets a bit flip (X) and then a phase flip (Z), each with this probability."
+        )
+        noise_label = QLabel("&Noise p")
+        noise_label.setBuddy(self.noise_probability)
+        controls.addWidget(noise_label)
+        controls.addWidget(self.noise_probability)
+        controls.addStretch()
+
+        self.measure_basis = QComboBox()
+        self.measure_basis.addItem("0/1 (computational)", "computational")
+        self.measure_basis.addItem("+/- (Hadamard)", "hadamard")
+        basis_label = QLabel("Measure &basis")
+        basis_label.setBuddy(self.measure_basis)
+        controls.addWidget(basis_label)
+        controls.addWidget(self.measure_basis)
         return controls
 
     def _build_gate_palette(self) -> QHBoxLayout:
@@ -366,6 +441,29 @@ class SimulatorWindow(QMainWindow):
         self.session.modified = True
         self._invalidate_results()
 
+    def _change_simulation(self) -> None:
+        self._update_run_settings(density=self.simulation_mode.currentData(), p=self.noise_probability.value())
+        self._invalidate_results()
+
+    def _change_measure_basis(self) -> None:
+        self._update_run_settings(basis=self.measure_basis.currentData())
+
+    def _update_run_settings(self, **changes) -> None:
+        """Keep the chosen settings with the circuit, so later runs use them and saving writes them."""
+        self.session.settings = replace(self.session.run_settings, **changes)
+        self.session.modified = True
+
+    def _show_run_settings(self) -> None:
+        settings = self.session.run_settings
+        with (
+            QSignalBlocker(self.simulation_mode),
+            QSignalBlocker(self.noise_probability),
+            QSignalBlocker(self.measure_basis),
+        ):
+            self.simulation_mode.setCurrentIndex(self.simulation_mode.findData(settings.density))
+            self.noise_probability.setValue(settings.p)
+            self.measure_basis.setCurrentIndex(self.measure_basis.findData(settings.basis))
+
     def _update_gate_buttons(self) -> None:
         for gate_id, button in self.gate_buttons.items():
             button.setEnabled(self.session.can_place(gate_id))
@@ -465,6 +563,7 @@ class SimulatorWindow(QMainWindow):
             self.initial_state.setValue(initial_value)
         # An open gate keeps its wire count, so every use of it still fits.
         self.qubit_count.setEnabled(self.session.open_gate is None)
+        self._show_run_settings()
         self._show_title()
         self._add_missing_gate_buttons()
         self._update_gate_buttons()
@@ -643,6 +742,12 @@ class SimulatorWindow(QMainWindow):
                 self, "Define gate from circuit", "Place the gates for the new gate in the circuit first."
             )
             return
+        if self.session.qubits > MAX_CIRCUIT_GATE_WIRES:
+            QMessageBox.warning(
+                self, "Define gate from circuit",
+                f"A gate from a circuit acts on at most {MAX_CIRCUIT_GATE_WIRES} wires. Use fewer qubits.",
+            )
+            return
         dialog = CircuitGateDialog(
             self.session.library, self.session.gate_from_circuit, self.session.qubits, self, self._save_new_gate
         )
@@ -694,15 +799,12 @@ class SimulatorWindow(QMainWindow):
             n_qubits=session.qubits,
             gates=session.gates,
             column_count=session.column_count,
-            pending_step=session.pending_step,
-            pending_wires=session.pending_wires,
+            pending_gate=session.pending_gate,
         )
         self.clear_button.setEnabled(bool(session.gates or session.pending_wires))
-        role = session.pending_role
-        if role is None:
-            self.circuit_hint.setText("Drag gates onto wires. Right-click a gate to remove it.")
-        else:
-            self.circuit_hint.setText(f"Choose the {role}.")
+        self.circuit_hint.setText(
+            "Drag a gate onto a wire and click its other wires in that column. Right-click a gate to remove it."
+        )
 
     def _place_gate(self, step: int, wire: int) -> None:
         placement = self.session.place(step, wire)
@@ -805,33 +907,41 @@ class SimulatorWindow(QMainWindow):
         yield from self._display_results(self.session.result)
         self.measure_button.setEnabled(True)
 
-    def _display_results(self, state: QuantumState) -> Iterator[None]:
+    def _display_results(self, state: SimulatedState) -> Iterator[None]:
+        is_density = isinstance(state, DensityMatrixState)
+        self.results_table.setColumnHidden(_AMPLITUDE_COLUMN, is_density)
+        # TODO Show the density matrix itself (task B9) in the GUI. DensityMatrixState.density_matrix() computes it.
         outcome_count = 0
         self.results_table.setRowCount(2**state.n_qubits)
-        for outcome in state.outcomes():
-            if outcome.magnitude > _DISPLAY_TOLERANCE:
-                self._set_outcome_row(outcome_count, outcome)
+        for basis, amplitude, probability in _result_rows(state):
+            if probability > _DISPLAY_TOLERANCE**2:
+                self._set_outcome_row(outcome_count, basis, amplitude, probability)
                 outcome_count += 1
             yield
         self.results_table.setRowCount(outcome_count)
         label = "outcome" if outcome_count == 1 else "outcomes"
-        self.result_summary.setText(f"{outcome_count} nonzero {label}")
+        summary = f"{outcome_count} nonzero {label}"
+        if self.session.run_settings.p > 0 and not is_density:
+            summary += " from one random noisy run"
+        self.result_summary.setText(summary)
 
     def _measure(self) -> None:
         if self.session.result is None:
             return
 
-        basis = self.session.result.measure()
+        basis = self.session.run_settings.basis
+        bits = self.session.result.measure(basis=basis)
         self.results_table.setRowCount(1)
-        self._set_outcome_row(0, Outcome(basis, 1 + 0j, 1.0))
-        self.result_summary.setText(f"Measured |{basis}⟩")
+        self._set_outcome_row(0, bits, 1 + 0j, 1.0)
+        self.result_summary.setText(f"Measured {bits} in the {_BASIS_DESCRIPTIONS[basis]}")
 
-    def _set_outcome_row(self, row: int, outcome: Outcome) -> None:
-        amplitude = outcome.amplitude
-        amplitude_text = f"{amplitude.real:.4f}"
-        if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
-            amplitude_text += f"{amplitude.imag:+.4f}i"
-        values = (outcome.basis, amplitude_text, f"{outcome.probability:.2%}")
+    def _set_outcome_row(self, row: int, basis: str, amplitude: complex | None, probability: float) -> None:
+        amplitude_text = ""
+        if amplitude is not None:
+            amplitude_text = f"{amplitude.real:.4f}"
+            if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
+                amplitude_text += f"{amplitude.imag:+.4f}i"
+        values = (basis, amplitude_text, f"{probability:.2%}")
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

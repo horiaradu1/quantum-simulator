@@ -1,6 +1,7 @@
 /.venv/
 /dist/
 /data/
+/docs/references/
 __pycache__/
 *.py[cod]
 .pytest_cache/

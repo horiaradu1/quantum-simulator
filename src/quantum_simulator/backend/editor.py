@@ -14,8 +14,7 @@ from .gate_library import (
     NameChooser,
     outermost_gates,
 )
-from .runner import RunSettings, apply_gates, prepare_state
-from .state import QuantumState
+from .runner import RunSettings, SimulatedState, apply_gates, prepare_state
 
 _DEFAULT_GATE = "H"
 
@@ -40,7 +39,7 @@ class EditorSession:
         self.pending_wires: tuple[int, ...] = ()
         self.library = GateLibrary()
         self.settings: RunSettings | None = None
-        self.result: QuantumState | None = None
+        self.result: SimulatedState | None = None
         self.modified = False
         self._saved_files: dict[Path, dict[str, GateDefinition]] = {}
         self.open_gate: str | None = None
@@ -54,11 +53,16 @@ class EditorSession:
         return max(self._column_count, occupied_columns)
 
     @property
-    def pending_role(self) -> str | None:
-        """The wire role the selected gate needs next, or None when no gate is waiting."""
+    def run_settings(self) -> RunSettings:
+        """The settings the next run uses. Without any, the circuit runs as an ideal state vector."""
+        return self.settings or RunSettings()
+
+    @property
+    def pending_gate(self) -> PlacedGate | None:
+        """The selected gate on the wires chosen so far, or None when no gate is waiting for more wires."""
         if self.pending_step is None:
             return None
-        return self.library.spec(self.selected_gate).wire_roles[len(self.pending_wires)]
+        return PlacedGate(self.pending_step, self.selected_gate, self.pending_wires)
 
     def fits(self, gate_id: str) -> bool:
         """Whether the register has enough wires for the gate."""
@@ -320,8 +324,9 @@ class EditorSession:
     def _run_circuit(self, circuit: Circuit, run_number: int) -> Iterator[None]:
         if run_number != self._run_number:
             return
-        state = prepare_state(circuit, self.settings)
-        for _ in apply_gates(state, circuit):
+        settings = self.run_settings
+        state = prepare_state(circuit, settings)
+        for _ in apply_gates(state, circuit, settings.p):
             yield
             if run_number != self._run_number:
                 return

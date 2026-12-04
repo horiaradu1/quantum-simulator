@@ -17,7 +17,7 @@ class WireMark(Enum):
 
 @dataclass(frozen=True)
 class GateSpec:
-    """A gate's palette label, the wire roles an editor asks for, and its circuit symbol.
+    """A gate's palette label, its number of wires, and its circuit symbol.
 
     Each symbol is a mark or the text of a box drawn on that wire, in the gate's wire order.
     A gate without symbols is drawn as a control dot on each of its first control_count wires
@@ -25,59 +25,50 @@ class GateSpec:
     """
 
     label: str
-    wire_roles: tuple[str, ...]
+    wire_count: int
     symbols: tuple[WireMark | str, ...] | None = None
     description: str = ""
     control_count: int = 0
     box_label: str | None = None
 
-    @property
-    def wire_count(self) -> int:
-        return len(self.wire_roles)
-
-
-_TARGET = ("target",)
-_CONTROL_AND_TARGET = ("control", "target")
 
 GATE_CATALOG: dict[str, GateSpec] = {
-    "H": GateSpec("H", _TARGET, description="Hadamard. Maps |0⟩ to |+⟩ and |1⟩ to |−⟩."),
-    "X": GateSpec("X", _TARGET, description="Pauli-X, or NOT. Swaps |0⟩ and |1⟩."),
-    "Y": GateSpec("Y", _TARGET, description="Pauli-Y. Maps |0⟩ to i|1⟩ and |1⟩ to −i|0⟩."),
-    "Z": GateSpec("Z", _TARGET, description="Pauli-Z. Multiplies |1⟩ by −1."),
-    "S": GateSpec("S", _TARGET, description="Phase gate. Multiplies |1⟩ by i."),
-    "T": GateSpec("T", _TARGET, description="T gate. Multiplies |1⟩ by e^(iπ/4)."),
+    "H": GateSpec("H", 1, description="Hadamard. Maps |0⟩ to |+⟩ and |1⟩ to |−⟩."),
+    "X": GateSpec("X", 1, description="Pauli-X, or NOT. Swaps |0⟩ and |1⟩."),
+    "Y": GateSpec("Y", 1, description="Pauli-Y. Maps |0⟩ to i|1⟩ and |1⟩ to −i|0⟩."),
+    "Z": GateSpec("Z", 1, description="Pauli-Z. Multiplies |1⟩ by −1."),
+    "S": GateSpec("S", 1, description="Phase gate. Multiplies |1⟩ by i."),
+    "T": GateSpec("T", 1, description="T gate. Multiplies |1⟩ by e^(iπ/4)."),
     "CNOT": GateSpec(
-        "CNOT", _CONTROL_AND_TARGET, (WireMark.CONTROL, WireMark.NOT),
+        "CNOT", 2, (WireMark.CONTROL, WireMark.NOT),
         description="Controlled-X. Flips the target when the control is 1.",
     ),
     "CH": GateSpec(
-        "CH", _CONTROL_AND_TARGET, (WireMark.CONTROL, "H"),
+        "CH", 2, (WireMark.CONTROL, "H"),
         description="Controlled-H. Applies H to the target when the control is 1.",
     ),
     "CY": GateSpec(
-        "CY", _CONTROL_AND_TARGET, (WireMark.CONTROL, "Y"),
+        "CY", 2, (WireMark.CONTROL, "Y"),
         description="Controlled-Y. Applies Y to the target when the control is 1.",
     ),
     "CZ": GateSpec(
-        "CZ", _CONTROL_AND_TARGET, (WireMark.CONTROL, "Z"),
+        "CZ", 2, (WireMark.CONTROL, "Z"),
         description="Controlled-Z. Multiplies |11⟩ by −1.",
     ),
     "CS": GateSpec(
-        "CS", _CONTROL_AND_TARGET, (WireMark.CONTROL, "S"),
+        "CS", 2, (WireMark.CONTROL, "S"),
         description="Controlled-S. Multiplies |11⟩ by i.",
     ),
     "CT": GateSpec(
-        "CT", _CONTROL_AND_TARGET, (WireMark.CONTROL, "T"),
+        "CT", 2, (WireMark.CONTROL, "T"),
         description="Controlled-T. Multiplies |11⟩ by e^(iπ/4).",
     ),
     "SWAP": GateSpec(
-        "SWAP", ("first wire", "second wire"), (WireMark.SWAP, WireMark.SWAP),
+        "SWAP", 2, (WireMark.SWAP, WireMark.SWAP),
         description="Exchanges the states of its two wires.",
     ),
     "TOFFOLI": GateSpec(
-        "Toffoli",
-        ("first control", "second control", "target"),
-        (WireMark.CONTROL, WireMark.CONTROL, WireMark.NOT),
+        "Toffoli", 3, (WireMark.CONTROL, WireMark.CONTROL, WireMark.NOT),
         description="Controlled-controlled-X. Flips the target when both controls are 1.",
     ),
 }

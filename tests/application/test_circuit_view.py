@@ -106,6 +106,18 @@ class TestGateSymbols(unittest.TestCase):
         self.assertEqual(labels, ["U2"])
         self.assertEqual(wire_marks, {0: "1", 1: "2"})
 
+    def test_unfinished_gate_shows_chosen_wires_as_placed(self):
+        """CU2 waiting for its last wire draws the control dot on q3 and wire number 1 on q0, as the placed gate will."""
+        library = GateLibrary([MatrixGate("U2", np.eye(4)), ControlledGate("CU2", "U2", 3)])
+        view = CircuitView(library=library)
+        self.addCleanup(view.deleteLater)
+        view.render_circuit(n_qubits=_WIRES, gates=[], pending_gate=PlacedGate(0, "CU2", (3, 0)))
+
+        self.assertEqual(len(self.items_at_cell(view, 0, 3, QGraphicsEllipseItem)), 1)
+        self.assertEqual(self.items_at_cell(view, 0, 3, QGraphicsSimpleTextItem), [])
+        target_labels = [item.text() for item in self.items_at_cell(view, 0, 0, QGraphicsSimpleTextItem)]
+        self.assertEqual(target_labels, ["1"])
+
     def test_long_gate_name_wraps_beside_wire_numbers(self):
         """A wide gate name stays fully visible inside its box without covering the wire numbers."""
         name = "WWWWWWWW"
