@@ -4,7 +4,6 @@ from PySide6.QtCore import QMimeData, QPoint, Qt
 from PySide6.QtGui import QDrag, QMouseEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
-
 GATE_MIME_TYPE = "application/x-quantum-simulator-gate"
 
 

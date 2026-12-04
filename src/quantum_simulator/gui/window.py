@@ -10,7 +10,14 @@ from pathlib import Path
 from time import perf_counter
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QFontDatabase, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDesktopServices,
+    QFontDatabase,
+    QIcon,
+    QKeySequence,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -37,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend import DensityMatrixState, RunSettings
+from ..backend import DensityMatrixState
 from ..backend.circuit import MAX_QUBITS
 from ..backend.circuit_file import load_circuit, save_circuit, shared_circuits
 from ..backend.density_state import MAX_DENSITY_QUBITS
@@ -58,9 +65,9 @@ from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .circuit_view import CircuitView
 from .flow_layout import FlowLayout
+from .gate_button import GateButton
 from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from .gate_manager import GateManagerDialog
-from .gate_button import GateButton
 from .styles import WINDOW_STYLE
 
 _DISPLAY_TOLERANCE = 1e-12

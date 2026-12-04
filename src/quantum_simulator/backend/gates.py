@@ -10,7 +10,6 @@ from math import sqrt
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-
 # Single-qubit gates in the basis |0>, |1>.
 _SINGLE_QUBIT_GATES = {
     "X": np.array([
