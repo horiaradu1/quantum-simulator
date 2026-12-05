@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+- GUI improvements for displaying states
+
+## 2026-12-05
+
 - Measure selected wires by clicking their names on the circuit
 - Partial measurement for state vectors
 - `POST /measure` endpoint

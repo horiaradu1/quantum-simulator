@@ -35,7 +35,9 @@ from .gate_button import GATE_MIME_TYPE
 from .styles import ACCENT, BORDER, INK, SURFACE
 
 _MIN_STEPS = 8
-_GRID_LEFT = 64
+_WIRE_LABEL_X = 32
+_INITIAL_STATE_X = 76
+_GRID_LEFT = 96
 _GRID_TOP = 32
 _GRID_PADDING = 16
 _RESULT_WIDTH = 190
@@ -81,6 +83,7 @@ class CircuitView(QGraphicsView):
         self._editable = editable
         self._n_qubits = 0
         self._wire_results: tuple[str, ...] = ()
+        self._initial_bits = ""
         self._noise_marks: dict[tuple[int, int], str] = {}
         self._steps = _MIN_STEPS
         self._column_count = 0
@@ -128,7 +131,7 @@ class CircuitView(QGraphicsView):
 
     def label_center(self, wire: int) -> QPointF:
         """The scene point of a wire's q label, which selects the wire for measurement."""
-        return QPointF(_GRID_LEFT / 2, self.cell_center(0, wire).y())
+        return QPointF(_WIRE_LABEL_X, self.cell_center(0, wire).y())
 
     def toggle_wire(self, wire: int) -> None:
         """Add a wire to the measurement selection, or remove it if it is already selected."""
@@ -158,6 +161,7 @@ class CircuitView(QGraphicsView):
         """
         if self._n_qubits != n_qubits:
             self._wire_results = ()
+            self._initial_bits = ""
             self._noise_marks = {}
         self._n_qubits = n_qubits
         self._focused_label = min(self._focused_label, max(n_qubits - 1, 0))
@@ -182,6 +186,13 @@ class CircuitView(QGraphicsView):
                 marks[line, wire] = marks.get((line, wire), "") + drawn
         if marks != self._noise_marks:
             self._noise_marks = marks
+            self._draw_circuit(self._step_count())
+            self._highlight_under_cursor()
+
+    def set_initial_state(self, bits: str) -> None:
+        """Show the state each wire started in"""
+        if bits != self._initial_bits:
+            self._initial_bits = bits
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
 
@@ -278,6 +289,8 @@ class CircuitView(QGraphicsView):
             y = self.cell_center(0, wire).y()
             scene.addLine(_GRID_LEFT, y, right, y, wire_pen)
             self._draw_wire_label(wire)
+            if self._initial_bits:
+                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, _WIRE)
 
     def _draw_wire_label(self, wire: int) -> None:
         """Draw a wire's q label, filled when the wire is selected for measurement."""

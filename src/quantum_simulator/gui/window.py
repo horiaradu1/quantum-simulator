@@ -919,6 +919,7 @@ class SimulatorWindow(QMainWindow):
         for button in (self.measure_button, self.matrix_button):
             button.setEnabled(False)
         self.circuit_view.set_wire_results(())
+        self.circuit_view.set_initial_state("")
         self.circuit_view.set_noise_flips(())
         self.results_table.setRowCount(0)
         self._update_run_availability()
@@ -986,9 +987,10 @@ class SimulatorWindow(QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Discard
 
-    def _simulate(self, basis: str) -> Iterator[None]:
+    def _simulate(self, initial_bits: str) -> Iterator[None]:
         name = self.session.open_gate or self._circuit_name
-        yield from self.session.run_steps(basis, name)
+        yield from self.session.run_steps(initial_bits, name)
+        self.circuit_view.set_initial_state(initial_bits)
         self.circuit_view.set_noise_flips(self.session.noise_flips)
         yield from self._display_results(self.session.result)
         self.measure_button.setEnabled(True)

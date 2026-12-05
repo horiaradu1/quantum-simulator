@@ -28,14 +28,34 @@ from PySide6.QtWidgets import (
     QTableWidget,
 )
 
-from quantum_simulator.backend import Circuit, ControlledGate, MatrixGate, PlacedGate, QuantumState, RunSettings, run
-from quantum_simulator.backend.circuit_file import load_circuit, save_circuit, shared_circuits
+from quantum_simulator.backend import (
+    Circuit,
+    ControlledGate,
+    MatrixGate,
+    PlacedGate,
+    QuantumState,
+    RunSettings,
+    run,
+)
+from quantum_simulator.backend.circuit_file import (
+    load_circuit,
+    save_circuit,
+    shared_circuits,
+)
 from quantum_simulator.backend.gate_file import load_gates, save_gates
-from quantum_simulator.backend.gate_library import CircuitGate, ClashChoice, GateOperation
+from quantum_simulator.backend.gate_library import (
+    CircuitGate,
+    ClashChoice,
+    GateOperation,
+)
 from quantum_simulator.backend.result_history import run_circuit_file
 from quantum_simulator.gui import result_tools
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
-from quantum_simulator.gui.gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
+from quantum_simulator.gui.gate_dialogs import (
+    CircuitGateDialog,
+    ControlledGateDialog,
+    MatrixGateDialog,
+)
 from quantum_simulator.gui.gate_manager import GateManagerDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.window import SimulatorWindow
@@ -758,6 +778,26 @@ class TestRunSettings(WindowTestCase):
         self.wait_for_editor()
         window.matrix_button.click()
         self.assertIn("up to 5", window.result_summary.text())
+
+    def test_run_shows_each_wire_starting_state(self):
+        """After Run, each wire shows the state it started in beside its name, and an edit clears it."""
+        window = self.window
+        window.initial_state.setValue(0b10)
+        window.circuit_view.gate_dropped.emit("X", 0, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        def starting_states():
+            view = window.circuit_view
+            texts = {}
+            for item in view.scene().items():
+                if isinstance(item, QGraphicsSimpleTextItem) and item.text() in ("|0>", "|1>"):
+                    texts[round(item.sceneBoundingRect().center().y())] = item.text()
+            return [texts.get(round(view.label_center(wire).y())) for wire in range(2)]
+
+        self.assertEqual(starting_states(), ["|1>", "|0>"])
+        window.circuit_view.gate_dropped.emit("H", 1, 0)
+        self.assertEqual(starting_states(), [None, None])
 
     def test_wire_returned_to_zero_reads_zero(self):
         """A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0."""
