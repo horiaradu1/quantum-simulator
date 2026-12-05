@@ -1,6 +1,5 @@
 {
   "kind": "circuit",
-  "version": 1,
   "qubits": 3,
   "initial_bits": "000",
   "columns": [

@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
     QGraphicsSimpleTextItem,
 )
 
-from quantum_simulator.backend.circuit import PlacedGate
-from quantum_simulator.backend.gate_library import ControlledGate, GateLibrary, MatrixGate
+from quantum_simulator.circuits.circuit import PlacedGate
+from quantum_simulator.circuits.gate_library import ControlledGate, GateLibrary, MatrixGate
 from quantum_simulator.gui.circuit_view import CircuitView
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
 

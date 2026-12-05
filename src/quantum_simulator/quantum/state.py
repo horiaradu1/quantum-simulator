@@ -138,7 +138,7 @@ class QuantumState:
 
     @classmethod
     def from_amplitudes(cls, amplitudes: ArrayLike, **settings) -> "QuantumState":
-        """Restore a normalized, full-precision state vector."""
+        """Construct a state from normalized amplitudes in computational basis order."""
         vector = np.asarray(amplitudes, dtype=np.complex128)
         if vector.ndim != 1 or vector.size < 2 or vector.size & (vector.size - 1):
             raise ValueError("Expected a power-of-two state vector.")

@@ -7,16 +7,16 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 from quantum_simulator import Circuit, PlacedGate, QuantumState, run
-from quantum_simulator.backend.expressions import parse_complex
-from quantum_simulator.backend.gate_library import (
+from quantum_simulator.application.gate_expressions import parse_complex
+from quantum_simulator.circuits.gate_library import (
     ClashChoice,
     CircuitGate,
     ControlledGate,
     GateLibrary,
     GateOperation,
     MatrixGate,
-    definition_from_dict,
 )
+from quantum_simulator.serialization.gate_document import definition_from_dict
 
 
 def _hadamard(entry):

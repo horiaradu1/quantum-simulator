@@ -46,13 +46,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend import DensityMatrixState
-from ..backend.circuit import MAX_QUBITS
-from ..backend.circuit_file import load_circuit, save_circuit, shared_circuits
-from ..backend.density_state import MAX_DENSITY_QUBITS
-from ..backend.editor import EditorSession, Placement
-from ..backend.gate_file import export_gates, load_gates, save_gates
-from ..backend.gate_library import (
+from ..application.editor import EditorSession, Placement
+from ..circuits.circuit import MAX_QUBITS
+from ..circuits.gate_library import (
     MAX_CIRCUIT_GATE_WIRES,
     ClashChoice,
     GateDefinition,
@@ -60,10 +56,12 @@ from ..backend.gate_library import (
     NameClash,
     outermost_gates,
 )
-from ..backend.json_file import DATA_DIRECTORY
-from ..backend.result_history import MAX_NAMED_WIRES, describe_outcome
-from ..backend.runner import SimulatedState
-from ..backend.state import MAX_STATE_QUBITS
+from ..quantum import SimulatedState
+from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
+from ..quantum.state import MAX_STATE_QUBITS
+from ..serialization.circuit_file import load_circuit, save_circuit, shared_circuits
+from ..serialization.gate_file import export_gates, load_gates, save_gates
+from ..serialization.json_file import DATA_DIRECTORY
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .circuit_view import CircuitView
@@ -72,6 +70,7 @@ from .flow_layout import FlowLayout
 from .gate_button import GateButton
 from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from .gate_manager import GateManagerDialog
+from .result_labels import MAX_NAMED_WIRES, describe_outcome
 from .result_tools import CompareStatesDialog, MatrixViewer
 from .styles import WINDOW_STYLE
 
@@ -134,7 +133,6 @@ class SimulatorWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Quantum Simulator")
         self.setMinimumSize(_MINIMUM_SIZE)
-        self._fit_to_screen()
         self.setStyleSheet(WINDOW_STYLE)
 
         self.session = EditorSession(qubits=2)
@@ -180,6 +178,8 @@ class SimulatorWindow(QMainWindow):
         self.seed.textChanged.connect(self._change_seed)
         self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
         self._change_qubits(self.qubit_count.value())
+        self.setMinimumWidth(max(self.minimumWidth(), root.minimumSizeHint().width()))
+        self._fit_to_screen()
 
     def _build_loading_screen(self) -> QFrame:
         frame, layout = _panel()
@@ -203,7 +203,7 @@ class SimulatorWindow(QMainWindow):
         width_scale = available.width() / _DESIGN_SIZE.width()
         height_scale = available.height() / _DESIGN_SIZE.height()
         scale = _SCREEN_FRACTION * min(width_scale, height_scale)
-        width = max(_MINIMUM_SIZE.width(), round(_DESIGN_SIZE.width() * scale))
+        width = max(self.minimumWidth(), round(_DESIGN_SIZE.width() * scale))
         height = max(_MINIMUM_SIZE.height(), round(_DESIGN_SIZE.height() * scale))
         self.resize(width, height)
 
@@ -279,6 +279,26 @@ class SimulatorWindow(QMainWindow):
         controls.addWidget(self.initial_state)
         controls.addStretch()
 
+        self.seed = QLineEdit()
+        self.seed.setPlaceholderText("Random")
+        self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
+        self.seed.setFixedWidth(90)
+        self.seed.setMinimumHeight(30)
+        self.seed.setToolTip(
+            "Leave empty for random runs. A number repeats the same noise and measurement outcomes.\n"
+            "The seed used for a random run appears beside this field."
+        )
+        seed_label = QLabel("S&eed")
+        seed_label.setBuddy(self.seed)
+        controls.addWidget(seed_label)
+        controls.addWidget(self.seed)
+        self.last_seed_label = QLabel()
+        self.last_seed_label.setObjectName("hint")
+        self.last_seed_label.setAccessibleName("Last seed")
+        self.last_seed_label.setFixedWidth(self.last_seed_label.fontMetrics().horizontalAdvance("888888"))
+        self.last_seed_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        controls.addWidget(self.last_seed_label)
+
         self.run_button = QPushButton("&Run")
         self.run_button.setObjectName("runButton")
         self.run_button.setMinimumWidth(90)
@@ -340,21 +360,7 @@ class SimulatorWindow(QMainWindow):
             "On: every qubit gets the noise after each gate.\nOff: only the wires the gate acts on get it."
         )
         controls.addWidget(self.idle_noise)
-        controls.addSpacing(8)
 
-        self.seed = QLineEdit()
-        self.seed.setPlaceholderText("Random")
-        self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
-        self.seed.setFixedWidth(90)
-        self.seed.setMinimumHeight(30)
-        self.seed.setToolTip(
-            "Leave empty for random runs. A number repeats the same noise and measurement outcomes.\n"
-            "A random noisy run shows its seed in Results, so you can type it here to replay that run."
-        )
-        seed_label = QLabel("S&eed")
-        seed_label.setBuddy(self.seed)
-        controls.addWidget(seed_label)
-        controls.addWidget(self.seed)
         controls.addStretch()
         return controls
 
@@ -644,6 +650,7 @@ class SimulatorWindow(QMainWindow):
         self.qubit_count.setEnabled(self.session.open_gate is None)
         self.circuit_view.clear_wire_selection()
         self._show_run_settings()
+        self.last_seed_label.clear()
         self._show_title()
         self._add_missing_gate_buttons()
         self._update_gate_buttons()
@@ -993,6 +1000,8 @@ class SimulatorWindow(QMainWindow):
         self.circuit_view.set_initial_state(initial_bits)
         self.circuit_view.set_noise_flips(self.session.noise_flips)
         yield from self._display_results(self.session.result)
+        seed = self.session.results.current.settings.seed
+        self.last_seed_label.setText(str(seed) if self.session.run_settings.seed is None else "")
         self.measure_button.setEnabled(True)
         self.matrix_button.setEnabled(True)
 
@@ -1046,8 +1055,7 @@ class SimulatorWindow(QMainWindow):
             summary += ", exact average over noise"
         elif noisy:
             flip_count = sum(len(drawn) for _, flips in self.session.noise_flips for drawn in flips.values())
-            seed = self.session.results.current.settings.seed
-            summary += f" from one random noisy run with {flip_count} {'flip' if flip_count == 1 else 'flips'}, seed {seed}"
+            summary += f", {flip_count} {'flip' if flip_count == 1 else 'flips'}"
         self.result_summary.setText(summary)
 
     def _show_measure_target(self) -> None:

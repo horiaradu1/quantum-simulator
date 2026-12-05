@@ -4,8 +4,8 @@ from collections.abc import Iterable, Sequence
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from .circuit import FORMAT_VERSION
-from .gate_library import GateDefinition, GateLibrary, definition_from_dict
+from ..circuits.gate_library import GateDefinition, GateLibrary
+from .gate_document import definition_from_dict, definition_to_dict
 from .json_file import read_json, write_json
 
 
@@ -13,8 +13,7 @@ def gate_file_document(definitions: Sequence[GateDefinition]) -> dict:
     """Write the gate file document for these definitions."""
     return {
         "kind": "gate_file",
-        "version": FORMAT_VERSION,
-        "definitions": [definition.to_dict() for definition in definitions],
+        "definitions": [definition_to_dict(definition) for definition in definitions],
     }
 
 
@@ -22,8 +21,6 @@ def definitions_from_document(document: object) -> tuple[GateDefinition, ...]:
     """Read a gate file document. Raise ValueError if it is invalid or uses a gate it does not define."""
     if not isinstance(document, dict) or document.get("kind") != "gate_file":
         raise ValueError('Expected a gate file with "kind": "gate_file".')
-    if type(document.get("version")) is not int or document["version"] != FORMAT_VERSION:
-        raise ValueError(f"Unsupported gate file format version {document.get('version')!r}.")
     entries = document.get("definitions")
     if not isinstance(entries, list):
         raise ValueError('"definitions" must be a list of gate definitions.')

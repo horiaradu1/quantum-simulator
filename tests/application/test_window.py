@@ -2,7 +2,6 @@
 
 import gc
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -28,7 +27,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
 )
 
-from quantum_simulator.backend import (
+from quantum_simulator import (
     Circuit,
     ControlledGate,
     MatrixGate,
@@ -37,18 +36,18 @@ from quantum_simulator.backend import (
     RunSettings,
     run,
 )
-from quantum_simulator.backend.circuit_file import (
+from quantum_simulator.serialization.circuit_file import (
     load_circuit,
     save_circuit,
     shared_circuits,
 )
-from quantum_simulator.backend.gate_file import load_gates, save_gates
-from quantum_simulator.backend.gate_library import (
+from quantum_simulator.serialization.gate_file import load_gates, save_gates
+from quantum_simulator.circuits.gate_library import (
     CircuitGate,
     ClashChoice,
     GateOperation,
 )
-from quantum_simulator.backend.result_history import run_circuit_file
+from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.gui import result_tools
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
 from quantum_simulator.gui.gate_dialogs import (
@@ -475,7 +474,7 @@ class TestGateFiles(WindowTestCase):
         window._add_definition(MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]]))
         broken = self.data_directory / "broken.json"
         broken.write_text(
-            '{"kind": "gate_file", "version": 1, "definitions": '
+            '{"kind": "gate_file", "definitions": '
             '[{"id": "CFoo", "kind": "controlled", "base": "Foo", "wire_count": 2}]}',
             encoding="utf-8",
         )
@@ -846,7 +845,7 @@ class TestRunSettings(WindowTestCase):
         window.run_button.click()
         self.wait_for_editor()
         self.assertEqual(window.results_table.item(0, 0).text(), "01")
-        self.assertIn("one random noisy run with 4 flips", window.result_summary.text())
+        self.assertIn("4 flips", window.result_summary.text())
         self.assertEqual(noise_marks(), ["XZ", "XZ"])
 
         # With idle noise off, q1 is left alone and the bit flip on q0 returns |00>.
@@ -855,7 +854,7 @@ class TestRunSettings(WindowTestCase):
         window.run_button.click()
         self.wait_for_editor()
         self.assertEqual(window.results_table.item(0, 0).text(), "00")
-        self.assertIn("one random noisy run with 2 flips", window.result_summary.text())
+        self.assertIn("2 flips", window.result_summary.text())
         self.assertEqual(noise_marks(), ["XZ"])
 
         window.circuit_view.gate_dropped.emit("H", 1, 0)
@@ -873,20 +872,34 @@ class TestRunSettings(WindowTestCase):
         self.assertTrue(window.idle_noise.isEnabled())
 
     def test_seed_replays_a_noisy_run(self):
-        """A random noisy run names its seed. Typing that seed replays the run, and the seed reopens with the file."""
+        """A random run shows its seed beside the empty input. Typing it replays the run and saves it with the circuit."""
         window = self.window
         window.noise_probability.setValue(0.5)
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         window.circuit_view.gate_dropped.emit("X", 1, 1)
+        run_position = window.run_button.pos()
         window.run_button.click()
         self.wait_for_editor()
-        seed = re.search(r"seed (\d+)", window.result_summary.text()).group(1)
+        seed = str(window.session.results.current.settings.seed)
+        self.assertEqual(window.seed.text(), "")
+        self.assertEqual(window.last_seed_label.text(), seed)
+        self.assertGreater(window.last_seed_label.x(), window.seed.geometry().right())
+        self.assertGreater(window.run_button.x(), window.last_seed_label.geometry().right())
+        self.assertGreater(window.measure_basis.x(), window.run_button.geometry().right())
+        self.assertEqual(window.run_button.geometry().center().y(), window.seed.geometry().center().y())
+        self.assertEqual(window.qubit_count.geometry().center().y(), window.run_button.geometry().center().y())
+        self.assertLess(window.initial_state.geometry().right(), window.seed.x())
+        self.assertLess(window.run_button.y(), window.simulation_mode.y())
+        self.assertEqual(window.run_button.pos(), run_position)
+        self.assertNotIn("seed", window.result_summary.text())
         flips = window.session.noise_flips
         amplitudes = window.session.result.amplitudes
 
         QTest.keyClicks(window.seed, seed)
+        self.assertEqual(window.last_seed_label.text(), seed)
         window.run_button.click()
         self.wait_for_editor()
+        self.assertEqual(window.last_seed_label.text(), "")
         self.assertEqual(window.session.noise_flips, flips)
         assert_array_equal(window.session.result.amplitudes, amplitudes)
 
@@ -1089,7 +1102,7 @@ class TestMeasureAndCompare(WindowTestCase):
             self.assertEqual(dialog.fidelity_value.text(), "1.0000")
 
             self.import_circuit(dialog, first, str(rotation_file))
-            self.assertEqual(first.description.text(), "noisy rotation | imported | 1 qubit | single noisy run, seed 3")
+            self.assertEqual(first.description.text(), "noisy rotation | imported | 1 qubit | noisy state vector, seed 3")
             assert_array_equal(dialog.snapshot(first).state.amplitudes, run(noisy_rotation, settings).amplitudes)
             self.assertEqual(dialog.fidelity_value.text(), "-")
             self.assertIn("A has 1 qubit and B has 2 qubits", dialog.status.text())

@@ -1,20 +1,18 @@
 """Expose circuits, runs, state vectors and density matrices for simulations in Python."""
 
-from .backend import (
-    Circuit,
+from .circuits.circuit import Circuit, PlacedGate
+from .circuits.gate_library import (
     CircuitGate,
     ControlledGate,
-    DensityMatrixState,
     GateOperation,
     MatrixGate,
-    Outcome,
-    PlacedGate,
-    QuantumState,
-    RunSettings,
-    fidelity,
-    run,
-    state_to_dict,
 )
+from .quantum.density_state import DensityMatrixState
+from .quantum.fidelity import fidelity
+from .quantum.state import Outcome, QuantumState
+from .serialization.state_document import state_to_dict
+from .simulation.runner import run
+from .simulation.settings import RunSettings
 
 __all__ = [
     "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",

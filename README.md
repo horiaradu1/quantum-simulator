@@ -30,7 +30,7 @@ uv run --locked python -m quantum_simulator
 - **Density matrix** displays complex entries for up to five qubits. Row <i| and column |j> hold <i|rho|j>. **Compare states...** shows the fidelity of two results. Each side can be the current result, the previous result or an imported circuit. The previous result is the one just before the latest Run or Measure: the last run before an edit, or the state before a measurement. After an edit, the current result is listed as **Last run** until the next run. An imported circuit runs once with its own initial bits, gates and settings and leaves the editor unchanged. Both results must have the same width.
 - **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (probability table, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
 - **Noise p** gives each wire acted on by a gate a bit flip and then a phase flip after each gate, each with probability p. Select **Apply noise to idle qubits** to include every wire. A state vector shows one random noisy run: the circuit marks each drawn flip (X, Z or XZ) on the column line where it happened, and the summary counts them. A flip drawn before a later gate in the same column is marked on that gate's left. A density matrix shows the exact average.
-- **Seed** repeats a run exactly: the same noise and the same measurement outcomes. Leave it empty for random runs. A random noisy run shows its seed in the summary, so typing that number in replays it.
+- **Seed** replays a run. Leave it blank for a random seed.
 - **Basis**, beside Measure, chooses 0/1 or +/-. In Python and HTTP, a +/- outcome reads `0` for `|+>` and `1` for `|->`. These settings are saved with the circuit.
 - Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As...** lets you choose a new path.
 - Under **Gates**, enter a matrix for 1-3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save...** also writes a gate file.
@@ -53,7 +53,7 @@ for outcome in state.outcomes():
 
 `run(circuit, settings)` also accepts `RunSettings(seed=..., p=..., density=..., basis=..., idle_noise=...)`. `seed` is a non-negative integer that fixes noise and measurement outcomes. `p` is the noise probability from 0 to 1. By default, `idle_noise=False` limits the noise to each gate's wires. With `density=True`, `run` returns a `DensityMatrixState`, which offers `probabilities`, `density_matrix()` for all or some qubits, and `fidelity()`. Either state measures in the +/- basis with `measure(basis="hadamard")`.
 
-On either backend, `state.measure(2, 0)` returns two bits ordered q2 then q0. `state.sample(2, 0)` preserves the state. Omitting wires selects all wires. Omitting `basis` uses `RunSettings.basis` (Z by default). `quantum_simulator.fidelity(first, second)` accepts any pair of equal-width simulated states.
+With either state representation, `state.measure(2, 0)` returns two bits ordered q2 then q0. `state.sample(2, 0)` preserves the state. Omitting wires selects all wires. Omitting `basis` uses `RunSettings.basis` (Z by default). `quantum_simulator.fidelity(first, second)` accepts any pair of equal-width simulated states.
 
 Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` through its `definitions` argument.
 
@@ -68,7 +68,6 @@ POST a circuit document to `/simulate` with a `Content-Length` header. The serve
 ```json
 {
   "kind": "circuit",
-  "version": 1,
   "qubits": 2,
   "initial_bits": "00",
   "columns": [
@@ -103,8 +102,12 @@ To run both directly with unittest, use `uv run --locked python -m unittest disc
 
 ## Project layout
 
-- `src/quantum_simulator/backend/` - simulation, gates, circuit editing and file handling
-- `src/quantum_simulator/gui/` - desktop app
+- `src/quantum_simulator/quantum/` - state vectors, density matrices, gate matrices, measurement, noise and fidelity
+- `src/quantum_simulator/circuits/` - circuit layout, custom gate definitions and gate lookup
+- `src/quantum_simulator/simulation/` - run settings, gate execution order and when to apply noise
+- `src/quantum_simulator/serialization/` - JSON documents and file reads and writes for circuits, gates and results
+- `src/quantum_simulator/application/` - editor sessions, result history and running imported circuits
+- `src/quantum_simulator/gui/` - Qt widgets, event handling and display labels
 - `src/quantum_simulator/server.py` - HTTP server
 - `src/quantum_simulator/resources/` - example circuits and images
 - `tests/` - [test suites and runner](#tests)
@@ -112,12 +115,12 @@ To run both directly with unittest, use `uv run --locked python -m unittest disc
 - `data/gates/` - saved gates
 - `pyproject.toml` - package configuration and dependency declarations
 
+The runner takes a circuit and settings and applies operations to a quantum state.
+The desktop app uses the editor session to track runs and measurements.
+The HTTP server calls the runner and converts results through `serialization/`.
+Numeric constructors such as `DensityMatrixState.from_matrix()` validate quantum data.
+The result document decoder handles JSON fields and complex-number encoding.
 
 ## Python tooling (TBD)
 
-We use `uv` so the team can set up the pinned Python version and locked
-dependencies with `uv sync --locked`.
-
-Other common workflows include `pip` + `venv` for package installation
-and isolation, Poetry for dependency locking and packaging, and Conda
-for environments that also need non-Python libraries.
+We use `uv` so the team can set up the pinned Python version and locked dependencies with `uv sync --locked`.

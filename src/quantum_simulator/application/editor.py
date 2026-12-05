@@ -5,8 +5,8 @@ from copy import deepcopy
 from enum import Enum, auto
 from pathlib import Path
 
-from .circuit import Circuit, PlacedGate, execution_order, validate_cell
-from .gate_library import (
+from ..circuits.circuit import Circuit, PlacedGate, execution_order, validate_cell
+from ..circuits.gate_library import (
     CircuitGate,
     GateDefinition,
     GateImport,
@@ -15,9 +15,11 @@ from .gate_library import (
     NameChooser,
     outermost_gates,
 )
-from .result_history import ResultHistory, describe_outcome, with_drawn_seed
-from .runner import RunSettings, SimulatedState, apply_gates, prepare_state
-from .state import Basis
+from ..quantum import SimulatedState
+from ..quantum.state import Basis
+from ..simulation.runner import apply_gates, prepare_state
+from ..simulation.settings import RunSettings, with_drawn_seed
+from .result_history import RecordedMeasurement, ResultHistory
 
 _DEFAULT_GATE = "H"
 
@@ -356,5 +358,5 @@ class EditorSession:
         measured = deepcopy(self.result)
         bits = measured.measure(*wires, basis=basis)
         self.result = measured
-        self.results.record_measurement(measured, describe_outcome(wires, bits, basis, measured.n_qubits))
+        self.results.record_measurement(measured, RecordedMeasurement(tuple(wires), bits, basis))
         return bits

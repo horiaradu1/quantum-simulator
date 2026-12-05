@@ -16,8 +16,8 @@ from quantum_simulator import (
     QuantumState,
     run,
 )
-from quantum_simulator.backend.gate_library import GateLibrary
-from quantum_simulator.backend.gates import controlled, gate_matrix
+from quantum_simulator.circuits.gate_library import GateLibrary
+from quantum_simulator.quantum.gates import controlled, gate_matrix
 
 BELL = CircuitGate("Bell", 2, (GateOperation("H", (0,)), GateOperation("CNOT", (0, 1))))
 

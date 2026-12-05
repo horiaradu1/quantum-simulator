@@ -287,7 +287,7 @@ class DensityMatrixState:
 
     @classmethod
     def from_matrix(cls, matrix: ArrayLike, **settings) -> "DensityMatrixState":
-        """Restore a physical density matrix in computational basis order."""
+        """Construct a state from a physical matrix in computational basis order."""
         matrix = np.asarray(matrix, dtype=np.complex128)
         if matrix.ndim != 2 or not matrix.shape[0]:
             raise ValueError("Expected a square density matrix.")

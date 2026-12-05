@@ -7,14 +7,31 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .backend.measurement_file import measure_document
-from .backend import Circuit, RunSettings, run, state_to_dict
+from .serialization.circuit_document import circuit_from_dict
+from .serialization.settings_document import settings_from_dict
+from .serialization.state_document import state_from_dict, state_to_dict
+from .simulation.runner import run
 
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
+def _measure_document(document: object) -> dict:
+    if not isinstance(document, dict) or not isinstance(document.get("state"), dict):
+        raise ValueError("Provide a state from /simulate or /measure.")
+    wires = ()
+    if "wires" in document:
+        requested = document["wires"]
+        if not isinstance(requested, list) or not requested or any(type(wire) is not int for wire in requested):
+            raise ValueError("Provide an ordered list of integer wires.")
+        wires = tuple(requested)
+
+    state = state_from_dict(document["state"], seed=document.get("seed"))
+    bits = state.measure(*wires, basis=document.get("basis"))
+    return {"outcome": bits, "state": state_to_dict(state)}
+
+
 class SimulationHandler(BaseHTTPRequestHandler):
-    """Answer POST /simulate with the final state of the circuit in the request body."""
+    """Run circuit documents and measure result documents over HTTP."""
 
     def do_POST(self) -> None:
         if self.path not in ("/simulate", "/measure"):
@@ -42,10 +59,10 @@ class SimulationHandler(BaseHTTPRequestHandler):
                 raise ValueError("The request body is shorter than Content-Length.")
             document = json.loads(body)
             if self.path == "/measure":
-                result = measure_document(document)
+                result = _measure_document(document)
             else:
-                circuit = Circuit.from_dict(document)
-                settings = RunSettings.from_dict(document.get("settings"))
+                circuit = circuit_from_dict(document)
+                settings = settings_from_dict(document.get("settings"))
                 result = state_to_dict(run(circuit, settings))
         except ValueError as error:
             self._send_json(400, {"error": str(error)})

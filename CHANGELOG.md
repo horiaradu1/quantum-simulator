@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+- Restructure code into nested folders
+
+## 2026-12-05
+
 - GUI improvements for displaying states
 
 ## 2026-12-05

@@ -28,9 +28,9 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QWidget
 
-from ..backend.circuit import PlacedGate, execution_order
-from ..backend.gate_catalog import WireMark
-from ..backend.gate_library import GateLibrary
+from ..circuits.circuit import PlacedGate, execution_order
+from ..circuits.gate_catalog import WireMark
+from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
 from .styles import ACCENT, BORDER, INK, SURFACE
 

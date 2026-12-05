@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend.circuit import PlacedGate
-from ..backend.editor import EditorSession
-from ..backend.expressions import format_complex
+from ..application.editor import EditorSession
+from ..application.gate_expressions import format_complex
+from ..circuits.circuit import PlacedGate
 from .circuit_view import CircuitView
 
 _GATE_ID_ROLE = Qt.ItemDataRole.UserRole

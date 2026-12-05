@@ -24,8 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend.expressions import format_complex, parse_complex
-from ..backend.gate_library import (
+from ..application.gate_expressions import format_complex, parse_complex
+from ..circuits.gate_library import (
     MAX_MATRIX_WIRES,
     CircuitGate,
     ControlledGate,
@@ -33,7 +33,7 @@ from ..backend.gate_library import (
     GateLibrary,
     MatrixGate,
 )
-from ..backend.gates import unitary_matrix
+from ..quantum.gates import unitary_matrix
 from .arrow_spin_box import ArrowSpinBox
 
 type SaveGate = Callable[[GateDefinition], Iterable[GateDefinition] | None]

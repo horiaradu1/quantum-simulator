@@ -2,7 +2,7 @@
 
 A matrix gate is given by its unitary matrix. A controlled gate adds one control wire before
 the wires of an existing gate. A gate from a circuit applies a sequence of other gates to its own
-wires. All three are written to JSON as definitions with an "id", "kind" and "wire_count".
+wires.
 """
 
 import re
@@ -14,9 +14,9 @@ from typing import ClassVar
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ..quantum.gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
+from ..quantum.state import MAX_STATE_QUBITS, QuantumState
 from .gate_catalog import GATE_CATALOG, GateSpec, WireMark
-from .gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
-from .state import MAX_STATE_QUBITS, QuantumState
 
 # A circuit can have at most this many qubits, so a manually edited file with more fails to open.
 # Each simulation mode checks its own, lower limit when the circuit runs.
@@ -70,10 +70,10 @@ class MatrixGate:
         return f"MatrixGate({self.gate_id!r}, wire_count={self.wire_count})"
 
     def to_dict(self) -> dict:
-        rows = []
-        for row in self.matrix:
-            rows.append([[float(entry.real), float(entry.imag)] for entry in row])
-        return {"id": self.gate_id, "kind": self.kind, "wire_count": self.wire_count, "matrix": rows}
+        """Write this gate definition as a dictionary."""
+        from ..serialization.gate_document import definition_to_dict
+
+        return definition_to_dict(self)
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,10 @@ class ControlledGate:
             raise ValueError(f"{self.gate_id}: a controlled gate acts on at least 2 wires.")
 
     def to_dict(self) -> dict:
-        return {"id": self.gate_id, "kind": self.kind, "wire_count": self.wire_count, "base": self.base}
+        """Write this gate definition as a dictionary."""
+        from ..serialization.gate_document import definition_to_dict
+
+        return definition_to_dict(self)
 
 
 @dataclass(frozen=True)
@@ -140,8 +143,10 @@ class CircuitGate:
                 raise ValueError(f"{self.gate_id}: operation {number} ({operation.gate}) repeats a wire.")
 
     def to_dict(self) -> dict:
-        operations = [{"gate": operation.gate, "wires": list(operation.wires)} for operation in self.operations]
-        return {"id": self.gate_id, "kind": self.kind, "wire_count": self.wire_count, "operations": operations}
+        """Write this gate definition as a dictionary."""
+        from ..serialization.gate_document import definition_to_dict
+
+        return definition_to_dict(self)
 
 
 type GateDefinition = MatrixGate | ControlledGate | CircuitGate
@@ -186,27 +191,6 @@ class GateImport:
     def new_name(self, gate_id: str) -> str:
         """The name an incoming placement or reference to this gate uses after the import."""
         return self.renames.get(gate_id) or self.replaced_by_local.get(gate_id, gate_id)
-
-
-def definition_from_dict(document: object) -> GateDefinition:
-    """Read one gate definition. Raise ValueError with a readable message if it is invalid."""
-    if not isinstance(document, dict):
-        raise ValueError("Each gate definition must be an object.")
-    gate_id = document.get("id")
-    kind = document.get("kind")
-    if kind == "matrix":
-        definition = MatrixGate(gate_id, _read_matrix(gate_id, document.get("matrix")))
-    elif kind == "controlled":
-        definition = ControlledGate(gate_id, document.get("base"), document.get("wire_count"))
-    elif kind == "circuit_gate":
-        operations = _read_operations(gate_id, document.get("operations"))
-        definition = CircuitGate(gate_id, document.get("wire_count"), operations)
-    else:
-        raise ValueError(f"{gate_id}: unknown definition kind {kind!r}.")
-
-    if document.get("wire_count") != definition.wire_count:
-        raise ValueError(f"{gate_id}: wire_count must be {definition.wire_count}.")
-    return definition
 
 
 def renamed(definition: GateDefinition, names: Mapping[str, str]) -> GateDefinition:
@@ -270,34 +254,6 @@ def _in_dependency_order(definitions: Iterable[GateDefinition]) -> list[GateDefi
     for gate_id in by_id:
         visit(gate_id)
     return ordered
-
-
-def _read_matrix(gate_id: object, rows: object) -> list[list[complex]]:
-    if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
-        raise ValueError(f"{gate_id}: the matrix must be a list of rows.")
-    matrix = []
-    for row in rows:
-        matrix.append([_complex_from_pair(gate_id, entry) for entry in row])
-    return matrix
-
-
-def _complex_from_pair(gate_id: object, entry: object) -> complex:
-    is_pair = isinstance(entry, list) and len(entry) == 2
-    if not is_pair or not all(type(part) in (int, float) for part in entry):
-        raise ValueError(f"{gate_id}: each matrix entry must be a [real, imaginary] pair of numbers.")
-    real, imaginary = entry
-    return complex(real, imaginary)
-
-
-def _read_operations(gate_id: object, operations: object) -> tuple[GateOperation, ...]:
-    if not isinstance(operations, list):
-        raise ValueError(f'{gate_id}: "operations" must be a list.')
-    read = []
-    for number, operation in enumerate(operations, start=1):
-        if not isinstance(operation, dict) or not isinstance(operation.get("wires"), list):
-            raise ValueError(f'{gate_id}: operation {number} must be an object with "gate" and "wires".')
-        read.append(GateOperation(operation.get("gate"), tuple(operation["wires"])))
-    return tuple(read)
 
 
 class GateLibrary:

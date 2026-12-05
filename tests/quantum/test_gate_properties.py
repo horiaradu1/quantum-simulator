@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 from numpy.testing import assert_allclose
 
-from quantum_simulator.backend.gates import _GATES
+from quantum_simulator.quantum.gates import _GATES
 
 
 class TestGateProperties(unittest.TestCase):

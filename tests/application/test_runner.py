@@ -19,7 +19,6 @@ from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, creat
 
 BELL_DOCUMENT = {
     "kind": "circuit",
-    "version": 1,
     "qubits": 2,
     "initial_bits": "00",
     "columns": [
@@ -39,11 +38,11 @@ class TestPythonRun(unittest.TestCase):
         circuit = Circuit(1, "0", (PlacedGate(1, "X", (0,)), PlacedGate(0, "H", (0,))))
         assert_allclose(run(circuit).amplitudes, np.array([1, 1]) / sqrt(2))
 
-    def test_backend_and_server_import_without_qt(self):
-        """The backend, editor session and server import while Qt is blocked."""
+    def test_simulator_and_server_import_without_qt(self):
+        """The simulator, editor session and server import while Qt is blocked."""
         script = (
             "import sys; sys.modules['PySide6'] = None; "
-            "import quantum_simulator.backend.editor, quantum_simulator.server"
+            "import quantum_simulator.application.editor, quantum_simulator.server"
         )
         result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -95,14 +94,15 @@ class TestHttpServer(unittest.TestCase):
                 self.assertEqual(status, 200)
                 status, first = self.post({"state": state, "wires": [1], "seed": 5}, "/measure")
                 self.assertEqual(status, 200)
-                status, second = self.post({"state": first["state"], "wires": [0, 1], "seed": 8}, "/measure")
+                status, second = self.post({"state": first["state"], "seed": 8}, "/measure")
                 self.assertEqual(status, 200)
                 self.assertEqual(second["outcome"], first["outcome"] * 2)
                 self.assertEqual(second["state"]["qubits"], 2)
                 if basis == "hadamard":
                     assert_allclose([r["probability"] for r in first["state"]["outcomes"]], [0.25] * 4)
-                status, _ = self.post({"state": state, "wires": [2]}, "/measure")
-                self.assertEqual(status, 400)
+                for invalid_wires in ([], [2]):
+                    status, _ = self.post({"state": state, "wires": invalid_wires}, "/measure")
+                    self.assertEqual(status, 400)
 
     def test_circuit_gate_in_a_request(self):
         """A request defining a Bell gate from a circuit on q3 and q1 gives the same state as the Python definition."""

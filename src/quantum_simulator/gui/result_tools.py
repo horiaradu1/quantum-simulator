@@ -22,9 +22,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend.density_state import DensityMatrixState
-from ..backend.result_history import ResultHistory, ResultSnapshot, run_circuit_file
-from ..backend.runner import fidelity
+from ..application.circuit_run import run_circuit_file
+from ..application.result_history import ResultHistory, ResultSnapshot
+from ..quantum.density_state import DensityMatrixState
+from ..quantum.fidelity import fidelity
+from .result_labels import describe_result
 
 MAX_MATRIX_VIEW_QUBITS = 5
 _ZERO_TOLERANCE = 1e-12
@@ -200,7 +202,7 @@ class CompareStatesDialog(QDialog):
         side.source = source
         with QSignalBlocker(side.picker):
             side.picker.setCurrentIndex(-1 if source is None else side.picker.findData(source))
-        side.description.setText("" if source is None else self._sources[source][1].description())
+        side.description.setText("" if source is None else describe_result(self._sources[source][1]))
 
     def _pick(self, side: ComparisonSide, index: int) -> None:
         choice = side.picker.itemData(index)

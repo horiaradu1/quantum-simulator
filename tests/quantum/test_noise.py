@@ -6,7 +6,7 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 from quantum_simulator import Circuit, PlacedGate, QuantumState, RunSettings, run
-from quantum_simulator.backend.runner import apply_gates, prepare_state
+from quantum_simulator.simulation.runner import apply_gates, prepare_state
 
 
 class TestNoise(unittest.TestCase):

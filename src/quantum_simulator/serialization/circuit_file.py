@@ -5,9 +5,11 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from .circuit import Circuit
+from ..circuits.circuit import Circuit
+from ..simulation.settings import RunSettings
+from .circuit_document import circuit_from_dict, circuit_to_dict
 from .json_file import DATA_DIRECTORY, read_json, write_json
-from .runner import RunSettings
+from .settings_document import settings_from_dict, settings_to_dict
 
 SAVED_CIRCUITS = DATA_DIRECTORY / "circuits"
 _SHARED_CIRCUITS = files("quantum_simulator") / "resources" / "circuits"
@@ -24,18 +26,18 @@ def saved_circuit_path(name: str, directory: Path = SAVED_CIRCUITS) -> Path:
 
 def save_circuit(path: Path, circuit: Circuit, settings: RunSettings | None = None) -> None:
     """Write a circuit file with every custom gate it uses, and any run settings apart from the columns."""
-    document = circuit.to_dict()
+    document = circuit_to_dict(circuit)
     if settings is not None:
-        document["settings"] = settings.to_dict()
+        document["settings"] = settings_to_dict(settings)
     write_json(path, document)
 
 
 def load_circuit(path: Traversable) -> tuple[Circuit, RunSettings | None]:
     """Read a circuit file and its optional settings. Raise ValueError if it cannot be used."""
     document = read_json(path)
-    circuit = Circuit.from_dict(document)
+    circuit = circuit_from_dict(document)
     settings_document = document.get("settings")
-    settings = None if settings_document is None else RunSettings.from_dict(settings_document)
+    settings = None if settings_document is None else settings_from_dict(settings_document)
     return circuit, settings
 
 

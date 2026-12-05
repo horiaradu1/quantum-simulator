@@ -16,14 +16,14 @@ from quantum_simulator import (
     RunSettings,
     run,
 )
-from quantum_simulator.backend.circuit_file import (
+from quantum_simulator.serialization.circuit_file import (
     load_circuit,
     save_circuit,
     shared_circuits,
 )
-from quantum_simulator.backend.editor import EditorSession
-from quantum_simulator.backend.gate_file import export_gates, load_gates
-from quantum_simulator.backend.gate_library import (
+from quantum_simulator.application.editor import EditorSession
+from quantum_simulator.serialization.gate_file import export_gates, load_gates
+from quantum_simulator.circuits.gate_library import (
     ControlledGate,
     GateLibrary,
     MatrixGate,
