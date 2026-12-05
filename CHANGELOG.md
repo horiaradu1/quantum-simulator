@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+- Add name and logo
+- Improve GUI readability for qubits, results, columns
+
+## 2026-12-05
+
 - Restructure code into nested folders
 
 ## 2026-12-05

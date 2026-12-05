@@ -522,24 +522,24 @@ class SimulatorWindow(QMainWindow):
 
     def _edit_initial_state(self) -> None:
         self.session.modified = True
-        self._invalidate_results()
+        self._invalidate_results(keep_display=True)
 
     def _change_simulation(self) -> None:
         self._update_run_settings(density=self.simulation_mode.currentData())
-        self._invalidate_results()
+        self._invalidate_results(keep_display=True)
 
     def _change_noise(self, probability: float) -> None:
         self._update_run_settings(p=probability)
         self.idle_noise.setEnabled(probability > 0)
-        self._invalidate_results()
+        self._invalidate_results(keep_display=True)
 
     def _change_idle_noise(self, applies: bool) -> None:
         self._update_run_settings(idle_noise=applies)
-        self._invalidate_results()
+        self._invalidate_results(keep_display=True)
 
     def _change_seed(self, text: str) -> None:
         self._update_run_settings(seed=int(text) if text else None)
-        self._invalidate_results()
+        self._invalidate_results(keep_display=True)
 
     def _change_measure_basis(self) -> None:
         self._update_run_settings(basis=self.measure_basis.currentData())
@@ -935,22 +935,30 @@ class SimulatorWindow(QMainWindow):
         self._circuit_name = name
         self._show_title()
 
-    def _invalidate_results(self) -> None:
+    def _invalidate_results(self, *, keep_display: bool = False) -> None:
         if self._run_steps is not None:
             self._finish_run()
+            keep_display = False
         self.session.invalidate_result()
-        for button in (self.measure_button, self.matrix_button):
-            button.setEnabled(False)
+        self.measure_button.setEnabled(False)
+        if keep_display and self.results_table.rowCount():
+            summary = self.result_summary.text()
+            if not summary.startswith("Last run"):
+                self.result_summary.setText(f"Last run · {summary}")
+            self._update_run_availability()
+            return
+        self.matrix_button.setEnabled(False)
         self.circuit_view.set_wire_results(())
         self.circuit_view.set_initial_state("")
         self.circuit_view.set_noise_flips(())
         self.results_table.setRowCount(0)
+        self.last_seed_label.clear()
         self._update_run_availability()
 
     def _update_run_availability(self) -> None:
         valid_basis = self.initial_state.hasAcceptableInput()
         self.run_button.setEnabled(valid_basis)
-        if self.session.result is not None:
+        if self.session.result is not None or self.results_table.rowCount():
             return
         if valid_basis:
             self.result_summary.setText("Run the circuit to see results.")
@@ -1023,9 +1031,10 @@ class SimulatorWindow(QMainWindow):
 
     def _view_matrix(self) -> None:
         try:
-            dialog = MatrixViewer(self.session.result, self)
+            dialog = MatrixViewer(self.session.results.current.state, self)
         except ValueError as error:
-            self.result_summary.setText(str(error))
+            prefix = "Last run · " if self.session.result is None else ""
+            self.result_summary.setText(f"{prefix}{error}")
             return
         dialog.exec()
         dialog.deleteLater()

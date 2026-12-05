@@ -96,6 +96,11 @@ class CircuitView(QGraphicsView):
         self._focused_label = 0
         self._shows_label_focus = False
 
+        self._step_header = None
+        self._input_header = None
+        self._output_header = None
+        self._input_column = None
+        self._output_column = None
         self.setScene(QGraphicsScene(self))
         self.setObjectName("circuitGrid")
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -131,7 +136,7 @@ class CircuitView(QGraphicsView):
 
     def label_center(self, wire: int) -> QPointF:
         """The scene point of a wire's q label, which selects the wire for measurement."""
-        return QPointF(_WIRE_LABEL_X, self.cell_center(0, wire).y())
+        return QPointF(self.mapToScene(QPoint()).x() + _WIRE_LABEL_X, self.cell_center(0, wire).y())
 
     def toggle_wire(self, wire: int) -> None:
         """Add a wire to the measurement selection, or remove it if it is already selected."""
@@ -209,10 +214,12 @@ class CircuitView(QGraphicsView):
         steps = self._step_count()
         if self._n_qubits and steps != self._steps:
             self._draw_circuit(steps)
+        self._position_columns()
         self._highlight_under_cursor()
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:
         super().scrollContentsBy(dx, dy)
+        self._position_columns()
         self._highlight_under_cursor()
 
     def wheelEvent(self, event: QWheelEvent) -> None:
@@ -246,6 +253,8 @@ class CircuitView(QGraphicsView):
         bottom = _GRID_TOP + self._n_qubits * _WIRE_HEIGHT
 
         scene = self.scene()
+        self._input_column = self._output_column = None
+        self._step_header = self._input_header = self._output_header = None
         scene.clear()
         if self._pending_gate is not None:
             x = _GRID_LEFT + self._pending_gate.step * _STEP_WIDTH
@@ -264,14 +273,48 @@ class CircuitView(QGraphicsView):
         for (line, wire), label in self._noise_marks.items():
             line_x = _GRID_LEFT + line * _STEP_WIDTH
             self._draw_noise_mark(label, QPointF(line_x, self.cell_center(0, wire).y()))
+        self._step_header = self._pinned_background(right, _GRID_TOP)
+        for step in range(self._steps):
+            x = self.cell_center(step, 0).x()
+            self._add_label(str(step + 1), QPointF(x, _GRID_TOP / 2), 9, _WIRE, parent=self._step_header)
+        self._input_column = self._pinned_background(_GRID_LEFT, bottom + _GRID_PADDING)
+        self._input_header = self._pinned_background(_GRID_LEFT, _GRID_TOP, parent=self._input_column)
+        for wire in range(self._n_qubits):
+            self._draw_wire_label(wire)
+            if self._initial_bits:
+                y = self.cell_center(0, wire).y()
+                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, _WIRE, parent=self._input_column)
         if self._wire_results:
-            center_x = right + _RESULT_WIDTH / 2
-            self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE)
+            self._output_column = self._pinned_background(_RESULT_WIDTH, bottom + _GRID_PADDING)
+            self._output_header = self._pinned_background(_RESULT_WIDTH, _GRID_TOP, parent=self._output_column)
+            center_x = _RESULT_WIDTH / 2
+            self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE, parent=self._output_header)
             for wire, label in enumerate(self._wire_results):
                 y = self.cell_center(0, wire).y()
-                self._add_label(label, QPointF(center_x, y), 11, _ACCENT)
+                self._add_label(label, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
             right += _RESULT_WIDTH
         scene.setSceneRect(0, 0, right + _GRID_PADDING, bottom + _GRID_PADDING)
+        self._position_columns()
+
+    def _pinned_background(self, width: int, height: int, parent=None):
+        path = QPainterPath()
+        path.addRect(0, 0, width, height)
+        column = self.scene().addPath(path, QPen(_GRID, 1), QBrush(_CANVAS))
+        if parent is not None:
+            column.setParentItem(parent)
+        column.setZValue(2 if parent is not None else 1)
+        return column
+
+    def _position_columns(self) -> None:
+        origin = self.mapToScene(QPoint())
+        left = origin.x()
+        for header in (self._step_header, self._input_header, self._output_header):
+            if header is not None:
+                header.setY(origin.y())
+        if self._input_column is not None:
+            self._input_column.setX(left)
+        if self._output_column is not None:
+            self._output_column.setX(left + self.viewport().width() - _RESULT_WIDTH)
 
     def _draw_grid(self, right: int, bottom: int) -> None:
         scene = self.scene()
@@ -280,31 +323,29 @@ class CircuitView(QGraphicsView):
             x = _GRID_LEFT + step * _STEP_WIDTH
             scene.addLine(x, _GRID_TOP, x, bottom, grid_pen)
 
-        for step in range(self._steps):
-            x = self.cell_center(step, 0).x()
-            self._add_label(str(step + 1), QPointF(x, _GRID_TOP / 2), 9, _WIRE)
-
         wire_pen = QPen(_WIRE, 1.25)
         for wire in range(self._n_qubits):
             y = self.cell_center(0, wire).y()
             scene.addLine(_GRID_LEFT, y, right, y, wire_pen)
-            self._draw_wire_label(wire)
-            if self._initial_bits:
-                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, _WIRE)
 
     def _draw_wire_label(self, wire: int) -> None:
         """Draw a wire's q label, filled when the wire is selected for measurement."""
         label = f"q{wire}"
         background = QPainterPath()
-        background.addRoundedRect(self._label_rect(wire), 6, 6)
+        center = QPointF(_WIRE_LABEL_X, self.cell_center(0, wire).y())
+        rect = self._label_rect(wire)
+        rect.moveCenter(center)
+        background.addRoundedRect(rect, 6, 6)
         if wire in self._selected_wires:
             item = self.scene().addPath(background, QPen(_ACCENT, 1.5), QBrush(_ACCENT))
             item.setToolTip(f"Measure without {label}")
-            self._add_label(label, self.label_center(wire), 11, _GATE_FILL)
+            self._add_label(label, center, 11, _GATE_FILL, parent=self._input_column)
         else:
             item = self.scene().addPath(background, QPen(Qt.PenStyle.NoPen), QBrush(Qt.BrushStyle.NoBrush))
             item.setToolTip(f"Measure {label}")
-            self._add_label(label, self.label_center(wire), 11, _WIRE)
+            self._add_label(label, center, 11, _WIRE, parent=self._input_column)
+
+        item.setParentItem(self._input_column)
 
     def _label_rect(self, wire: int) -> QRectF:
         center = self.label_center(wire)
@@ -315,6 +356,9 @@ class CircuitView(QGraphicsView):
 
     def _cell_at(self, position: QPoint) -> tuple[int, int] | None:
         point = self.mapToScene(position)
+        right = self.viewport().width() - (_RESULT_WIDTH if self._wire_results else 0)
+        if position.y() < _GRID_TOP or not _GRID_LEFT <= position.x() < right:
+            return None
         step = floor((point.x() - _GRID_LEFT) / _STEP_WIDTH)
         wire = floor((point.y() - _GRID_TOP) / _WIRE_HEIGHT)
         if 0 <= step < self._steps and 0 <= wire < self._n_qubits:
@@ -327,7 +371,7 @@ class CircuitView(QGraphicsView):
             return None
         point = self.mapToScene(position)
         wire = floor((point.y() - _GRID_TOP) / _WIRE_HEIGHT)
-        if 0 <= point.x() < _GRID_LEFT and 0 <= wire < self._n_qubits:
+        if position.y() >= _GRID_TOP and 0 <= position.x() < _GRID_LEFT and 0 <= wire < self._n_qubits:
             return wire
         return None
 
@@ -377,7 +421,7 @@ class CircuitView(QGraphicsView):
         else:
             self.toggle_wire(self._focused_label)
         self._shows_label_focus = True
-        self.ensureVisible(self._label_rect(self._focused_label))
+        self.ensureVisible(self._label_rect(self._focused_label), 0, _GRID_TOP)
         self.viewport().update()
         event.accept()
 
@@ -487,6 +531,8 @@ class CircuitView(QGraphicsView):
     def drawForeground(self, painter: QPainter, rect: QRectF) -> None:
         super().drawForeground(painter, rect)
         painter.save()
+        visible = self.mapToScene(self.viewport().rect()).boundingRect()
+        painter.setClipRect(visible.adjusted(0, _GRID_TOP, 0, 0))
         fill = QColor(_ACCENT)
         fill.setAlpha(24)
         if self._hovered_label is not None and self._hovered_label not in self._selected_wires:
@@ -498,6 +544,9 @@ class CircuitView(QGraphicsView):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(self._label_rect(self._focused_label).adjusted(-4, -4, 4, 4), 8, 8)
         if self._highlighted_cell is not None:
+            left = self.mapToScene(QPoint()).x() + _GRID_LEFT
+            width = self.viewport().width() - _GRID_LEFT - (_RESULT_WIDTH if self._wire_results else 0)
+            painter.setClipRect(QRectF(left, rect.top(), width, rect.height()), Qt.ClipOperation.IntersectClip)
             center = self.cell_center(*self._highlighted_cell)
             width, height = _STEP_WIDTH - 10, _WIRE_HEIGHT - 10
             outline = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
@@ -638,12 +687,14 @@ class CircuitView(QGraphicsView):
         return font
 
     def _add_label(
-        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None,
-    ) -> None:
+        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None, *, parent=None) -> None:
         font = self._label_font(size)
         if max_width is not None:
             label = QFontMetricsF(font).elidedText(label, Qt.TextElideMode.ElideRight, max_width)
         text = self.scene().addSimpleText(label, font)
+        if parent is not None:
+            text.setParentItem(parent)
+            text.setZValue(1)
         text.setBrush(QBrush(color))
         bounds = text.boundingRect()
         text.setPos(center.x() - bounds.width() / 2, center.y() - bounds.height() / 2)

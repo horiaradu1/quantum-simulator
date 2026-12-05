@@ -132,7 +132,7 @@ class WindowTestCase(unittest.TestCase):
         view = self.window.circuit_view
         labels = {}
         for item in view.scene().items():
-            if hasattr(item, "text") and item.sceneBoundingRect().center().x() > view.sceneRect().right() - 150:
+            if hasattr(item, "text") and item.sceneBoundingRect().center().x() > view.mapToScene(view.viewport().rect().topRight()).x() - 150:
                 labels[item.sceneBoundingRect().center().y()] = item.text()
         return [labels.get(view.cell_center(0, wire).y()) for wire in range(self.window.qubit_count.value())]
 
@@ -316,6 +316,20 @@ class TestCircuitFiles(WindowTestCase):
 
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
             self.window.open_action.trigger()
+        self.window.run_button.click()
+        self.wait_for_editor()
+        view = self.window.circuit_view
+        labels = {item.text(): item for item in view.scene().items() if isinstance(item, QGraphicsSimpleTextItem)}
+        pinned = [labels[name] for name in ("q0", "|0>", "0/1 probabilities", "0")]
+        positions = [view.mapFromScene(item.sceneBoundingRect().center()) for item in pinned]
+        scrollbar = view.horizontalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+        self.assertGreater(scrollbar.value(), 0)
+        self.assertEqual(positions, [view.mapFromScene(item.sceneBoundingRect().center()) for item in pinned])
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=positions[0])
+        self.assertEqual(view.selected_wires, (0,))
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=positions[-1])
+        self.assertEqual(self.window.session.gates, [])
         self.drop_gate("X", 29, 0)
         self.assertEqual(self.window.session.gates, [PlacedGate(29, "X", (0,))])
 
@@ -779,7 +793,7 @@ class TestRunSettings(WindowTestCase):
         self.assertIn("up to 5", window.result_summary.text())
 
     def test_run_shows_each_wire_starting_state(self):
-        """After Run, each wire shows the state it started in beside its name, and an edit clears it."""
+        """Run settings retain the displayed output, while wire and gate edits clear it."""
         window = self.window
         window.initial_state.setValue(0b10)
         window.circuit_view.gate_dropped.emit("X", 0, 1)
@@ -795,8 +809,35 @@ class TestRunSettings(WindowTestCase):
             return [texts.get(round(view.label_center(wire).y())) for wire in range(2)]
 
         self.assertEqual(starting_states(), ["|1>", "|0>"])
-        window.circuit_view.gate_dropped.emit("H", 1, 0)
-        self.assertEqual(starting_states(), [None, None])
+        window.initial_state.setValue(0)
+        window.simulation_mode.setCurrentIndex(1)
+        window.noise_probability.setValue(0.1)
+        self.assertEqual(starting_states(), ["|1>", "|0>"])
+        self.assertEqual(self.wire_results(), ["1", "1"])
+        self.assertEqual(window.results_table.item(0, 0).text(), "11")
+        self.assertTrue(window.result_summary.text().startswith("Last run"))
+        self.assertFalse(window.measure_button.isEnabled())
+        self.assertTrue(window.matrix_button.isEnabled())
+
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(starting_states(), ["|0>", "|0>"])
+        self.assertEqual(len(window.results_table.item(0, 0).text()), 2)
+        self.assertFalse(window.result_summary.text().startswith("Last run"))
+
+        for edit in (
+            lambda: window.qubit_count.setValue(3),
+            lambda: window.qubit_count.setValue(2),
+            lambda: self.drop_gate("H", 1, 0),
+            lambda: self.right_click_cell(1, 0),
+        ):
+            edit()
+            self.assertEqual(starting_states(), [None, None])
+            self.assertEqual(self.wire_results(), [None] * window.qubit_count.value())
+            self.assertEqual(window.results_table.rowCount(), 0)
+            self.assertFalse(window.matrix_button.isEnabled())
+            window.run_button.click()
+            self.wait_for_editor()
 
     def test_wire_returned_to_zero_reads_zero(self):
         """A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0."""
@@ -826,8 +867,8 @@ class TestRunSettings(WindowTestCase):
     def test_noisy_state_vector_run_is_labelled(self):
         """With p = 1, X then Z follow the gate on every qubit, or on its wires only with idle noise off.
 
-        The circuit marks the flips, the summary counts them, an edit clears the marks, and the idle-noise
-        choice reopens with the file.
+        The circuit keeps the last run's flip marks after a settings edit and updates them on the next run.
+        A gate edit clears the marks, and the idle-noise choice reopens with the file.
         """
         window = self.window
         window.qubit_count.setValue(2)
@@ -850,7 +891,7 @@ class TestRunSettings(WindowTestCase):
 
         # With idle noise off, q1 is left alone and the bit flip on q0 returns |00>.
         window.idle_noise.click()
-        self.assertEqual(noise_marks(), [])
+        self.assertEqual(noise_marks(), ["XZ", "XZ"])
         window.run_button.click()
         self.wait_for_editor()
         self.assertEqual(window.results_table.item(0, 0).text(), "00")
