@@ -14,7 +14,6 @@ from pathlib import Path
 from textwrap import indent
 from urllib.parse import quote
 
-
 _REPORT_ICONS = {
     "PASS": "✅",
     "FAIL": "❌",
@@ -165,14 +164,14 @@ class ChecklistResult(unittest.TextTestResult):
         detail = f" (skipped: {reason})"
         parent = getattr(test, "test_case", None)
         if parent is None:
-            self._report(test, "–", "SKIP", detail)
+            self._report(test, "-", "SKIP", detail)
         else:
             self._record_subtest(parent, test, "SKIP", detail)
-            self._write_console(test, "–", "SKIP", detail)
+            self._write_console(test, "-", "SKIP", detail)
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
-        self._report(test, "–", "EXPECTED FAILURE", " (expected failure)")
+        self._report(test, "-", "EXPECTED FAILURE", " (expected failure)")
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)
@@ -200,7 +199,7 @@ class ChecklistResult(unittest.TextTestResult):
     def write_markdown(self, destination: Path) -> None:
         outcome = "✅ Passed" if self.wasSuccessful() else "❌ Failed"
         count = f"{self.testsRun} {'test' if self.testsRun == 1 else 'tests'}"
-        lines = ["# Test results", "", f"**{outcome}** · {count} run", "", self.outcome_summary()]
+        lines = ["# Test results", "", f"**{outcome}** - {count} run", "", self.outcome_summary()]
         previous_section = None
         for (section, title), entries in self._report_groups.items():
             if section != previous_section:

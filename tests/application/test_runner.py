@@ -14,8 +14,10 @@ from urllib.request import Request, urlopen
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from quantum_simulator import Circuit, CircuitGate, GateOperation, PlacedGate, run
+from quantum_simulator import Circuit, CircuitGate, GateOperation, PlacedGate, RunSettings, run
+from quantum_simulator.quantum.density_state import MAX_DENSITY_QUBITS
 from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, create_server
+from quantum_simulator.simulation.shots import shot_steps
 
 BELL_DOCUMENT = {
     "kind": "circuit",
@@ -46,6 +48,46 @@ class TestPythonRun(unittest.TestCase):
         )
         result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class TestShotRuns(unittest.TestCase):
+    """Check how shot batches use the configured basis, noise and seed."""
+
+    def collect_shots(self, circuit, settings, shots):
+        steps = shot_steps(circuit, settings, shots)
+        with self.assertRaises(StopIteration) as finished:
+            while True:
+                next(steps)
+        return finished.exception.value
+
+    def test_shots_use_selected_measurement_basis(self):
+        """H on zero always yields plus in the Hadamard basis in both simulation modes."""
+        circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
+        for density in (False, True):
+            with self.subTest(density=density):
+                result = self.collect_shots(circuit, RunSettings(seed=7, density=density, basis="hadamard"), 23)
+                assert_array_equal(result.counts, [23, 0])
+                assert_allclose(result.exact, [1, 0], atol=1e-12)
+
+    def test_trajectories_draw_fresh_noise_and_replay_by_seed(self):
+        """Noise after Z on zero gives both bit values and the same counts when replayed."""
+        circuit = Circuit(1, "0", (PlacedGate(0, "Z", (0,)),))
+        settings = RunSettings(seed=7, p=0.25)
+        result = self.collect_shots(circuit, settings, 1200)
+        replay = self.collect_shots(circuit, settings, 1200)
+        self.assertEqual(result.counts.sum(), 1200)
+        assert_array_equal(result.counts, replay.counts)
+        assert_allclose(result.exact, [0.75, 0.25])
+        assert_allclose(result.counts / 1200, result.exact, atol=0.05)
+
+    def test_shots_above_density_limit(self):
+        """Wide noisy state-vector circuits still return counts when the exact reference cannot fit."""
+        width = MAX_DENSITY_QUBITS + 1
+        circuit = Circuit(width, "0" * width, (PlacedGate(0, "Z", (0,)),))
+        result = self.collect_shots(circuit, RunSettings(seed=5, p=1), 5)
+        self.assertIsNone(result.exact)
+        self.assertEqual(result.counts.sum(), 5)
+        self.assertEqual(result.counts[2 ** (width - 1)], 5)
 
 
 class TestHttpServer(unittest.TestCase):

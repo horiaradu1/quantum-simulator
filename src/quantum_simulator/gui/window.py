@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -64,6 +65,7 @@ from ..serialization.gate_file import export_gates, load_gates, save_gates
 from ..serialization.json_file import DATA_DIRECTORY
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
+from .bloch_sphere import BlochSphere
 from .circuit_view import CircuitView
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
@@ -72,6 +74,7 @@ from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDia
 from .gate_manager import GateManagerDialog
 from .result_labels import MAX_NAMED_WIRES, describe_outcome
 from .result_tools import CompareStatesDialog, MatrixViewer
+from .shot_plots import ShotPlotsDialog
 from .styles import WINDOW_STYLE
 
 _DISPLAY_TOLERANCE = 1e-12
@@ -452,7 +455,9 @@ class SimulatorWindow(QMainWindow):
         self.compare_button = QPushButton("Compare states...")
         self.compare_button.setToolTip("Compare two results, such as before and after a measurement, by fidelity.")
         self.compare_button.clicked.connect(self._compare_states)
-        for button in (self.matrix_button, self.compare_button):
+        self.shot_plots_button = QPushButton("Simulation plots…")
+        self.shot_plots_button.clicked.connect(self._show_shot_plots)
+        for button in (self.matrix_button, self.compare_button, self.shot_plots_button):
             tools.addWidget(button)
         tools.addStretch()
         layout.addLayout(tools)
@@ -468,8 +473,25 @@ class SimulatorWindow(QMainWindow):
         if sys.platform == "win32":
             font.setFamily("Consolas")
         self.results_table.setFont(font)
-        layout.addWidget(self.results_table, 1)
+        self.bloch_sphere = BlochSphere()
+        self.result_tabs = QTabWidget()
+        self.result_tabs.addTab(self.results_table, "Outcomes")
+        self.result_tabs.addTab(self.bloch_sphere, "Bloch sphere")
+        self.result_tabs.currentChanged.connect(self._size_result_tabs)
+        layout.addWidget(self.result_tabs, 1)
         return frame
+
+    def _size_result_tabs(self) -> None:
+        if self.result_tabs.currentWidget() is self.bloch_sphere:
+            self.result_tabs.setMinimumHeight(190)
+            QTimer.singleShot(0, self, self._fit_bloch_tab)
+        else:
+            self.result_tabs.setMinimumHeight(0)
+            self.setMinimumHeight(_MINIMUM_SIZE.height())
+
+    def _fit_bloch_tab(self) -> None:
+        if self.result_tabs.currentWidget() is self.bloch_sphere:
+            self.setMinimumHeight(max(_MINIMUM_SIZE.height(), self.minimumSizeHint().height()))
 
     def _build_logo(self) -> QToolButton:
         logo = QToolButton()
@@ -944,7 +966,7 @@ class SimulatorWindow(QMainWindow):
         if keep_display and self.results_table.rowCount():
             summary = self.result_summary.text()
             if not summary.startswith("Last run"):
-                self.result_summary.setText(f"Last run · {summary}")
+                self.result_summary.setText(f"Last run - {summary}")
             self._update_run_availability()
             return
         self.matrix_button.setEnabled(False)
@@ -952,12 +974,14 @@ class SimulatorWindow(QMainWindow):
         self.circuit_view.set_initial_state("")
         self.circuit_view.set_noise_flips(())
         self.results_table.setRowCount(0)
+        self.bloch_sphere.set_state(None)
         self.last_seed_label.clear()
         self._update_run_availability()
 
     def _update_run_availability(self) -> None:
         valid_basis = self.initial_state.hasAcceptableInput()
         self.run_button.setEnabled(valid_basis)
+        self.shot_plots_button.setEnabled(valid_basis)
         if self.session.result is not None or self.results_table.rowCount():
             return
         if valid_basis:
@@ -1033,7 +1057,7 @@ class SimulatorWindow(QMainWindow):
         try:
             dialog = MatrixViewer(self.session.results.current.state, self)
         except ValueError as error:
-            prefix = "Last run · " if self.session.result is None else ""
+            prefix = "Last run - " if self.session.result is None else ""
             self.result_summary.setText(f"{prefix}{error}")
             return
         dialog.exec()
@@ -1048,6 +1072,7 @@ class SimulatorWindow(QMainWindow):
         dialog.deleteLater()
 
     def _display_results(self, state: SimulatedState) -> Iterator[None]:
+        self.bloch_sphere.set_state(state)
         is_density = isinstance(state, DensityMatrixState)
         self.results_table.setColumnHidden(_AMPLITUDE_COLUMN, is_density)
         probabilities = state.probabilities
@@ -1082,6 +1107,12 @@ class SimulatorWindow(QMainWindow):
             flip_count = sum(len(drawn) for _, flips in self.session.noise_flips for drawn in flips.values())
             summary += f", {flip_count} {'flip' if flip_count == 1 else 'flips'}"
         self.result_summary.setText(summary)
+
+    def _show_shot_plots(self) -> None:
+        circuit = self.session.circuit(self.initial_state.text())
+        dialog = ShotPlotsDialog(circuit, self.session.run_settings, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _show_measure_target(self) -> None:
         """Name the selected wires on Measure, top to bottom, or count them when the names do not fit."""

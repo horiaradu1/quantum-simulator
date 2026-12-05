@@ -11,6 +11,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from . import bloch
 from .gates import gate_matrix
 
 MAX_STATE_QUBITS = 20
@@ -86,6 +87,16 @@ class QuantumState:
     @property
     def probabilities(self) -> NDArray[np.float64]:
         return np.abs(self._amplitudes) ** 2
+
+    def bloch_vector(self, wire: int) -> tuple[float, float, float]:
+        """Return the Bloch coordinates of one wire."""
+        return bloch.bloch_vector(self, wire)
+
+    def density_matrix(self, wire: int) -> NDArray[np.complex128]:
+        """Return one wire's reduced matrix, tracing out the other wires."""
+        wires = self._validate_wires((wire,))
+        _, groups = self._measurement_groups(wires, "computational")
+        return groups @ groups.conj().T
 
     def initialize(self, bits: str | Iterable[int]) -> None:
         """Reset the register to a computational basis state."""
@@ -175,15 +186,26 @@ class QuantumState:
             pairs[1] = (zero - one) / np.sqrt(2)
         return tensor.reshape(groups.shape)
 
+    def probabilities_of(self, *qubits: int, basis: Basis = "computational") -> NDArray[np.float64]:
+        """Return the measurement probabilities of the listed wires, or all wires if omitted."""
+        wires, basis = self._measurement_selection(qubits, basis)
+        _, groups = self._measurement_groups(wires, basis)
+        return self._measurement_weights(groups)
+
     def sample(self, *qubits: int, basis: Basis | None = None) -> str:
         """Sample ordered wires in the selected basis, preserving the register."""
         wires, basis = self._measurement_selection(qubits, basis)
         _, groups = self._measurement_groups(wires, basis)
         return self._draw(groups, len(wires))
 
-    def _draw(self, groups, width):
+    @staticmethod
+    def _measurement_weights(groups):
         weights = (np.abs(groups) ** 2).sum(axis=1)
-        outcome = self._rng.choice(len(weights), p=weights / weights.sum())
+        return weights / weights.sum()
+
+    def _draw(self, groups, width):
+        weights = self._measurement_weights(groups)
+        outcome = self._rng.choice(len(weights), p=weights)
         return format(outcome, f"0{width}b")
 
     def measure(self, *qubits: int, basis: Basis | None = None) -> str:

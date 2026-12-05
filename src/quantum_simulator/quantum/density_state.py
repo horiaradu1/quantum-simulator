@@ -5,13 +5,13 @@ is limited to MAX_DENSITY_QUBITS qubits.
 """
 
 from collections.abc import Iterable, Sequence
-from functools import reduce
 from operator import index
 from string import ascii_letters
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from . import bloch
 from .gates import gate_matrix
 from .state import Basis, QuantumState, check_basis, check_probability
 
@@ -127,6 +127,10 @@ class DensityMatrixState:
         """The reduced 2x2 matrix of every qubit, in wire order."""
         return [self.density_matrix(wire) for wire in range(self.n_qubits)]
 
+    def bloch_vector(self, wire: int) -> tuple[float, float, float]:
+        """Return the Bloch coordinates of one wire, tracing out the other wires."""
+        return bloch.bloch_vector(self, wire)
+
     def apply_gate(self, gate: str | ArrayLike, *qubits: int, controls: Iterable[int] = ()) -> None:
         """Apply a named gate or unitary matrix, with the same wire rules as QuantumState.apply_gate."""
         gate_wires = self._validate_wires(qubits)
@@ -203,10 +207,16 @@ class DensityMatrixState:
         """
         check_basis(basis)
         wires = self._measured_wires(qubits)
+        if basis == "computational" and not qubits:
+            return self._normalized(self.probabilities)
         reduced = self.density_matrix(*wires)
         if basis == "hadamard":
-            hadamards = reduce(np.kron, [gate_matrix("H", 1)] * len(wires))
-            reduced = hadamards @ reduced @ hadamards.conj().T
+            wire_count = len(wires)
+            tensor = reduced.reshape((2,) * (2 * wire_count))
+            hadamard = gate_matrix("H", 1)
+            for wire in range(wire_count):
+                _apply_to_axes(tensor, hadamard, (wire,))
+                _apply_to_axes(tensor, hadamard, (wire_count + wire,))
         return self._normalized(np.real(np.diag(reduced)))
 
     def sample(self, *qubits: int, basis: Basis | None = None) -> str:

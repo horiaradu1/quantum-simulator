@@ -51,6 +51,7 @@ from quantum_simulator.gui.gate_dialogs import (
 )
 from quantum_simulator.gui.gate_manager import GateManagerDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
+from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.gui.window import SimulatorWindow
 from quantum_simulator.serialization.circuit_file import (
     load_circuit,
@@ -952,6 +953,69 @@ class TestRunSettings(WindowTestCase):
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
             window.open_action.trigger()
         self.assertEqual(window.seed.text(), seed)
+
+
+class TestResultPlots(WindowTestCase):
+    """Inspect Bloch states and run shot batches through the desktop controls."""
+
+    def test_select_qubit_and_measure_with_bloch_sphere_open(self):
+        """Switch between an entangled wire and a pure wire, then see the measured state."""
+        window = self.window
+        window.seed.setText("7")
+        window.qubit_count.setValue(3)
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        sphere = window.bloch_sphere
+        window.result_tabs.setCurrentWidget(sphere)
+        self.assertTrue(sphere.canvas.isVisible())
+        self.assertEqual(sphere.coordinates.text(), "X 0.000   Y 0.000   Z 0.000")
+        sphere.wire.setCurrentText("q2")
+        self.assertEqual(sphere.coordinates.text(), "X 0.000   Y 0.000   Z 1.000")
+        sphere.wire.setCurrentText("q0")
+        self.click_wire_label(0)
+        window.measure_button.click()
+        bit = window.result_summary.text().removeprefix("Measured q0 = ")[0]
+        self.assertEqual(sphere.coordinates.text(), f"X 0.000   Y 0.000   Z {1 - 2 * int(bit):.3f}")
+
+        self.right_click_cell(0, 0)
+        self.assertFalse(sphere.canvas.isVisible())
+        self.assertFalse(sphere.wire.isEnabled())
+
+    def test_shot_plot_compares_bell_outcomes(self):
+        """The shot window plots exact and sampled Bell probabilities and preserves the editor result."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+        original = window.session.result
+
+        def run_and_inspect(dialog):
+            dialog.show()
+            dialog.shots.setValue(40)
+            dialog.run_button.click()
+            deadline = perf_counter() + 5
+            while not dialog.run_button.isEnabled() and perf_counter() < deadline:
+                QTest.qWait(10)
+            self.assertTrue(dialog.run_button.isEnabled())
+            self.assertIn("40 shots", dialog.summary.text())
+            axes, = dialog.canvas.figure.axes
+            exact, observed = axes.containers
+            assert_allclose([bar.get_height() for bar in exact], [0.5, 0.5])
+            self.assertAlmostEqual(sum(bar.get_height() for bar in observed), 1)
+            for label, bits, bar in zip(axes.get_xticklabels(), ("00", "11"), observed):
+                self.assertEqual(label.get_text(), f"{bits} ({round(40 * bar.get_height())})")
+            dialog.reject()
+
+        with patch.object(ShotPlotsDialog, "exec", run_and_inspect):
+            window.shot_plots_button.click()
+        self.assertIs(window.session.result, original)
+        self.assertTrue(window.measure_button.isEnabled())
 
 
 class TestMeasureAndCompare(WindowTestCase):
