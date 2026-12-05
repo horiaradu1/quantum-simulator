@@ -80,8 +80,11 @@ _BASIS_DESCRIPTIONS = {
     "computational": "0/1 basis",
     "hadamard": "+/- basis",
 }
-_LOGO_PATH = files("quantum_simulator") / "resources" / "images" / "MScQCLogo.png"
-_LOGO_HEIGHT = 44
+_APP_NAME = "QuikQuak"
+_IMAGES = files("quantum_simulator") / "resources" / "images"
+_DUCK_PATH = _IMAGES / "QuikQuakLogoV2.svg"
+_LOGO_PATH = _IMAGES / "MScQCLogo.png"
+_LOGO_HEIGHT = 52
 _MINIMUM_SIZE = QSize(720, 560)
 _DESIGN_SIZE = QSize(1000, 720)
 _SCREEN_FRACTION = 0.8
@@ -131,7 +134,8 @@ class SimulatorWindow(QMainWindow):
 
     def __init__(self, data_directory: Path = DATA_DIRECTORY):
         super().__init__()
-        self.setWindowTitle("Quantum Simulator")
+        self.setWindowTitle(_APP_NAME)
+        self.setWindowIcon(QIcon(str(_DUCK_PATH)))
         self.setMinimumSize(_MINIMUM_SIZE)
         self.setStyleSheet(WINDOW_STYLE)
 
@@ -165,8 +169,20 @@ class SimulatorWindow(QMainWindow):
         splitter.addWidget(self._build_results())
         splitter.setSizes([340, 210])
         layout.addWidget(splitter, 1)
+        footer = QHBoxLayout()
+        self.duck_logo = QLabel()
+        duck_size = QSize(_LOGO_HEIGHT, _LOGO_HEIGHT)
+        self.duck_logo.setPixmap(self.windowIcon().pixmap(duck_size, self.devicePixelRatioF()))
+        footer.addWidget(self.duck_logo)
+        brand = QLabel(f"<b>{_APP_NAME}</b> and the Quantum Duck")
+        brand_font = brand.font()
+        brand_font.setPointSize(brand_font.pointSize() + 2)
+        brand.setFont(brand_font)
+        footer.addWidget(brand)
+        footer.addStretch()
         self.logo = self._build_logo()
-        layout.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignRight)
+        footer.addWidget(self.logo)
+        layout.addLayout(footer)
 
         self.qubit_count.valueChanged.connect(self._change_qubits)
         self.initial_state.valueChanged.connect(self._edit_initial_state)
@@ -1104,8 +1120,12 @@ class SimulatorWindow(QMainWindow):
 
 
 def main() -> int:
+    if sys.platform == "win32":
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("QuikQuak.Simulator")
     app = QApplication(sys.argv)
-    app.setApplicationName("Quantum Simulator")
+    app.setApplicationName(_APP_NAME)
+    app.setWindowIcon(QIcon(str(_DUCK_PATH)))
     # TODO Check whether the system is in dark mode and use that instead of forcing light mode. Or put a toggle, or choose another scheme
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     font = app.font()

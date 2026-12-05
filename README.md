@@ -1,4 +1,4 @@
-# Quantum simulator
+# QuikQuak
 
 An Introduction to Quantum Computing team project to build a quantum circuit simulator.
 

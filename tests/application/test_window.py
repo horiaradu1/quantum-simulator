@@ -36,18 +36,12 @@ from quantum_simulator import (
     RunSettings,
     run,
 )
-from quantum_simulator.serialization.circuit_file import (
-    load_circuit,
-    save_circuit,
-    shared_circuits,
-)
-from quantum_simulator.serialization.gate_file import load_gates, save_gates
+from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.circuits.gate_library import (
     CircuitGate,
     ClashChoice,
     GateOperation,
 )
-from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.gui import result_tools
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
 from quantum_simulator.gui.gate_dialogs import (
@@ -58,6 +52,12 @@ from quantum_simulator.gui.gate_dialogs import (
 from quantum_simulator.gui.gate_manager import GateManagerDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.window import SimulatorWindow
+from quantum_simulator.serialization.circuit_file import (
+    load_circuit,
+    save_circuit,
+    shared_circuits,
+)
+from quantum_simulator.serialization.gate_file import load_gates, save_gates
 
 TEST_CIRCUITS = Path(__file__).parents[1] / "resources" / "circuits"
 
@@ -1202,11 +1202,19 @@ class TestWindowLayout(WindowTestCase):
     """Check the fixed parts of the editor layout."""
 
     def test_logo_below_results(self):
-        """The course logo loads at its fixed height below the results."""
+        """QuikQuak shows its duck icon and shares a footer with the course logo."""
         window = self.window
+        self.assertEqual(window.windowTitle(), "QuikQuak")
+        self.assertFalse(window.windowIcon().pixmap(32, 32).isNull())
+        self.assertFalse(window.duck_logo.pixmap().isNull())
+        self.assertEqual(round(window.duck_logo.pixmap().deviceIndependentSize().height()), 52)
+        duck_center = window.duck_logo.mapTo(window, window.duck_logo.rect().center())
+        course_left = window.logo.mapTo(window, window.logo.rect().topLeft())
+        self.assertLess(duck_center.x(), course_left.x())
+        self.assertIn(duck_center.y(), range(course_left.y(), course_left.y() + window.logo.height()))
         logo = window.logo.icon().pixmap(window.logo.iconSize(), window.logo.devicePixelRatioF())
         self.assertFalse(logo.isNull())
-        self.assertEqual(round(logo.deviceIndependentSize().height()), 44)
+        self.assertEqual(round(logo.deviceIndependentSize().height()), 52)
 
         table = window.results_table
         table_bottom = table.mapTo(window, table.rect().bottomLeft()).y()

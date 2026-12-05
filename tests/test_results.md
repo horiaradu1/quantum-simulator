@@ -388,8 +388,8 @@
 - <a id="test_measure_counts_wires_whose_names_do_not_fit"></a>✅ **[Measure names four wires when it has room and counts them when squeezed. The tooltip always names them.](application/test_window.py#L976)**
 - <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>✅ **[Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%.](application/test_window.py#L929)**
 - <a id="test_wire_choice_lasts_until_a_new_circuit"></a>✅ **[Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New.](application/test_window.py#L954)**
-- <a id="test_disposing_window_destroys_run_timer"></a>✅ **[Disposing of a busy window destroys its timer.](application/test_window.py#L1239)**
-- <a id="test_replacing_and_clearing_results"></a>✅ **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1219)**
+- <a id="test_disposing_window_destroys_run_timer"></a>✅ **[Disposing of a busy window destroys its timer.](application/test_window.py#L1246)**
+- <a id="test_replacing_and_clearing_results"></a>✅ **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1226)**
 - <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>✅ **[A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file.](application/test_window.py#L714)**
 - <a id="test_inspect_matrix_and_wire_probabilities"></a>✅ **[Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit.](application/test_window.py#L744)**
 - <a id="test_mode_switch_preserves_loaded_noise"></a>✅ **[A mode-only edit preserves a small noise probability through save, reopen and run.](application/test_window.py#L810)**
@@ -402,4 +402,4 @@
 - <a id="test_create_or_create_and_save"></a>✅ **[Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base.](application/test_window.py#L423)**
 - <a id="test_define_matrix_gate_place_and_run"></a>✅ **[A typed matrix becomes a palette gate that runs like its matrix. A nonunitary one cannot be added.](application/test_window.py#L386)**
 - <a id="test_define_open_edit_and_save_gate"></a>✅ **[A saved gate from a circuit opens for editing and saves back to its own file, and an older circuit can use mine.](application/test_window.py#L326)**
-- <a id="test_logo_below_results"></a>✅ **[The course logo loads at its fixed height below the results.](application/test_window.py#L1204)**
+- <a id="test_logo_below_results"></a>✅ **[QuikQuak shows its duck icon and shares a footer with the course logo.](application/test_window.py#L1204)**
