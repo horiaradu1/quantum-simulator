@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QDesktopServices,
     QFontDatabase,
     QIcon,
+    QIntValidator,
     QKeySequence,
     QPixmap,
 )
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -59,22 +61,25 @@ from ..backend.gate_library import (
     outermost_gates,
 )
 from ..backend.json_file import DATA_DIRECTORY
+from ..backend.result_history import MAX_NAMED_WIRES, describe_outcome
 from ..backend.runner import SimulatedState
 from ..backend.state import MAX_STATE_QUBITS
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .circuit_view import CircuitView
+from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
 from .gate_button import GateButton
 from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from .gate_manager import GateManagerDialog
+from .result_tools import CompareStatesDialog, MatrixViewer
 from .styles import WINDOW_STYLE
 
 _DISPLAY_TOLERANCE = 1e-12
 _AMPLITUDE_COLUMN = 1
 _BASIS_DESCRIPTIONS = {
     "computational": "0/1 basis",
-    "hadamard": "+/- basis (0 = |+⟩, 1 = |−⟩)",
+    "hadamard": "+/- basis",
 }
 _LOGO_PATH = files("quantum_simulator") / "resources" / "images" / "MScQCLogo.png"
 _LOGO_HEIGHT = 44
@@ -101,6 +106,15 @@ def _section_title(text: str) -> QLabel:
 def _existing_folder(folder: Path) -> str:
     """Where a file dialog starts: the folder if it exists."""
     return str(folder) if folder.is_dir() else ""
+
+
+def _percent(probability: float) -> str:
+    """Keep small chances visible at the displayed precision."""
+    if probability < 0.0001:
+        return "<0.01%"
+    if probability > 0.9999:
+        return ">99.99%"
+    return f"{100 * probability:.2f}".rstrip("0").rstrip(".") + "%"
 
 
 def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
@@ -161,14 +175,16 @@ class SimulatorWindow(QMainWindow):
         self.initial_state.lineEdit().textChanged.connect(self._edit_initial_state)
         self.initial_state.editingFinished.connect(self._update_run_availability)
         self.simulation_mode.currentIndexChanged.connect(self._change_simulation)
-        self.noise_probability.valueChanged.connect(self._change_simulation)
+        self.noise_probability.valueChanged.connect(self._change_noise)
+        self.idle_noise.toggled.connect(self._change_idle_noise)
+        self.seed.textChanged.connect(self._change_seed)
         self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
         self._change_qubits(self.qubit_count.value())
 
     def _build_loading_screen(self) -> QFrame:
         frame, layout = _panel()
         layout.addStretch()
-        title = _section_title("Spooky action at a distance in progress…")
+        title = _section_title("Spooky action at a distance in progress...")
         layout.addWidget(title, 0, Qt.AlignmentFlag.AlignCenter)
         message = QLabel("Please wait while the qubits compare notes.")
         layout.addWidget(message, 0, Qt.AlignmentFlag.AlignCenter)
@@ -200,27 +216,27 @@ class SimulatorWindow(QMainWindow):
         self.new_circuit_action = file_menu.addAction("&New circuit")
         self.new_circuit_action.setShortcut(QKeySequence.StandardKey.New)
         self.new_circuit_action.triggered.connect(self._new_circuit)
-        self.open_action = file_menu.addAction("&Open circuit…")
+        self.open_action = file_menu.addAction("&Open circuit...")
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self._choose_circuit_file)
-        self.open_gate_action = file_menu.addAction("Open &gate…")
+        self.open_gate_action = file_menu.addAction("Open &gate...")
         self.open_gate_action.triggered.connect(self._choose_gate_file)
         self.save_action = file_menu.addAction("&Save")
         self.save_action.setShortcut(QKeySequence.StandardKey.Save)
         self.save_action.triggered.connect(self._save)
-        self.save_as_action = file_menu.addAction("Save &As…")
+        self.save_as_action = file_menu.addAction("Save &As...")
         self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
         self.save_as_action.triggered.connect(self._save_as)
 
         gates_menu = self.menuBar().addMenu("&Gates")
-        self.new_matrix_gate_action = gates_menu.addAction("New &matrix gate…")
+        self.new_matrix_gate_action = gates_menu.addAction("New &matrix gate...")
         self.new_matrix_gate_action.triggered.connect(self._define_matrix_gate)
-        self.new_controlled_gate_action = gates_menu.addAction("New &controlled gate…")
+        self.new_controlled_gate_action = gates_menu.addAction("New &controlled gate...")
         self.new_controlled_gate_action.triggered.connect(self._define_controlled_gate)
-        self.define_circuit_gate_action = gates_menu.addAction("&Define gate from circuit…")
+        self.define_circuit_gate_action = gates_menu.addAction("&Define gate from circuit...")
         self.define_circuit_gate_action.triggered.connect(self._define_circuit_gate)
         gates_menu.addSeparator()
-        self.manage_gates_action = gates_menu.addAction("Manage &gates…")
+        self.manage_gates_action = gates_menu.addAction("Manage &gates...")
         self.manage_gates_action.triggered.connect(self._manage_gates)
 
         self.examples_menu = file_menu.addMenu("&Examples")
@@ -268,14 +284,23 @@ class SimulatorWindow(QMainWindow):
         self.run_button.setMinimumWidth(90)
         self.run_button.clicked.connect(self._run)
         controls.addWidget(self.run_button)
-        self.measure_button = QPushButton("&Measure")
+        controls.addSpacing(8)
+
+        self.measure_basis = QComboBox()
+        self.measure_basis.addItem("0/1 (computational)", "computational")
+        self.measure_basis.addItem("+/- (Hadamard)", "hadamard")
+        basis_label = QLabel("&Basis")
+        basis_label.setBuddy(self.measure_basis)
+        controls.addWidget(basis_label)
+        controls.addWidget(self.measure_basis)
+        self.measure_button = FittingButton()
         self.measure_button.setMinimumWidth(90)
         self.measure_button.clicked.connect(self._measure)
         controls.addWidget(self.measure_button)
         return controls
 
     def _build_run_settings_row(self) -> QHBoxLayout:
-        """Choose how Run simulates and which basis Measure uses. The choices are saved with the circuit."""
+        """Choose how Run simulates. These choices and the measure basis are saved with the circuit."""
         controls = QHBoxLayout()
         controls.setSpacing(10)
 
@@ -295,26 +320,42 @@ class SimulatorWindow(QMainWindow):
         self.noise_probability = QDoubleSpinBox()
         use_arrow_style(self.noise_probability)
         self.noise_probability.setRange(0, 1)
-        self.noise_probability.setDecimals(3)
+        self.noise_probability.setDecimals(6)
         self.noise_probability.setSingleStep(0.01)
         self.noise_probability.setKeyboardTracking(False)
         self.noise_probability.setMinimumSize(80, 30)
         self.noise_probability.setToolTip(
-            "After each gate, every qubit gets a bit flip (X) and then a phase flip (Z), each with this probability."
+            "After each gate, a bit flip (X) and then a phase flip (Z), each with this probability."
         )
         noise_label = QLabel("&Noise p")
         noise_label.setBuddy(self.noise_probability)
         controls.addWidget(noise_label)
         controls.addWidget(self.noise_probability)
-        controls.addStretch()
+        controls.addSpacing(8)
 
-        self.measure_basis = QComboBox()
-        self.measure_basis.addItem("0/1 (computational)", "computational")
-        self.measure_basis.addItem("+/- (Hadamard)", "hadamard")
-        basis_label = QLabel("Measure &basis")
-        basis_label.setBuddy(self.measure_basis)
-        controls.addWidget(basis_label)
-        controls.addWidget(self.measure_basis)
+        self.idle_noise = QCheckBox("Apply noise to i&dle qubits")
+        self.idle_noise.setChecked(True)
+        self.idle_noise.setEnabled(False)
+        self.idle_noise.setToolTip(
+            "On: every qubit gets the noise after each gate.\nOff: only the wires the gate acts on get it."
+        )
+        controls.addWidget(self.idle_noise)
+        controls.addSpacing(8)
+
+        self.seed = QLineEdit()
+        self.seed.setPlaceholderText("Random")
+        self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
+        self.seed.setFixedWidth(90)
+        self.seed.setMinimumHeight(30)
+        self.seed.setToolTip(
+            "Leave empty for random runs. A number repeats the same noise and measurement outcomes.\n"
+            "A random noisy run shows its seed in Results, so you can type it here to replay that run."
+        )
+        seed_label = QLabel("S&eed")
+        seed_label.setBuddy(self.seed)
+        controls.addWidget(seed_label)
+        controls.addWidget(self.seed)
+        controls.addStretch()
         return controls
 
     def _build_gate_palette(self) -> QHBoxLayout:
@@ -364,10 +405,13 @@ class SimulatorWindow(QMainWindow):
         self.circuit_view.gate_dropped.connect(self._drop_gate)
         self.circuit_view.cell_clicked.connect(self._place_gate)
         self.circuit_view.cell_removed.connect(self._remove_gate)
+        self.circuit_view.wire_selection_changed.connect(self._show_measure_target)
         layout.addWidget(self.circuit_view, 1)
         self.circuit_hint = QLabel()
         self.circuit_hint.setObjectName("hint")
+        self.circuit_hint.setWordWrap(True)
         layout.addWidget(self.circuit_hint)
+        self._show_measure_target()
         return frame
 
     def _build_results(self) -> QFrame:
@@ -380,6 +424,16 @@ class SimulatorWindow(QMainWindow):
         heading.addWidget(self.result_summary)
         layout.addLayout(heading)
 
+        tools = QHBoxLayout()
+        self.matrix_button = QPushButton("Density matrix")
+        self.matrix_button.clicked.connect(self._view_matrix)
+        self.compare_button = QPushButton("Compare states...")
+        self.compare_button.setToolTip("Compare two results, such as before and after a measurement, by fidelity.")
+        self.compare_button.clicked.connect(self._compare_states)
+        for button in (self.matrix_button, self.compare_button):
+            tools.addWidget(button)
+        tools.addStretch()
+        layout.addLayout(tools)
         self.results_table = QTableWidget(0, 3)
         self.results_table.setHorizontalHeaderLabels(["Basis", "Amplitude", "Probability"])
         self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -449,7 +503,20 @@ class SimulatorWindow(QMainWindow):
         self._invalidate_results()
 
     def _change_simulation(self) -> None:
-        self._update_run_settings(density=self.simulation_mode.currentData(), p=self.noise_probability.value())
+        self._update_run_settings(density=self.simulation_mode.currentData())
+        self._invalidate_results()
+
+    def _change_noise(self, probability: float) -> None:
+        self._update_run_settings(p=probability)
+        self.idle_noise.setEnabled(probability > 0)
+        self._invalidate_results()
+
+    def _change_idle_noise(self, applies: bool) -> None:
+        self._update_run_settings(idle_noise=applies)
+        self._invalidate_results()
+
+    def _change_seed(self, text: str) -> None:
+        self._update_run_settings(seed=int(text) if text else None)
         self._invalidate_results()
 
     def _change_measure_basis(self) -> None:
@@ -465,10 +532,15 @@ class SimulatorWindow(QMainWindow):
         with (
             QSignalBlocker(self.simulation_mode),
             QSignalBlocker(self.noise_probability),
+            QSignalBlocker(self.idle_noise),
+            QSignalBlocker(self.seed),
             QSignalBlocker(self.measure_basis),
         ):
             self.simulation_mode.setCurrentIndex(self.simulation_mode.findData(settings.density))
             self.noise_probability.setValue(settings.p)
+            self.idle_noise.setChecked(settings.idle_noise)
+            self.idle_noise.setEnabled(settings.p > 0)
+            self.seed.setText("" if settings.seed is None else str(settings.seed))
             self.measure_basis.setCurrentIndex(self.measure_basis.findData(settings.basis))
 
     def _update_gate_buttons(self) -> None:
@@ -570,6 +642,7 @@ class SimulatorWindow(QMainWindow):
             self.initial_state.setValue(initial_value)
         # An open gate keeps its wire count, so every use of it still fits.
         self.qubit_count.setEnabled(self.session.open_gate is None)
+        self.circuit_view.clear_wire_selection()
         self._show_run_settings()
         self._show_title()
         self._add_missing_gate_buttons()
@@ -593,7 +666,7 @@ class SimulatorWindow(QMainWindow):
             QMessageBox.StandardButton.Cancel, self,
         )
         use_local = box.addButton("Use mine", QMessageBox.ButtonRole.AcceptRole) if clash.can_use_local else None
-        rename = box.addButton("Rename…", QMessageBox.ButtonRole.ActionRole)
+        rename = box.addButton("Rename...", QMessageBox.ButtonRole.ActionRole)
         box.exec()
         if use_local is not None and box.clickedButton() == use_local:
             return ClashChoice.USE_LOCAL
@@ -761,7 +834,7 @@ class SimulatorWindow(QMainWindow):
         self._create_gate(dialog)
 
     def _create_gate(self, dialog: MatrixGateDialog | ControlledGateDialog | CircuitGateDialog) -> None:
-        """Add the gate a creation dialog defines. Create and save… has already written its file."""
+        """Add the gate a creation dialog defines. Create and save... has already written its file."""
         if not dialog.exec():
             return
         self._add_definition(dialog.definition())
@@ -810,7 +883,8 @@ class SimulatorWindow(QMainWindow):
         )
         self.clear_button.setEnabled(bool(session.gates or session.pending_wires))
         self.circuit_hint.setText(
-            "Drag a gate onto a wire and click its other wires in that column. Right-click a gate to remove it."
+            "Drag a gate onto a wire and click its other wires in that column. Right-click a gate to remove it. "
+            "Click wire names to choose the wires to measure."
         )
 
     def _place_gate(self, step: int, wire: int) -> None:
@@ -842,7 +916,10 @@ class SimulatorWindow(QMainWindow):
         if self._run_steps is not None:
             self._finish_run()
         self.session.invalidate_result()
-        self.measure_button.setEnabled(False)
+        for button in (self.measure_button, self.matrix_button):
+            button.setEnabled(False)
+        self.circuit_view.set_wire_results(())
+        self.circuit_view.set_noise_flips(())
         self.results_table.setRowCount(0)
         self._update_run_availability()
 
@@ -910,14 +987,48 @@ class SimulatorWindow(QMainWindow):
         return answer == QMessageBox.StandardButton.Discard
 
     def _simulate(self, basis: str) -> Iterator[None]:
-        yield from self.session.run_steps(basis)
+        name = self.session.open_gate or self._circuit_name
+        yield from self.session.run_steps(basis, name)
+        self.circuit_view.set_noise_flips(self.session.noise_flips)
         yield from self._display_results(self.session.result)
         self.measure_button.setEnabled(True)
+        self.matrix_button.setEnabled(True)
+
+    def _view_matrix(self) -> None:
+        try:
+            dialog = MatrixViewer(self.session.result, self)
+        except ValueError as error:
+            self.result_summary.setText(str(error))
+            return
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _compare_states(self) -> None:
+        """Compare two results. While the editor has unrun changes, the current result is labelled Last run."""
+        dialog = CompareStatesDialog(
+            self.session.results, self.session.result is None, _existing_folder(self.saved_circuits), self
+        )
+        dialog.exec()
+        dialog.deleteLater()
 
     def _display_results(self, state: SimulatedState) -> Iterator[None]:
         is_density = isinstance(state, DensityMatrixState)
         self.results_table.setColumnHidden(_AMPLITUDE_COLUMN, is_density)
-        # TODO Show the density matrix itself (task B9) in the GUI. DensityMatrixState.density_matrix() computes it.
+        probabilities = state.probabilities
+        labels = []
+        for wire in range(state.n_qubits):
+            stride = 2 ** (state.n_qubits - wire - 1)
+            zero, one = probabilities.reshape(-1, 2, stride).sum(axis=(0, 2))
+            # Rounding can leave a certain wire a chance of about 1e-33 for the other value.
+            # TODO Double check that this is the right way to handle it, and that the tolerance is ok.
+            if one < _DISPLAY_TOLERANCE:
+                label = "0"
+            elif zero < _DISPLAY_TOLERANCE:
+                label = "1"
+            else:
+                label = f"{_percent(zero)} 0 | {_percent(one)} 1"
+            labels.append(label)
+        self.circuit_view.set_wire_results(labels)
         outcome_count = 0
         self.results_table.setRowCount(2**state.n_qubits)
         for basis, amplitude, probability in _result_rows(state):
@@ -928,19 +1039,46 @@ class SimulatorWindow(QMainWindow):
         self.results_table.setRowCount(outcome_count)
         label = "outcome" if outcome_count == 1 else "outcomes"
         summary = f"{outcome_count} nonzero {label}"
-        if self.session.run_settings.p > 0 and not is_density:
-            summary += " from one random noisy run"
+        noisy = self.session.run_settings.p > 0
+        if noisy and is_density:
+            summary += ", exact average over noise"
+        elif noisy:
+            flip_count = sum(len(drawn) for _, flips in self.session.noise_flips for drawn in flips.values())
+            seed = self.session.results.current.settings.seed
+            summary += f" from one random noisy run with {flip_count} {'flip' if flip_count == 1 else 'flips'}, seed {seed}"
         self.result_summary.setText(summary)
+
+    def _show_measure_target(self) -> None:
+        """Name the selected wires on Measure, top to bottom, or count them when the names do not fit."""
+        wires = self.circuit_view.selected_wires
+        names = ", ".join(f"q{wire}" for wire in wires)
+        if len(wires) > 1:
+            short = f"{len(wires)} wires"
+            full = names if len(wires) <= MAX_NAMED_WIRES else short
+        else:
+            full = short = names or "all"
+        self.measure_button.set_captions(f"&Measure {full}", f"&Measure {short}")
+        selection = f"Measures {names}. " if wires else ""
+        self.measure_button.setToolTip(f"{selection}Click wire names on the circuit to choose the wires to measure.")
 
     def _measure(self) -> None:
         if self.session.result is None:
             return
 
         basis = self.session.run_settings.basis
-        bits = self.session.result.measure(basis=basis)
-        self.results_table.setRowCount(1)
-        self._set_outcome_row(0, bits, 1 + 0j, 1.0)
-        self.result_summary.setText(f"Measured {bits} in the {_BASIS_DESCRIPTIONS[basis]}")
+        wires = self.circuit_view.selected_wires
+        bits = self.session.measure(wires, basis)
+        outcome = describe_outcome(wires, bits, basis, self.session.result.n_qubits)
+        message = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[basis]}"
+        self._run_steps = self._show_measurement(message)
+        self._advance_run()
+        if self._run_steps is not None:
+            self.pages.setCurrentWidget(self.loading_screen)
+            self._run_timer.start(1)
+
+    def _show_measurement(self, message):
+        yield from self._display_results(self.session.result)
+        self.result_summary.setText(message)
 
     def _set_outcome_row(self, row: int, basis: str, amplitude: complex | None, probability: float) -> None:
         amplitude_text = ""

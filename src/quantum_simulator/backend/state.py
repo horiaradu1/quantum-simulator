@@ -53,7 +53,7 @@ class QuantumState:
     The order is big-endian. Quirk and Qiskit are little-endian, so reverse their bitstrings.
     """
 
-    def __init__(self, n_qubits: int, *, rng: np.random.Generator | None = None):
+    def __init__(self, n_qubits: int, *, rng: np.random.Generator | None = None, basis: Basis = "computational"):
         try:
             n_qubits = index(n_qubits)
         except TypeError:
@@ -63,10 +63,16 @@ class QuantumState:
         if n_qubits > MAX_STATE_QUBITS:
             raise ValueError(f"A state vector supports at most {MAX_STATE_QUBITS} qubits, not {n_qubits}.")
 
+        check_basis(basis)
+        self._basis = basis
         self._n_qubits = n_qubits
         self._rng = rng if rng is not None else np.random.default_rng()
         self._amplitudes = np.zeros(2**n_qubits, dtype=np.complex128)
         self._amplitudes[0] = 1
+
+    @property
+    def measurement_basis(self) -> Basis:
+        return self._basis
 
     @property
     def n_qubits(self) -> int:
@@ -130,30 +136,93 @@ class QuantumState:
         amplitudes_by_wire[selection] = np.moveaxis(updated_by_wire, leading_axes, target_axes)
         self._amplitudes = amplitudes_by_wire.reshape(-1)
 
-    def sample(self, basis: Basis = "computational") -> str:
-        """Draw an outcome in the chosen basis without changing the state."""
-        probabilities = np.abs(self._amplitudes_in(basis)) ** 2
-        probabilities /= probabilities.sum()
-        basis_index = self._rng.choice(probabilities.size, p=probabilities)
-        return self._basis_label(basis_index)
+    @classmethod
+    def from_amplitudes(cls, amplitudes: ArrayLike, **settings) -> "QuantumState":
+        """Restore a normalized, full-precision state vector."""
+        vector = np.asarray(amplitudes, dtype=np.complex128)
+        if vector.ndim != 1 or vector.size < 2 or vector.size & (vector.size - 1):
+            raise ValueError("Expected a power-of-two state vector.")
+        if not np.isclose(np.linalg.norm(vector), 1, rtol=0, atol=1e-8):
+            raise ValueError("Expected a normalized state vector.")
+        state = cls(vector.size.bit_length() - 1, **settings)
+        state._amplitudes = vector.copy()
+        return state
 
-    def measure(self, basis: Basis = "computational") -> str:
-        """Measure the entire register in the chosen basis and collapse it onto the outcome's basis state."""
-        # TODO Measure selected qubits only (task B7). DensityMatrixState.measure already can.
-        outcome = self.sample(basis)
-        self.initialize(outcome)
+    def _measurement_selection(self, qubits, basis):
+        if len(qubits) == 1 and isinstance(qubits[0], str) and basis is None:
+            basis, qubits = qubits[0], ()
+        if basis is None:
+            basis = self._basis
+        check_basis(basis)
+        wires = self._validate_wires(qubits) if qubits else tuple(range(self.n_qubits))
+        return wires, basis
+
+    def _measurement_groups(self, wires, basis):
+        tensor = self._amplitudes.reshape((2,) * self.n_qubits)
+        axes = wires + tuple(axis for axis in range(self.n_qubits) if axis not in wires)
+        groups = tensor.transpose(axes).reshape(2**len(wires), -1)
         if basis == "hadamard":
-            self._apply_hadamard_to_all()
-        return outcome
+            groups = self._rotate_groups(groups, len(wires))
+        return axes, groups
 
-    def apply_flip_noise(self, p: float) -> None:
-        """Flip each qubit's bit (X), then its phase (Z), each with probability p."""
+    @staticmethod
+    def _rotate_groups(groups, wire_count):
+        tensor = groups.reshape((2,) * wire_count + (-1,)).copy()
+        for wire in range(wire_count):
+            pairs = np.moveaxis(tensor, wire, 0)
+            zero, one = pairs.copy()
+            pairs[0] = (zero + one) / np.sqrt(2)
+            pairs[1] = (zero - one) / np.sqrt(2)
+        return tensor.reshape(groups.shape)
+
+    def sample(self, *qubits: int, basis: Basis | None = None) -> str:
+        """Sample ordered wires in the selected basis, preserving the register."""
+        wires, basis = self._measurement_selection(qubits, basis)
+        _, groups = self._measurement_groups(wires, basis)
+        return self._draw(groups, len(wires))
+
+    def _draw(self, groups, width):
+        weights = (np.abs(groups) ** 2).sum(axis=1)
+        outcome = self._rng.choice(len(weights), p=weights / weights.sum())
+        return format(outcome, f"0{width}b")
+
+    def measure(self, *qubits: int, basis: Basis | None = None) -> str:
+        """Project onto the selected outcome and retain every wire in its original position."""
+        wires, basis = self._measurement_selection(qubits, basis)
+        axes, groups = self._measurement_groups(wires, basis)
+        bits = self._draw(groups, len(wires))
+        outcome = int(bits, 2)
+        projected = np.zeros_like(groups)
+        if len(wires) == self.n_qubits:
+            projected[outcome, 0] = 1
+        else:
+            branch = groups[outcome]
+            projected[outcome] = branch / np.linalg.norm(branch)
+        if basis == "hadamard":
+            projected = self._rotate_groups(projected, len(wires))
+        ordered = projected.reshape((2,) * self.n_qubits)
+        self._amplitudes = ordered.transpose(np.argsort(axes)).reshape(-1)
+        return bits
+
+    def apply_flip_noise(self, p: float, *qubits: int) -> dict[int, str]:
+        """Flip each listed qubit's bit (X), then its phase (Z), each with probability p. No qubits means every qubit.
+
+        Return the flips drawn: each flipped wire's X, Z or XZ, in the order applied.
+        """
         check_probability(p)
-        for wire in range(self.n_qubits):
+        wires = self._validate_wires(qubits) if qubits else range(self.n_qubits)
+        flips = {}
+        for wire in wires:
+            drawn = ""
             if self._rng.random() < p:
                 self.apply_gate("X", wire)
+                drawn += "X"
             if self._rng.random() < p:
                 self.apply_gate("Z", wire)
+                drawn += "Z"
+            if drawn:
+                flips[wire] = drawn
+        return flips
 
     def outcomes(self) -> Iterator[Outcome]:
         """Yield every computational basis outcome, including zero amplitudes."""
@@ -175,21 +244,6 @@ class QuantumState:
         if len(set(wires)) != len(wires):
             raise ValueError("Gate wires must be distinct.")
         return wires
-
-    def _amplitudes_in(self, basis: Basis) -> NDArray[np.complex128]:
-        """Amplitudes indexed by the outcomes of the chosen basis, computed without changing the register."""
-        check_basis(basis)
-        if basis == "computational":
-            return self._amplitudes
-        rotated = QuantumState(self.n_qubits)
-        rotated._amplitudes = self.amplitudes
-        rotated._apply_hadamard_to_all()
-        return rotated._amplitudes
-
-    def _apply_hadamard_to_all(self) -> None:
-        """H maps |+⟩ and |−⟩ to |0⟩ and |1⟩, and back."""
-        for wire in range(self.n_qubits):
-            self.apply_gate("H", wire)
 
     def _basis_label(self, basis_index: int) -> str:
         return format(basis_index, f"0{self.n_qubits}b")

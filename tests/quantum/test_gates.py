@@ -122,7 +122,7 @@ class TestGates(unittest.TestCase):
         ])
 
     def test_2_qubit_ct(self):
-        """CT multiplies the amplitude of 11 by e^(iπ/4)."""
+        """CT multiplies the amplitude of 11 by e^(i*pi/4)."""
         self.assert_gate_matrix("CT", 2, [
             [1, 0, 0,                  0],
             [0, 1, 0,                  0],

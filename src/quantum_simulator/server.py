@@ -7,6 +7,7 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .backend.measurement_file import measure_document
 from .backend import Circuit, RunSettings, run, state_to_dict
 
 MAX_REQUEST_BYTES = 1024 * 1024
@@ -16,8 +17,8 @@ class SimulationHandler(BaseHTTPRequestHandler):
     """Answer POST /simulate with the final state of the circuit in the request body."""
 
     def do_POST(self) -> None:
-        if self.path != "/simulate":
-            self._send_json(404, {"error": "Use POST /simulate."})
+        if self.path not in ("/simulate", "/measure"):
+            self._send_json(404, {"error": "Use POST /simulate or /measure."})
             return
 
         lengths = self.headers.get_all("Content-Length", [])
@@ -40,13 +41,16 @@ class SimulationHandler(BaseHTTPRequestHandler):
             if len(body) != length:
                 raise ValueError("The request body is shorter than Content-Length.")
             document = json.loads(body)
-            circuit = Circuit.from_dict(document)
-            settings = RunSettings.from_dict(document.get("settings"))
-            state = run(circuit, settings)
+            if self.path == "/measure":
+                result = measure_document(document)
+            else:
+                circuit = Circuit.from_dict(document)
+                settings = RunSettings.from_dict(document.get("settings"))
+                result = state_to_dict(run(circuit, settings))
         except ValueError as error:
             self._send_json(400, {"error": str(error)})
             return
-        self._send_json(200, state_to_dict(state))
+        self._send_json(200, result)
 
     def do_OPTIONS(self) -> None:
         # Browsers send this preflight request before a cross-origin POST with a JSON body.

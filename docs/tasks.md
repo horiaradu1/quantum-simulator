@@ -6,7 +6,7 @@ You may use AI to develop the simulator if you understand the code. The team mus
 
 ## Simulator conventions
 
-The register starts in `|00…0⟩`. Basis labels put `q0` on the left. Gate calls list wires in matrix order. Controlled gates such as CNOT, CH and CY take the control first, CNOT10 takes it second, and Toffoli takes both controls before the target.
+The register starts in `|00...0>`. Basis labels put `q0` on the left. Gate calls list wires in matrix order. Controlled gates such as CNOT, CH and CY take the control first, CNOT10 takes it second, and Toffoli takes both controls before the target.
 
 The simulator returns fixed-width basis labels from `sample()` and `measure()`. Sampling preserves the state. Measurement collapses the full register. `outcomes()` supplies basis labels, complex amplitudes, and probabilities for display.
 
@@ -14,6 +14,7 @@ Measurement uses the computational (0/1) or Hadamard (+/-) basis.
 
 
 Noise with probability `p`: after each placed gate, every qubit, idle ones included, gets a bit flip (X) and then a phase flip (Z), each with probability `p`.
+With `idle_noise` off, only the gate's own wires get the flips. Circuit files without the setting keep it on.
 A gate from a circuit or a controlled gate counts once.
 A state-vector run draws one random outcome of the noise from its seed.
 A density-matrix run gives the exact average, which many state-vector runs approach.
@@ -55,12 +56,12 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 - ✅ Support for Controlled-U gate (where U is any already defined gate) · `ControlledGate` in [gate_library.py](../src/quantum_simulator/backend/gate_library.py)
 - ✅ Support for user-defined gates export and import · [gate_file.py](../src/quantum_simulator/backend/gate_file.py)
 - ✅ Allow controlled gates to have the control and the target on any of the N qubit (not necessarily adjacent) · `QuantumState.apply_gate()` in [state.py](../src/quantum_simulator/backend/state.py)
-- ⚪ Allow measurement to be applied to any of the N qubits (not necessarily on the entire state) · only `DensityMatrixState.measure()` in [density_state.py](../src/quantum_simulator/backend/density_state.py) so far. TODO: `QuantumState.measure()` and a qubit picker in the GUI
+- ✅ Allow measurement to be applied to any of the N qubits (not necessarily on the entire state) · `measure(*qubits)` in [state.py](../src/quantum_simulator/backend/state.py) and [density_state.py](../src/quantum_simulator/backend/density_state.py), wire labels in [circuit_view.py](../src/quantum_simulator/gui/circuit_view.py), `POST /measure` in [server.py](../src/quantum_simulator/server.py)
 - ✅ Support for circuit export and import · [circuit_file.py](../src/quantum_simulator/backend/circuit_file.py)
-- ✅ Support for computing the density matrix of a given state · `DensityMatrixState` in [density_state.py](../src/quantum_simulator/backend/density_state.py), `RunSettings.density` in [runner.py](../src/quantum_simulator/backend/runner.py). The GUI shows its probabilities. TODO: show the matrix in the GUI
+- ✅ Support for computing the density matrix of a given state · `DensityMatrixState` in [density_state.py](../src/quantum_simulator/backend/density_state.py), `RunSettings.density` in [runner.py](../src/quantum_simulator/backend/runner.py), `MatrixViewer` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py)
 - ✅ Add ability to measure in +/- basis · `measure(basis="hadamard")` in [state.py](../src/quantum_simulator/backend/state.py) and [density_state.py](../src/quantum_simulator/backend/density_state.py), Measure basis in [window.py](../src/quantum_simulator/gui/window.py)
 - ✅ Add ability to simulate quantum noise: random bit-flip (X gate) and random phase-flip (Z gate) for each qubit after each gate applied, with probability p (configurable) · `apply_flip_noise()` in [state.py](../src/quantum_simulator/backend/state.py) and [density_state.py](../src/quantum_simulator/backend/density_state.py), `apply_gates()` in [runner.py](../src/quantum_simulator/backend/runner.py), Noise p in [window.py](../src/quantum_simulator/gui/window.py)
-- ✅ Add ability to compute the quantum fidelity between two states · `DensityMatrixState.fidelity()` in [density_state.py](../src/quantum_simulator/backend/density_state.py), Python API only so far
+- ✅ Add ability to compute the quantum fidelity between two states · `fidelity()` in [runner.py](../src/quantum_simulator/backend/runner.py), `CompareStatesDialog` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py)
 
 #### Check your own code with the following:
 
@@ -70,7 +71,7 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 - ✅ Reversing a CNOT’s control and target should change the appropriate inputs · [`test_2_qubit_cnot`](../tests/test_results.md#test_2_qubit_cnot) and [`test_2_qubit_cnot10`](../tests/test_results.md#test_2_qubit_cnot10) in [test_gates.py](../tests/quantum/test_gates.py)
 - ✅ Non-adjacent operations should act on the intended wires · [`test_wire_order`](../tests/test_results.md#test_wire_order) in [test_gates.py](../tests/quantum/test_gates.py)
 - ✅ Repeated measurements one after another in the same basis should return the same outcome · [`test_repeated_measurement_in_the_same_basis`](../tests/test_results.md#test_repeated_measurement_in_the_same_basis) in [test_measurement.py](../tests/quantum/test_measurement.py)
-- ✅ Measuring one qubit of a Bell pair should produce the correct conditional state · [`test_measuring_one_qubit_of_a_bell_pair`](../tests/test_results.md#test_measuring_one_qubit_of_a_bell_pair) in [test_density_state.py](../tests/quantum/test_density_state.py), density matrices only
+- ✅ Measuring one qubit of a Bell pair should produce the correct conditional state · [`test_measuring_one_qubit_of_a_bell_pair`](../tests/test_results.md#test_measuring_one_qubit_of_a_bell_pair) in [test_density_state.py](../tests/quantum/test_density_state.py) and [state-vector collapse](../tests/test_results.md#test_selected_bell_wires_and_spectator)
 - ✅ A saved and reloaded circuit should behave identically · [`test_saved_circuit_reopens_unchanged`](../tests/test_results.md#test_saved_circuit_reopens_unchanged) in [test_circuit_files.py](../tests/application/test_circuit_files.py)
 - ✅ A state and its globally phase-shifted version should have fidelity one · [`test_fidelity`](../tests/test_results.md#test_fidelity) in [test_density_state.py](../tests/quantum/test_density_state.py)
 

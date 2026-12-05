@@ -167,3 +167,31 @@ class TestCellHighlight(unittest.TestCase):
         QApplication.sendEvent(view.viewport(), QDragLeaveEvent())
         view.render_circuit(n_qubits=2, gates=gates)
         self.assertEqual(view.highlighted_cell, (0, 0))
+
+
+class TestNoiseMarks(unittest.TestCase):
+    """Check where the canvas marks the flips a noisy run drew."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_flip_is_marked_where_it_happened_in_a_shared_column(self):
+        """X on q0 runs before H on q1 in one column, so X's flip on q1 is marked before H and H's own flip after it."""
+        x_gate = PlacedGate(0, "X", (0,))
+        h_gate = PlacedGate(0, "H", (1,))
+        view = CircuitView()
+        self.addCleanup(view.deleteLater)
+        view.render_circuit(n_qubits=2, gates=[x_gate, h_gate])
+        view.set_noise_flips([(x_gate, {1: "Z"}), (h_gate, {1: "XZ"})])
+
+        marks = {
+            item.text(): item.sceneBoundingRect().center()
+            for item in view.scene().items()
+            if isinstance(item, QGraphicsSimpleTextItem) and item.text() in ("Z", "XZ")
+        }
+        h_center = view.cell_center(0, 1)
+        self.assertLess(marks["Z"].x(), h_center.x())
+        self.assertGreater(marks["XZ"].x(), h_center.x())
+        self.assertAlmostEqual(marks["Z"].y(), h_center.y(), delta=1)

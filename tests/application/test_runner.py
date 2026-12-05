@@ -66,9 +66,9 @@ class TestHttpServer(unittest.TestCase):
         host, port = server.server_address
         self.url = f"http://{host}:{port}/simulate"
 
-    def post(self, document):
+    def post(self, document, path="/simulate"):
         body = json.dumps(document).encode("utf-8")
-        request = Request(self.url, data=body, headers={"Content-Type": "application/json"})
+        request = Request(self.url.removesuffix("/simulate") + path, data=body, headers={"Content-Type": "application/json"})
         try:
             with urlopen(request) as response:
                 return response.status, json.load(response)
@@ -86,6 +86,23 @@ class TestHttpServer(unittest.TestCase):
         amplitudes = [complex(*outcome["amplitude"]) for outcome in outcomes]
         assert_array_equal(amplitudes, run(Circuit.from_dict(BELL_DOCUMENT)).amplitudes)
         assert_allclose([outcome["probability"] for outcome in outcomes], [0.5, 0, 0, 0.5])
+
+    def test_measure_returned_state_twice(self):
+        """HTTP measurement retains every wire and repeats in the same basis on a second request."""
+        for density in (False, True):
+            for basis in ("computational", "hadamard"):
+                status, state = self.post(BELL_DOCUMENT | {"settings": {"density": density, "basis": basis}})
+                self.assertEqual(status, 200)
+                status, first = self.post({"state": state, "wires": [1], "seed": 5}, "/measure")
+                self.assertEqual(status, 200)
+                status, second = self.post({"state": first["state"], "wires": [0, 1], "seed": 8}, "/measure")
+                self.assertEqual(status, 200)
+                self.assertEqual(second["outcome"], first["outcome"] * 2)
+                self.assertEqual(second["state"]["qubits"], 2)
+                if basis == "hadamard":
+                    assert_allclose([r["probability"] for r in first["state"]["outcomes"]], [0.25] * 4)
+                status, _ = self.post({"state": state, "wires": [2]}, "/measure")
+                self.assertEqual(status, 400)
 
     def test_circuit_gate_in_a_request(self):
         """A request defining a Bell gate from a circuit on q3 and q1 gives the same state as the Python definition."""
@@ -121,6 +138,7 @@ class TestHttpServer(unittest.TestCase):
             "negative seed": {"settings": {"seed": -1, "p": 0}},
             "noise above 1": {"settings": {"p": 1.5}},
             "density not a boolean": {"settings": {"density": "yes"}},
+            "idle noise not a boolean": {"settings": {"idle_noise": 0}},
             "unknown basis": {"settings": {"basis": "z"}},
             "21 qubits as a state vector": {"qubits": 21, "initial_bits": "0" * 21, "columns": []},
             "11 qubits as a density matrix": {

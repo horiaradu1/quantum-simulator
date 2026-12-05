@@ -6,7 +6,7 @@ from math import sqrt
 import numpy as np
 from numpy.testing import assert_allclose
 
-from quantum_simulator import DensityMatrixState, QuantumState
+from quantum_simulator import DensityMatrixState, QuantumState, fidelity
 
 
 def bell_pair(seed=None):
@@ -20,7 +20,7 @@ class TestDensityState(unittest.TestCase):
     """Check density matrices against the state vectors they describe."""
 
     def test_gates_match_the_state_vector(self):
-        """Gates on reversed, non-adjacent and controlled wires give |ψ⟩⟨ψ| of the same state vector."""
+        """Gates on reversed, non-adjacent and controlled wires give |psi><psi| of the same state vector."""
         operations = (
             ("H", (0,), ()),
             ("T", (2,), (0,)),
@@ -50,8 +50,26 @@ class TestDensityState(unittest.TestCase):
                 assert_allclose(state.density_matrix(1), expected, atol=1e-12)
                 self.assertEqual(state.measure(1), bit)
 
+    def test_matrix_inspection_and_fidelity_validation(self):
+        """Inspection preserves complex coherences and fidelity rejects an unphysical target."""
+        state = DensityMatrixState(1)
+        state.apply_gate("H", 0)
+        state.apply_gate("S", 0)
+        matrix = state.density_matrix(0)
+        assert_allclose(matrix, np.array([[1, -1j], [1j, 1]]) / 2)
+        assert_allclose(matrix, matrix.conj().T)
+        matrix[:] = 0
+        self.assertAlmostEqual(state.trace, 1)
+        with self.assertRaises(ValueError):
+            state.fidelity(np.diag([2, -1]))
+        self.assertAlmostEqual(state.fidelity(np.diag([1, 0])), 0.5)
+        vector = QuantumState(11)
+        self.assertAlmostEqual(fidelity(vector, vector), 1)
+        with self.assertRaises(ValueError):
+            fidelity(vector, state)
+
     def test_fidelity(self):
-        """A global phase gives fidelity 1. |0⟩ gives 0 against |1⟩, and 1/2 against |+⟩ or the maximally mixed state."""
+        """A global phase gives fidelity 1. |0> gives 0 against |1>, and 1/2 against |+> or the maximally mixed state."""
         vector = QuantumState(2)
         vector.apply_gate("H", 0)
         vector.apply_gate("CNOT", 0, 1)

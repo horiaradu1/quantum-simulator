@@ -48,7 +48,7 @@ class DensityMatrixState:
     column axes, which is rho -> U rho U^dagger.
     """
 
-    def __init__(self, n_qubits: int, *, rng: np.random.Generator | None = None):
+    def __init__(self, n_qubits: int, *, rng: np.random.Generator | None = None, basis: Basis = "computational"):
         try:
             n_qubits = index(n_qubits)
         except TypeError:
@@ -58,6 +58,8 @@ class DensityMatrixState:
         if n_qubits > MAX_DENSITY_QUBITS:
             raise ValueError(f"A density matrix supports at most {MAX_DENSITY_QUBITS} qubits, not {n_qubits}.")
 
+        check_basis(basis)
+        self._basis = basis
         self._n_qubits = n_qubits
         self._rng = rng if rng is not None else np.random.default_rng()
         self._tensor = np.zeros((2,) * (2 * n_qubits), dtype=np.complex128)
@@ -70,6 +72,10 @@ class DensityMatrixState:
         amplitudes = state.amplitudes
         result._tensor = np.outer(amplitudes, amplitudes.conj()).reshape(result._tensor.shape)
         return result
+
+    @property
+    def measurement_basis(self) -> Basis:
+        return self._basis
 
     @property
     def n_qubits(self) -> int:
@@ -115,7 +121,7 @@ class DensityMatrixState:
         subscripts = "".join(row_letters + column_letters)
         output = "".join(row_letters[wire] for wire in kept) + "".join(column_letters[wire] for wire in kept)
         reduced = np.einsum(f"{subscripts}->{output}", self._tensor)
-        return reduced.reshape(2 ** len(kept), 2 ** len(kept))
+        return reduced.reshape(2 ** len(kept), 2 ** len(kept)).copy()
 
     def qubit_matrices(self) -> list[NDArray[np.complex128]]:
         """The reduced 2x2 matrix of every qubit, in wire order."""
@@ -179,14 +185,16 @@ class DensityMatrixState:
                 selection[self.n_qubits + wire] = column_bit
                 self._tensor[tuple(selection)] *= 1 - 2 * p
 
-    def apply_flip_noise(self, p: float) -> None:
-        """Apply a bit flip, then a phase flip, to every qubit, each with probability p.
+    def apply_flip_noise(self, p: float, *qubits: int) -> dict[int, str]:
+        """Apply a bit flip, then a phase flip, to each listed qubit, each with probability p. No qubits means every qubit.
 
         This is the exact average over the random flips that QuantumState.apply_flip_noise draws.
+        No flip is drawn, so it reports none.
         """
-        wires = tuple(range(self.n_qubits))
+        wires = qubits or tuple(range(self.n_qubits))
         self.bit_flip(p, *wires)
         self.phase_flip(p, *wires)
+        return {}
 
     def probabilities_of(self, *qubits: int, basis: Basis = "computational") -> NDArray[np.float64]:
         """Outcome probabilities of measuring the listed qubits (all if none) without changing the state.
@@ -201,20 +209,21 @@ class DensityMatrixState:
             reduced = hadamards @ reduced @ hadamards.conj().T
         return self._normalized(np.real(np.diag(reduced)))
 
-    def sample(self, *qubits: int, basis: Basis = "computational") -> str:
+    def sample(self, *qubits: int, basis: Basis | None = None) -> str:
         """Draw an outcome for the listed qubits (all if none) without changing the state.
 
         In the Hadamard basis, 0 means |+> and 1 means |->.
         """
-        probabilities = self.probabilities_of(*qubits, basis=basis)
+        probabilities = self.probabilities_of(*qubits, basis=self._basis if basis is None else basis)
         outcome = int(self._rng.choice(probabilities.size, p=probabilities))
         return format(outcome, f"0{len(self._measured_wires(qubits))}b")
 
-    def measure(self, *qubits: int, basis: Basis = "computational") -> str:
+    def measure(self, *qubits: int, basis: Basis | None = None) -> str:
         """Measure the listed qubits (all if none) and collapse the state onto the outcome.
 
         The other qubits keep their conditional state. In the Hadamard basis, 0 means |+> and 1 means |->.
         """
+        basis = self._basis if basis is None else basis
         check_basis(basis)
         wires = self._measured_wires(qubits)
 
@@ -258,9 +267,7 @@ class DensityMatrixState:
                 raise ValueError(f"The target must be a normalized state vector of length {size}.")
             value = np.real(target.conj() @ rho @ target)
         elif target.ndim == 2:
-            if target.shape != (size, size) or not np.allclose(target, target.conj().T, atol=1e-8) \
-                    or not np.isclose(np.trace(target).real, 1, atol=1e-6):
-                raise ValueError(f"The target must be a Hermitian, unit-trace {size}x{size} matrix.")
+            self._check_matrix(target, size)
             root = _psd_sqrt(rho)
             inner = root @ target @ root
             eigenvalues = np.linalg.eigvalsh((inner + inner.conj().T) / 2)
@@ -268,6 +275,26 @@ class DensityMatrixState:
         else:
             raise ValueError("The target must be a state vector or a density matrix.")
         return float(min(max(value, 0.0), 1.0))
+
+    @staticmethod
+    def _check_matrix(matrix, size):
+        if (matrix.shape != (size, size) or not np.isfinite(matrix).all()
+                or not np.allclose(matrix, matrix.conj().T, atol=1e-8, rtol=0)
+                or not np.isclose(np.trace(matrix), 1, atol=1e-8, rtol=0)):
+            raise ValueError("Expected a Hermitian, unit-trace density matrix of matching width.")
+        if np.linalg.eigvalsh(matrix)[0] < -1e-10:
+            raise ValueError("The density matrix must be positive semidefinite.")
+
+    @classmethod
+    def from_matrix(cls, matrix: ArrayLike, **settings) -> "DensityMatrixState":
+        """Restore a physical density matrix in computational basis order."""
+        matrix = np.asarray(matrix, dtype=np.complex128)
+        if matrix.ndim != 2 or not matrix.shape[0]:
+            raise ValueError("Expected a square density matrix.")
+        state = cls(matrix.shape[0].bit_length() - 1, **settings)
+        cls._check_matrix(matrix, 2**state.n_qubits)
+        state._tensor = matrix.copy().reshape(state._tensor.shape)
+        return state
 
     def _full_view(self) -> NDArray[np.complex128]:
         dimension = 2**self.n_qubits

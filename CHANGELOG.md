@@ -1,0 +1,31 @@
+# Changelog
+
+## 2026-12-05
+
+- Measure selected wires by clicking their names on the circuit
+- Partial measurement for state vectors
+- `POST /measure` endpoint
+- Per-wire 0/1 probabilities
+- Density matrix viewer
+- Compare states dialog for fidelity between current, previous and imported results
+- Noise flips marked on the circuit and counted in Results
+- Option to turn off noise on idle qubits
+- Seed box to repeat runs; random noisy runs show their seed
+- Fixed: run basis ignored when measuring, noise p rounded to 0, writable density matrix, unphysical fidelity targets accepted
+- Fixed: noise marks in shared columns, queued stale comparisons, +/- partial outcomes shown as 0/1
+
+## 2026-12-05
+
+- Density matrix simulation, +/- basis measurement, bit/phase-flip noise, fidelity
+
+## 2026-11-28
+
+- Circuit saving, custom gates, gates from circuits, Save As, test report
+
+## 2026-11-27
+
+- Named and controlled gates, GUI/backend split, HTTP server, test workflow
+
+## 2026-11-25
+
+- First simulator with Qt GUI

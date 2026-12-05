@@ -33,12 +33,12 @@ class GateSpec:
 
 
 GATE_CATALOG: dict[str, GateSpec] = {
-    "H": GateSpec("H", 1, description="Hadamard. Maps |0⟩ to |+⟩ and |1⟩ to |−⟩."),
-    "X": GateSpec("X", 1, description="Pauli-X, or NOT. Swaps |0⟩ and |1⟩."),
-    "Y": GateSpec("Y", 1, description="Pauli-Y. Maps |0⟩ to i|1⟩ and |1⟩ to −i|0⟩."),
-    "Z": GateSpec("Z", 1, description="Pauli-Z. Multiplies |1⟩ by −1."),
-    "S": GateSpec("S", 1, description="Phase gate. Multiplies |1⟩ by i."),
-    "T": GateSpec("T", 1, description="T gate. Multiplies |1⟩ by e^(iπ/4)."),
+    "H": GateSpec("H", 1, description="Hadamard. Maps |0> to |+> and |1> to |->."),
+    "X": GateSpec("X", 1, description="Pauli-X, or NOT. Swaps |0> and |1>."),
+    "Y": GateSpec("Y", 1, description="Pauli-Y. Maps |0> to i|1> and |1> to -i|0>."),
+    "Z": GateSpec("Z", 1, description="Pauli-Z. Multiplies |1> by -1."),
+    "S": GateSpec("S", 1, description="Phase gate. Multiplies |1> by i."),
+    "T": GateSpec("T", 1, description="T gate. Multiplies |1> by e^(i*pi/4)."),
     "CNOT": GateSpec(
         "CNOT", 2, (WireMark.CONTROL, WireMark.NOT),
         description="Controlled-X. Flips the target when the control is 1.",
@@ -53,15 +53,15 @@ GATE_CATALOG: dict[str, GateSpec] = {
     ),
     "CZ": GateSpec(
         "CZ", 2, (WireMark.CONTROL, "Z"),
-        description="Controlled-Z. Multiplies |11⟩ by −1.",
+        description="Controlled-Z. Multiplies |11> by -1.",
     ),
     "CS": GateSpec(
         "CS", 2, (WireMark.CONTROL, "S"),
-        description="Controlled-S. Multiplies |11⟩ by i.",
+        description="Controlled-S. Multiplies |11> by i.",
     ),
     "CT": GateSpec(
         "CT", 2, (WireMark.CONTROL, "T"),
-        description="Controlled-T. Multiplies |11⟩ by e^(iπ/4).",
+        description="Controlled-T. Multiplies |11> by e^(i*pi/4).",
     ),
     "SWAP": GateSpec(
         "SWAP", 2, (WireMark.SWAP, WireMark.SWAP),

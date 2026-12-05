@@ -6,7 +6,7 @@ from math import sqrt
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from quantum_simulator import DensityMatrixState, QuantumState
+from quantum_simulator import Circuit, DensityMatrixState, PlacedGate, QuantumState, RunSettings, run
 
 STATE_PREPARATION_GATE = [
     [0.6, -0.8],
@@ -16,6 +16,35 @@ STATE_PREPARATION_GATE = [
 
 class TestMeasurement(unittest.TestCase):
     """Check sampled frequencies and collapse on single- and multi-qubit registers."""
+
+    def test_selected_bell_wires_and_spectator(self):
+        """Both Bell branches collapse correctly while a third qubit retains its coherence."""
+        circuit = Circuit(3, "000", (PlacedGate(0, "H", (0,)), PlacedGate(1, "CNOT", (0, 1)),
+                                     PlacedGate(2, "H", (2,))))
+        counts = [0, 0]
+        for seed in range(512):
+            state = run(circuit, RunSettings(seed=seed))
+            bit = int(state.measure(0))
+            counts[bit] += 1
+            self.assertEqual(state.measure(1), str(bit))
+            expected = np.zeros(8)
+            expected[6 * bit:6 * bit + 2] = 1 / sqrt(2)
+            assert_allclose(state.amplitudes, expected)
+        self.assertAlmostEqual(counts[0] / sum(counts), 0.5, delta=0.09)
+
+    def test_ordered_partial_measurement_defaults_and_overrides(self):
+        """Non-adjacent wires follow caller order and a run basis can be overridden."""
+        circuit = Circuit(3, "001", (PlacedGate(0, "H", (0,)), PlacedGate(1, "H", (2,)),
+                                     PlacedGate(2, "H", (1,))))
+        for density in (False, True):
+            state = run(circuit, RunSettings(density=density, basis="hadamard", seed=1))
+            self.assertEqual(state.sample(2, 0), "10")
+            self.assertEqual(state.measure(2, 0), "10")
+            self.assertEqual(state.measure(), "001")
+            zero = run(Circuit(1, "0"), RunSettings(density=density, basis="hadamard"))
+            self.assertEqual(zero.measure(basis="computational"), "0")
+        vector = run(circuit)
+        self.assertEqual(vector.measure("hadamard"), "001")
 
     def test_computational_basis(self):
         """Computational-basis measurement."""
@@ -34,7 +63,7 @@ class TestMeasurement(unittest.TestCase):
         self.assertEqual(state.measure(), measured)
 
     def test_plus_minus_basis(self):
-        """In the +/- basis, |+⟩ reads 0 and |−⟩ reads 1. Sampling and measuring leave either state unchanged."""
+        """In the +/- basis, |+> reads 0 and |-> reads 1. Sampling and measuring leave either state unchanged."""
         for bits, sign in (("0", 1), ("1", -1)):
             with self.subTest(basis=bits):
                 state = QuantumState(1, rng=np.random.default_rng(2026))

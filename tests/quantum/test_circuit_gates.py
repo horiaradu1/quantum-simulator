@@ -26,7 +26,7 @@ class TestCircuitGates(unittest.TestCase):
     """Run gates from circuits and Controlled-U on separated, reordered wires."""
 
     def test_bell_circuit_gate_on_separated_wires(self):
-        """A Bell gate from a circuit on q3 and q1 gives 1/√2 at 0000 and 0101 and nothing else."""
+        """A Bell gate from a circuit on q3 and q1 gives 1/sqrt(2) at 0000 and 0101 and nothing else."""
         circuit = Circuit(4, "0000", (PlacedGate(0, "Bell", (3, 1)),), definitions=(BELL,))
 
         expected = np.zeros(16)

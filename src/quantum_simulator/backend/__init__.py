@@ -3,10 +3,10 @@
 from .circuit import Circuit, PlacedGate
 from .density_state import DensityMatrixState
 from .gate_library import CircuitGate, ControlledGate, GateOperation, MatrixGate
-from .runner import RunSettings, run, state_to_dict
+from .runner import RunSettings, fidelity, run, state_to_dict
 from .state import Outcome, QuantumState
 
 __all__ = [
     "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",
-    "PlacedGate", "QuantumState", "RunSettings", "run", "state_to_dict",
+    "PlacedGate", "QuantumState", "RunSettings", "fidelity", "run", "state_to_dict",
 ]

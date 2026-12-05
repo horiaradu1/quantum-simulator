@@ -74,7 +74,7 @@ class GateManagerDialog(QDialog):
         self.usage = QLabel()
         self.delete_button = QPushButton("Delete gate")
         self.delete_button.clicked.connect(self._delete_selected)
-        self.save_button = QPushButton("Save gate as…")
+        self.save_button = QPushButton("Save gate as...")
         self.save_button.setVisible(save_gate is not None)
         if save_gate is not None:
             self.save_button.clicked.connect(lambda: save_gate(self._selected_gate()))
@@ -185,13 +185,13 @@ class GateManagerDialog(QDialog):
         self.matrix.clear()
         if too_large:
             # The matrix is never built, so a large gate cannot exhaust memory.
-            self.matrix_note.setText(f"The {size}×{size} matrix is too large to show.")
+            self.matrix_note.setText(f"The {size}x{size} matrix is too large to show.")
             self.matrix.setRowCount(0)
             self.matrix.setColumnCount(0)
             return
 
         matrix = self._session.library.matrix(gate_id)
-        labels = [f"|{index:0{wire_count}b}⟩" for index in range(size)]
+        labels = [f"|{index:0{wire_count}b}>" for index in range(size)]
         self.matrix.setRowCount(size)
         self.matrix.setColumnCount(size)
         self.matrix.setHorizontalHeaderLabels(labels)

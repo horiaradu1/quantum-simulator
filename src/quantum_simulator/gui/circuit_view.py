@@ -1,6 +1,9 @@
-"""Draw the circuit grid and translate clicks and gate drops into wire and step positions."""
+"""Draw the circuit grid and translate clicks and gate drops into wire and step positions.
 
-from collections.abc import Sequence
+The wire labels on the left choose which wires Measure acts on.
+"""
+
+from collections.abc import Iterable, Sequence
 from math import floor
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
@@ -12,17 +15,20 @@ from PySide6.QtGui import (
     QDragLeaveEvent,
     QDragMoveEvent,
     QDropEvent,
+    QFocusEvent,
     QFont,
     QFontMetricsF,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
+    QPainterPath,
     QPen,
     QResizeEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QWidget
 
-from ..backend.circuit import PlacedGate
+from ..backend.circuit import PlacedGate, execution_order
 from ..backend.gate_catalog import WireMark
 from ..backend.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
@@ -32,6 +38,7 @@ _MIN_STEPS = 8
 _GRID_LEFT = 64
 _GRID_TOP = 32
 _GRID_PADDING = 16
+_RESULT_WIDTH = 190
 _STEP_WIDTH = 86
 _WIRE_HEIGHT = 64
 _BOX_SIZE = 34
@@ -39,6 +46,8 @@ _NAMED_BOX_WIDTH = 62
 _LABEL_PADDING = 12
 _WIRE_NUMBER_MARGIN = 16
 _MAX_BOX_WIDTH = _STEP_WIDTH - 8
+_WIRE_LABEL_WIDTH = 46
+_WIRE_LABEL_HEIGHT = 30
 
 _CANVAS = QColor("#fcfbff")
 _GRID = QColor(BORDER)
@@ -46,14 +55,19 @@ _WIRE = QColor("#6d647d")
 _INK = QColor(INK)
 _ACCENT = QColor(ACCENT)
 _GATE_FILL = QColor(SURFACE)
+_NOISE = QColor("#b4441b")
+_NOISE_FILL = QColor("#fff1e8")
+_NOISE_MARK_HEIGHT = 18
+_SELECTION_KEYS = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
 
 
 class CircuitView(QGraphicsView):
-    """Display a scrollable circuit and signal edits to the main window."""
+    """Display a scrollable circuit, signal edits to the main window, and keep the wires chosen for measurement."""
 
     cell_clicked = Signal(int, int)
     cell_removed = Signal(int, int)
     gate_dropped = Signal(str, int, int)
+    wire_selection_changed = Signal()
 
     def __init__(
         self,
@@ -66,12 +80,18 @@ class CircuitView(QGraphicsView):
         self._library = library if library is not None else GateLibrary()
         self._editable = editable
         self._n_qubits = 0
+        self._wire_results: tuple[str, ...] = ()
+        self._noise_marks: dict[tuple[int, int], str] = {}
         self._steps = _MIN_STEPS
         self._column_count = 0
         self._gates: tuple[PlacedGate, ...] = ()
         self._pending_gate: PlacedGate | None = None
         self._is_dragging_gate = False
         self._highlighted_cell: tuple[int, int] | None = None
+        self._selected_wires: frozenset[int] = frozenset()
+        self._hovered_label: int | None = None
+        self._focused_label = 0
+        self._shows_label_focus = False
 
         self.setScene(QGraphicsScene(self))
         self.setObjectName("circuitGrid")
@@ -83,6 +103,7 @@ class CircuitView(QGraphicsView):
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setAccessibleName("Circuit grid")
         if editable:
+            self.setAccessibleDescription("Up and Down choose a wire label. Space selects it for measurement.")
             self.viewport().setAcceptDrops(True)
             self.viewport().setMouseTracking(True)
         else:
@@ -93,12 +114,35 @@ class CircuitView(QGraphicsView):
         """The (step, wire) cell drawn with an outline, or None."""
         return self._highlighted_cell
 
+    @property
+    def selected_wires(self) -> tuple[int, ...]:
+        """The wires chosen for measurement, top to bottom whatever the click order. None chosen means every wire."""
+        return tuple(sorted(self._selected_wires))
+
     def cell_center(self, step: int, wire: int) -> QPointF:
         """Convert a step and wire into a point in the scrollable scene."""
         return QPointF(
             _GRID_LEFT + (step + 0.5) * _STEP_WIDTH,
             _GRID_TOP + (wire + 0.5) * _WIRE_HEIGHT,
         )
+
+    def label_center(self, wire: int) -> QPointF:
+        """The scene point of a wire's q label, which selects the wire for measurement."""
+        return QPointF(_GRID_LEFT / 2, self.cell_center(0, wire).y())
+
+    def toggle_wire(self, wire: int) -> None:
+        """Add a wire to the measurement selection, or remove it if it is already selected."""
+        self._select_wires(self._selected_wires ^ {wire})
+
+    def clear_wire_selection(self) -> None:
+        self._select_wires(())
+
+    def _select_wires(self, wires: Iterable[int]) -> None:
+        selection = frozenset(wires)
+        if selection != self._selected_wires:
+            self._selected_wires = selection
+            self._draw_circuit(self._steps)
+            self.wire_selection_changed.emit()
 
     def render_circuit(
         self,
@@ -108,24 +152,57 @@ class CircuitView(QGraphicsView):
         column_count: int = 0,
         pending_gate: PlacedGate | None = None,
     ) -> None:
-        """Draw the gates. pending_gate is a gate still waiting for wires, drawn on the wires chosen so far."""
+        """Draw the gates. pending_gate is a gate still waiting for wires, drawn on the wires chosen so far.
+
+        A smaller register drops the selected wires it no longer has.
+        """
+        if self._n_qubits != n_qubits:
+            self._wire_results = ()
+            self._noise_marks = {}
         self._n_qubits = n_qubits
+        self._focused_label = min(self._focused_label, max(n_qubits - 1, 0))
         self._column_count = column_count
         self._gates = tuple(gates)
         self._pending_gate = pending_gate
         self._draw_circuit(self._step_count())
-        self._highlight_cell_under_cursor()
+        self._highlight_under_cursor()
+        self._select_wires(wire for wire in self._selected_wires if wire < n_qubits)
+
+    def set_noise_flips(self, flips: Iterable[tuple[PlacedGate, dict[int, str]]]) -> None:
+        """Mark each flip a noisy run drew on the column line where it happened, or clear the marks."""
+        order = {gate: position for position, gate in enumerate(execution_order(self._gates))}
+        marks: dict[tuple[int, int], str] = {}
+        for gate, gate_flips in flips:
+            for wire, drawn in gate_flips.items():
+                wire_gate_runs_later = any(
+                    other.step == gate.step and wire in other.wires and order[other] > order[gate]
+                    for other in self._gates
+                )
+                line = gate.step if wire_gate_runs_later else gate.step + 1
+                marks[line, wire] = marks.get((line, wire), "") + drawn
+        if marks != self._noise_marks:
+            self._noise_marks = marks
+            self._draw_circuit(self._step_count())
+            self._highlight_under_cursor()
+
+    def set_wire_results(self, labels: Sequence[str]) -> None:
+        """Show each wire's Z-basis marginal, or clear the results after an edit."""
+        values = tuple(labels)
+        if values != self._wire_results:
+            self._wire_results = values
+            self._draw_circuit(self._step_count())
+            self._highlight_under_cursor()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         steps = self._step_count()
         if self._n_qubits and steps != self._steps:
             self._draw_circuit(steps)
-        self._highlight_cell_under_cursor()
+        self._highlight_under_cursor()
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:
         super().scrollContentsBy(dx, dy)
-        self._highlight_cell_under_cursor()
+        self._highlight_under_cursor()
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         if not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
@@ -144,6 +221,8 @@ class CircuitView(QGraphicsView):
 
     def _step_count(self) -> int:
         available_width = self.viewport().width() - _GRID_LEFT - _GRID_PADDING
+        if self._wire_results:
+            available_width -= _RESULT_WIDTH
         visible_steps = available_width // _STEP_WIDTH
         last_step = max((gate.step for gate in self._gates), default=-1)
         steps_after_edit = last_step + 2
@@ -171,6 +250,16 @@ class CircuitView(QGraphicsView):
 
         for gate in self._gates:
             self._draw_gate(gate)
+        for (line, wire), label in self._noise_marks.items():
+            line_x = _GRID_LEFT + line * _STEP_WIDTH
+            self._draw_noise_mark(label, QPointF(line_x, self.cell_center(0, wire).y()))
+        if self._wire_results:
+            center_x = right + _RESULT_WIDTH / 2
+            self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE)
+            for wire, label in enumerate(self._wire_results):
+                y = self.cell_center(0, wire).y()
+                self._add_label(label, QPointF(center_x, y), 11, _ACCENT)
+            right += _RESULT_WIDTH
         scene.setSceneRect(0, 0, right + _GRID_PADDING, bottom + _GRID_PADDING)
 
     def _draw_grid(self, right: int, bottom: int) -> None:
@@ -188,7 +277,28 @@ class CircuitView(QGraphicsView):
         for wire in range(self._n_qubits):
             y = self.cell_center(0, wire).y()
             scene.addLine(_GRID_LEFT, y, right, y, wire_pen)
-            self._add_label(f"q{wire}", QPointF(_GRID_LEFT / 2, y), 11, _WIRE)
+            self._draw_wire_label(wire)
+
+    def _draw_wire_label(self, wire: int) -> None:
+        """Draw a wire's q label, filled when the wire is selected for measurement."""
+        label = f"q{wire}"
+        background = QPainterPath()
+        background.addRoundedRect(self._label_rect(wire), 6, 6)
+        if wire in self._selected_wires:
+            item = self.scene().addPath(background, QPen(_ACCENT, 1.5), QBrush(_ACCENT))
+            item.setToolTip(f"Measure without {label}")
+            self._add_label(label, self.label_center(wire), 11, _GATE_FILL)
+        else:
+            item = self.scene().addPath(background, QPen(Qt.PenStyle.NoPen), QBrush(Qt.BrushStyle.NoBrush))
+            item.setToolTip(f"Measure {label}")
+            self._add_label(label, self.label_center(wire), 11, _WIRE)
+
+    def _label_rect(self, wire: int) -> QRectF:
+        center = self.label_center(wire)
+        return QRectF(
+            center.x() - _WIRE_LABEL_WIDTH / 2, center.y() - _WIRE_LABEL_HEIGHT / 2,
+            _WIRE_LABEL_WIDTH, _WIRE_LABEL_HEIGHT,
+        )
 
     def _cell_at(self, position: QPoint) -> tuple[int, int] | None:
         point = self.mapToScene(position)
@@ -198,8 +308,26 @@ class CircuitView(QGraphicsView):
             return step, wire
         return None
 
+    def _label_at(self, position: QPoint) -> int | None:
+        """The wire whose label area, the whole row left of the grid, is at a viewport position."""
+        if not self._editable:
+            return None
+        point = self.mapToScene(position)
+        wire = floor((point.y() - _GRID_TOP) / _WIRE_HEIGHT)
+        if 0 <= point.x() < _GRID_LEFT and 0 <= wire < self._n_qubits:
+            return wire
+        return None
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        cell = self._cell_at(event.position().toPoint())
+        position = event.position().toPoint()
+        label = self._label_at(position)
+        if label is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._focused_label = label
+            self._shows_label_focus = False
+            self.toggle_wire(label)
+            event.accept()
+            return
+        cell = self._cell_at(position)
         if cell is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.cell_clicked.emit(*cell)
@@ -212,13 +340,54 @@ class CircuitView(QGraphicsView):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        self._highlight(self._cell_to_highlight(event.position().toPoint()))
+        position = event.position().toPoint()
+        self._highlight(self._cell_to_highlight(position))
+        self._hover_label(self._label_at(position))
         super().mouseMoveEvent(event)
 
     def viewportEvent(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.Leave:
             self._highlight(None)
+            self._hover_label(None)
         return super().viewportEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Up and Down move the label focus between wires, and Space or Enter selects the focused wire."""
+        key = event.key()
+        if not self._editable or not self._n_qubits or key not in (Qt.Key.Key_Up, Qt.Key.Key_Down, *_SELECTION_KEYS):
+            super().keyPressEvent(event)
+            return
+        if key == Qt.Key.Key_Up:
+            self._focused_label = max(self._focused_label - 1, 0)
+        elif key == Qt.Key.Key_Down:
+            self._focused_label = min(self._focused_label + 1, self._n_qubits - 1)
+        else:
+            self.toggle_wire(self._focused_label)
+        self._shows_label_focus = True
+        self.ensureVisible(self._label_rect(self._focused_label))
+        self.viewport().update()
+        event.accept()
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+            self._shows_label_focus = True
+            self.viewport().update()
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        self._shows_label_focus = False
+        self.viewport().update()
+
+    def _hover_label(self, wire: int | None) -> None:
+        if wire == self._hovered_label:
+            return
+        self._hovered_label = wire
+        if wire is None:
+            self.viewport().unsetCursor()
+        else:
+            self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+        self.viewport().update()
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         self._is_dragging_gate = self._gate_name(event) is not None
@@ -294,25 +463,34 @@ class CircuitView(QGraphicsView):
             return self._available_cell_at(position)
         return self._cell_at(position)
 
-    def _highlight_cell_under_cursor(self) -> None:
+    def _highlight_under_cursor(self) -> None:
+        """Outline the cell or wire label under the pointer after a redraw or scroll moves the circuit."""
         viewport = self.viewport()
         position = viewport.mapFromGlobal(QCursor.pos())
         is_over_canvas = viewport.rect().contains(position)
         self._highlight(self._cell_to_highlight(position) if is_over_canvas else None)
+        self._hover_label(self._label_at(position) if is_over_canvas else None)
 
     def drawForeground(self, painter: QPainter, rect: QRectF) -> None:
         super().drawForeground(painter, rect)
-        if self._highlighted_cell is None:
-            return
-        center = self.cell_center(*self._highlighted_cell)
-        width, height = _STEP_WIDTH - 10, _WIRE_HEIGHT - 10
-        outline = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
         painter.save()
         fill = QColor(_ACCENT)
         fill.setAlpha(24)
-        painter.setPen(QPen(_ACCENT, 2))
-        painter.setBrush(QBrush(fill))
-        painter.drawRoundedRect(outline, 6, 6)
+        if self._hovered_label is not None and self._hovered_label not in self._selected_wires:
+            painter.setPen(QPen(_ACCENT, 1.5))
+            painter.setBrush(QBrush(fill))
+            painter.drawRoundedRect(self._label_rect(self._hovered_label), 6, 6)
+        if self._shows_label_focus and self._n_qubits:
+            painter.setPen(QPen(_ACCENT, 2, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(self._label_rect(self._focused_label).adjusted(-4, -4, 4, 4), 8, 8)
+        if self._highlighted_cell is not None:
+            center = self.cell_center(*self._highlighted_cell)
+            width, height = _STEP_WIDTH - 10, _WIRE_HEIGHT - 10
+            outline = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
+            painter.setPen(QPen(_ACCENT, 2))
+            painter.setBrush(QBrush(fill))
+            painter.drawRoundedRect(outline, 6, 6)
         painter.restore()
 
     def _draw_gate(self, gate: PlacedGate) -> None:
@@ -386,6 +564,15 @@ class CircuitView(QGraphicsView):
                 self._add_control(QPointF(margin_x, y), pen)
             else:
                 self._add_control(QPointF(x, y), pen)
+
+    def _draw_noise_mark(self, label: str, center: QPointF) -> None:
+        width = QFontMetricsF(self._label_font(9)).horizontalAdvance(label) + _LABEL_PADDING
+        mark = QPainterPath()
+        mark.addRoundedRect(
+            QRectF(center.x() - width / 2, center.y() - _NOISE_MARK_HEIGHT / 2, width, _NOISE_MARK_HEIGHT), 4, 4,
+        )
+        self.scene().addPath(mark, QPen(_NOISE, 1.25), QBrush(_NOISE_FILL))
+        self._add_label(label, center, 9, _NOISE)
 
     def _add_control(self, center: QPointF, pen: QPen) -> None:
         self.scene().addEllipse(center.x() - 4, center.y() - 4, 8, 8, pen, QBrush(_ACCENT))

@@ -1,6 +1,7 @@
 """Apply circuit editing rules for any frontend."""
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from copy import deepcopy
 from enum import Enum, auto
 from pathlib import Path
 
@@ -14,7 +15,9 @@ from .gate_library import (
     NameChooser,
     outermost_gates,
 )
+from .result_history import ResultHistory, describe_outcome, with_drawn_seed
 from .runner import RunSettings, SimulatedState, apply_gates, prepare_state
+from .state import Basis
 
 _DEFAULT_GATE = "H"
 
@@ -29,7 +32,7 @@ class Placement(Enum):
 
 
 class EditorSession:
-    """Hold the circuit being edited, the gate being placed, and the last run's result."""
+    """Hold the circuit being edited, the gate being placed, the last run's result, and the results to compare."""
 
     def __init__(self, qubits: int):
         self.qubits = qubits
@@ -40,6 +43,8 @@ class EditorSession:
         self.library = GateLibrary()
         self.settings: RunSettings | None = None
         self.result: SimulatedState | None = None
+        self.noise_flips: list[tuple[PlacedGate, dict[int, str]]] = []
+        self.results = ResultHistory()
         self.modified = False
         self._saved_files: dict[Path, dict[str, GateDefinition]] = {}
         self.open_gate: str | None = None
@@ -263,6 +268,7 @@ class EditorSession:
         """Discard the result and prevent an earlier run from publishing another."""
         self._run_number += 1
         self.result = None
+        self.noise_flips = []
 
     def gate_from_circuit(self, gate_id: str) -> CircuitGate:
         """Return a gate that applies the placed gates, in execution order, on every wire of the register.
@@ -316,18 +322,39 @@ class EditorSession:
         definitions = self.library.definitions_for(gate.name for gate in self.gates)
         return Circuit(self.qubits, initial_bits, tuple(self.gates), self.column_count, definitions)
 
-    def run_steps(self, initial_bits: str) -> Iterator[None]:
-        """Run the circuit one gate per step, then keep its final state as the result."""
-        self.invalidate_result()
-        return self._run_circuit(self.circuit(initial_bits), self._run_number)
+    def run_steps(self, initial_bits: str, name: str = "Untitled") -> Iterator[None]:
+        """Run the circuit one gate per step, then keep its final state as the result.
 
-    def _run_circuit(self, circuit: Circuit, run_number: int) -> Iterator[None]:
+        A finished run becomes the current result in the history under this name. A failed or
+        cancelled run leaves the history unchanged.
+        """
+        self.invalidate_result()
+        return self._run_circuit(self.circuit(initial_bits), name, self._run_number)
+
+    def _run_circuit(self, circuit: Circuit, name: str, run_number: int) -> Iterator[None]:
         if run_number != self._run_number:
             return
-        settings = self.run_settings
+        settings = with_drawn_seed(self.run_settings)
         state = prepare_state(circuit, settings)
-        for _ in apply_gates(state, circuit, settings.p):
+        noise_flips = []
+        for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise):
+            if flips:
+                noise_flips.append((gate, flips))
             yield
             if run_number != self._run_number:
                 return
         self.result = state
+        self.noise_flips = noise_flips
+        self.results.record_run(state, name, settings)
+
+    def measure(self, wires: Sequence[int], basis: Basis) -> str:
+        """Measure the result's wires in order, or every wire if none are given, and return the bits.
+
+        Measuring works on a copy, so the state from before stays intact as the previous result,
+        and a failure changes nothing.
+        """
+        measured = deepcopy(self.result)
+        bits = measured.measure(*wires, basis=basis)
+        self.result = measured
+        self.results.record_measurement(measured, describe_outcome(wires, bits, basis, measured.n_qubits))
+        return bits

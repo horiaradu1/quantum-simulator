@@ -50,7 +50,7 @@ class MatrixGate:
 
         sizes = {2**wire_count: wire_count for wire_count in range(1, MAX_MATRIX_WIRES + 1)}
         if entries.ndim != 2 or entries.shape[0] not in sizes:
-            raise ValueError(f"{gate_id}: the matrix must be 2×2, 4×4 or 8×8.")
+            raise ValueError(f"{gate_id}: the matrix must be 2x2, 4x4 or 8x8.")
         try:
             self.matrix = unitary_matrix(entries, sizes[entries.shape[0]])
         except ValueError as error:
@@ -259,7 +259,7 @@ def _in_dependency_order(definitions: Iterable[GateDefinition]) -> list[GateDefi
             return
         if gate_id in visiting:
             cycle = [*visiting[visiting.index(gate_id):], gate_id]
-            raise ValueError(f"Gate definitions form a cycle: {' → '.join(cycle)}.")
+            raise ValueError(f"Gate definitions form a cycle: {' -> '.join(cycle)}.")
         visiting.append(gate_id)
         for reference in _references(definition):
             visit(reference)

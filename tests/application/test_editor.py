@@ -1,14 +1,24 @@
 """Check the editor session's rules for changing a circuit, without Qt."""
 
 import unittest
+from unittest.mock import patch
+
+from numpy.testing import assert_array_equal
 
 from quantum_simulator.backend.circuit import PlacedGate
 from quantum_simulator.backend.editor import EditorSession, Placement
-from quantum_simulator.backend.gate_library import CircuitGate, ControlledGate, GateOperation, MatrixGate
+from quantum_simulator.backend.gate_library import (
+    CircuitGate,
+    ControlledGate,
+    GateOperation,
+    MatrixGate,
+)
+from quantum_simulator.backend.result_history import describe_outcome
+from quantum_simulator.backend.state import QuantumState
 
 
-def _run(session, initial_bits):
-    for _ in session.run_steps(initial_bits):
+def _run(session, initial_bits, name="Untitled"):
+    for _ in session.run_steps(initial_bits, name):
         pass
 
 
@@ -64,6 +74,46 @@ class TestEditorSession(unittest.TestCase):
                 else:
                     session.clear()
                 self.assertIsNone(session.result)
+
+    def test_history_keeps_the_result_before_each_run_or_measurement(self):
+        """After an edit and a rerun, the earlier run is previous. Measuring keeps the unmeasured state as previous. Failed and cancelled runs change neither."""
+        session = EditorSession(qubits=2)
+        session.place(0, 0)
+        _run(session, "00", "Plus")
+        plus = session.result
+
+        session.select_gate("X")
+        session.place(1, 1)
+        self.assertIsNone(session.result)
+        self.assertIs(session.results.current.state, plus)
+        _run(session, "00", "Plus and X")
+        self.assertIs(session.results.previous.state, plus)
+
+        unmeasured = session.result
+        amplitudes = unmeasured.amplitudes
+        bits = session.measure((0,), "computational")
+        self.assertIs(session.results.previous.state, unmeasured)
+        assert_array_equal(unmeasured.amplitudes, amplitudes)
+        measured = session.results.current
+        self.assertIs(measured.state, session.result)
+        self.assertEqual(measured.description(), f"Plus and X | Run 2 | 2 qubits | after measuring q0 = {bits}")
+
+        cancelled = session.run_steps("00", "Cancelled")
+        next(cancelled)
+        session.invalidate_result()
+        self.assertEqual(list(cancelled), [])
+        with patch.object(QuantumState, "apply_gate", side_effect=ValueError("invalid gate")), self.assertRaises(ValueError):
+            _run(session, "00", "Failed")
+        self.assertIs(session.results.current, measured)
+        self.assertIs(session.results.previous.state, unmeasured)
+
+    def test_measurement_outcomes_are_described_briefly(self):
+        """Every wire gives a ket. Up to four wires are named, and more become ranges. The +/- basis reads + and -."""
+        self.assertEqual(describe_outcome((), "100000000000", "computational", 12), "|100000000000>")
+        self.assertEqual(describe_outcome((0, 1, 2), "011", "hadamard", 3), "|+-->")
+        self.assertEqual(describe_outcome((0, 2), "10", "computational", 3), "q0 = 1 | q2 = 0")
+        self.assertEqual(describe_outcome((0, 2), "10", "hadamard", 3), "q0 = - | q2 = +")
+        self.assertEqual(describe_outcome((0, 1, 2, 3, 5, 7), "100101", "computational", 8), "q0-q3, q5, q7 = 100101")
 
     def test_fewer_qubits_remove_gates_on_missing_wires(self):
         """Lowering the qubit count removes gates on missing wires and reselects H if needed."""

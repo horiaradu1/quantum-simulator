@@ -2,10 +2,14 @@
 
 import gc
 import os
+import re
+import sys
 import tempfile
 import unittest
 import weakref
 from pathlib import Path
+from threading import Event
+from time import perf_counter
 from unittest.mock import patch
 
 import numpy as np
@@ -13,18 +17,35 @@ from numpy.testing import assert_allclose, assert_array_equal
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QGraphicsSimpleTextItem,
+    QInputDialog,
+    QMessageBox,
+    QTableWidget,
+)
 
-from quantum_simulator.backend import Circuit, ControlledGate, MatrixGate, PlacedGate, QuantumState, run
-from quantum_simulator.backend.circuit_file import save_circuit
+from quantum_simulator.backend import Circuit, ControlledGate, MatrixGate, PlacedGate, QuantumState, RunSettings, run
+from quantum_simulator.backend.circuit_file import load_circuit, save_circuit, shared_circuits
 from quantum_simulator.backend.gate_file import load_gates, save_gates
 from quantum_simulator.backend.gate_library import CircuitGate, ClashChoice, GateOperation
+from quantum_simulator.backend.result_history import run_circuit_file
+from quantum_simulator.gui import result_tools
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
 from quantum_simulator.gui.gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from quantum_simulator.gui.gate_manager import GateManagerDialog
+from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.window import SimulatorWindow
 
 TEST_CIRCUITS = Path(__file__).parents[1] / "resources" / "circuits"
+
+
+def _raise_first(errors):
+    if errors:
+        raise errors[0]
 
 
 class WindowTestCase(unittest.TestCase):
@@ -36,6 +57,14 @@ class WindowTestCase(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        # PySide prints an exception from a slot, such as a failed check in a patched exec, and carries on.
+        # Collecting them lets that check fail the test once it ends.
+        slot_errors = []
+        self.addCleanup(_raise_first, slot_errors)
+        collect_errors = patch.object(sys, "excepthook", lambda kind, error, traceback: slot_errors.append(error))
+        collect_errors.start()
+        self.addCleanup(collect_errors.stop)
+
         # Answer "Don't save" to any question, so a prompt never blocks an offscreen test.
         # Tests about prompts patch the answer themselves.
         answer_discard = patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard)
@@ -79,8 +108,48 @@ class WindowTestCase(unittest.TestCase):
         position = view.mapFromScene(view.cell_center(step, wire))
         QTest.mouseClick(view.viewport(), Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, position)
 
+    def wire_results(self):
+        """The 0/1 probabilities shown at the end of each wire, or None for a wire without one."""
+        view = self.window.circuit_view
+        labels = {}
+        for item in view.scene().items():
+            if hasattr(item, "text") and item.sceneBoundingRect().center().x() > view.sceneRect().right() - 150:
+                labels[item.sceneBoundingRect().center().y()] = item.text()
+        return [labels.get(view.cell_center(0, wire).y()) for wire in range(self.window.qubit_count.value())]
+
+    def click_wire_label(self, wire):
+        view = self.window.circuit_view
+        position = view.mapFromScene(view.label_center(wire))
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
+
+    def wait_for_comparison(self, dialog):
+        """Process events until the dialog's import or fidelity calculation on its worker thread finishes."""
+        deadline = perf_counter() + 5
+        while dialog.busy:
+            self.assertLess(perf_counter(), deadline, "The comparison did not finish.")
+            QTest.qWait(10)
+
+    def import_circuit(self, dialog, side, path):
+        """Choose Import circuit... on one side of a comparison and pick path, or cancel with an empty path."""
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(path, "")):
+            side.picker.setCurrentIndex(side.picker.findText("Import circuit..."))
+        self.wait_for_comparison(dialog)
+
+    def compare_states(self, check):
+        """Open Compare states..., let check inspect the dialog once its first comparison finishes, then close it."""
+        def inspect_and_close(dialog):
+            try:
+                self.wait_for_comparison(dialog)
+                check(dialog)
+            finally:
+                dialog.reject()
+
+        # Replacing exec with a plain function makes it receive the real dialog the window opens.
+        with patch.object(CompareStatesDialog, "exec", inspect_and_close):
+            self.window.compare_button.click()
+
     def create_gate(self, dialog_class, action, name, save_to=None):
-        """Name a gate in a creation dialog, then press Create, or Create and save… choosing save_to."""
+        """Name a gate in a creation dialog, then press Create, or Create and save... choosing save_to."""
         def fill_and_choose(dialog):
             dialog.name_edit.setText(name)
             if save_to is None:
@@ -333,7 +402,7 @@ class TestUserGates(WindowTestCase):
         assert_allclose(window.session.result.amplitudes, [0.6, 0, 0.8, 0], atol=1e-12)
 
     def test_create_or_create_and_save(self):
-        """Create adds an unsaved gate. Create and save… stays open after a cancel or failed write, then saves the gate with its base."""
+        """Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base."""
         window = self.window
         self.create_gate(MatrixGateDialog, window.new_matrix_gate_action, "Rot")
         self.assertEqual(window.session.unsaved_gates, {"Rot"})
@@ -574,7 +643,7 @@ class TestUnsavedChanges(WindowTestCase):
 
 
 class TestGateManager(WindowTestCase):
-    """Inspect gates and delete custom ones through Gates → Manage gates."""
+    """Inspect gates and delete custom ones through Gates -> Manage gates."""
 
     def test_custom_gate_can_be_deleted_only_after_removing_it(self):
         """A placed custom gate shows its matrix but cannot be deleted until it is removed from the circuit."""
@@ -603,7 +672,7 @@ class TestGateManager(WindowTestCase):
         self.assertNotIn("Rot", window.session.library)
 
     def test_large_gate_shows_a_note_instead_of_its_matrix(self):
-        """A six-wire gate shows a note instead of building its 64×64 matrix table."""
+        """A six-wire gate shows a note instead of building its 64x64 matrix table."""
         session = self.window.session
         session.library.add(
             MatrixGate("U3", np.eye(8)),
@@ -617,7 +686,7 @@ class TestGateManager(WindowTestCase):
         dialog.select_gate("C6")
         self.assertTrue(dialog.matrix.isHidden())
         self.assertEqual(dialog.matrix.rowCount(), 0)
-        self.assertIn("64×64", dialog.matrix_note.text())
+        self.assertIn("64x64", dialog.matrix_note.text())
 
 
 class TestRunSettings(WindowTestCase):
@@ -641,7 +710,7 @@ class TestRunSettings(WindowTestCase):
         # H on both qubits leaves this Bell pair unchanged, so its +/- outcomes agree too.
         window.measure_button.click()
         self.assertIn(table.item(0, 0).text(), ("00", "11"))
-        self.assertIn("+/- basis", window.result_summary.text())
+        self.assertRegex(window.result_summary.text(), r"^Measured \|(\+\+|--)> in the \+/- basis")
 
         path = self.data_directory / "density.json"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
@@ -653,18 +722,354 @@ class TestRunSettings(WindowTestCase):
         self.assertTrue(window.simulation_mode.currentData())
         self.assertEqual(window.measure_basis.currentData(), "hadamard")
 
-    def test_noisy_state_vector_run_is_labelled(self):
-        """With p = 1, X then Z follow the gate on every qubit, and the summary says the result is one random run."""
+    def test_inspect_matrix_and_wire_probabilities(self):
+        """Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit."""
         window = self.window
-        window.qubit_count.setValue(1)
+        window.circuit_view.gate_dropped.emit("H", 0, 0)
+        window.circuit_view.gate_dropped.emit("S", 1, 0)
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(self.wire_results(), ["50% 0 | 50% 1", "0"])
+
+        def inspect(dialog):
+            table = dialog.findChild(QTableWidget)
+            self.assertEqual(table.rowCount(), 4)
+            self.assertEqual((table.verticalHeaderItem(0).text(), table.horizontalHeaderItem(2).text()), ("<00|", "|10>"))
+            self.assertEqual(table.item(0, 2).text(), "-0.5i")
+            self.assertEqual(table.item(0, 2).toolTip(), "<00|rho|10>")
+            # The product 1 * 0 leaves this entry at -0, which is shown as 0.
+            self.assertEqual(table.item(0, 1).text(), "0")
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(MatrixViewer, "exec", inspect):
+            window.matrix_button.click()
+        self.click_wire_label(1)
+        window.measure_button.click()
+        self.assertIn("Measured q1 = 0", window.result_summary.text())
+        self.assertEqual(window.results_table.rowCount(), 2)
+        self.click_wire_label(1)
+        window.measure_button.click()
+        measured = window.results_table.item(0, 0).text()
+        self.assertEqual(self.wire_results(), list(measured))
+        window.clear_button.click()
+        self.assertEqual(self.wire_results(), [None, None])
+        window.qubit_count.setValue(6)
+        window.run_button.click()
+        self.wait_for_editor()
+        window.matrix_button.click()
+        self.assertIn("up to 5", window.result_summary.text())
+
+    def test_wire_returned_to_zero_reads_zero(self):
+        """A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0."""
+        window = self.window
+        for step, wire in ((0, 0), (0, 1), (1, 0)):
+            window.circuit_view.gate_dropped.emit("H", step, wire)
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(self.wire_results(), ["0", "50% 0 | 50% 1"])
+
+    def test_mode_switch_preserves_loaded_noise(self):
+        """A mode-only edit preserves a small noise probability through save, reopen and run."""
+        circuit = Circuit(1, "0", (PlacedGate(0, "X", (0,)),))
+        path = self.data_directory / "small-noise.json"
+        save_circuit(path, circuit, RunSettings(p=0.0004))
+        window = self.window
+        window._open_circuit(path)
+        window.simulation_mode.setCurrentIndex(1)
+        window.save_action.trigger()
+        self.assertEqual(load_circuit(path)[1], RunSettings(p=0.0004, density=True))
+        window.new_circuit_action.trigger()
+        window._open_circuit(path)
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.probabilities, [0.0004, 0.9996])
+
+    def test_noisy_state_vector_run_is_labelled(self):
+        """With p = 1, X then Z follow the gate on every qubit, or on its wires only with idle noise off.
+
+        The circuit marks the flips, the summary counts them, an edit clears the marks, and the idle-noise
+        choice reopens with the file.
+        """
+        window = self.window
+        window.qubit_count.setValue(2)
+        self.assertFalse(window.idle_noise.isEnabled())
         window.noise_probability.setValue(1)
         window.circuit_view.gate_dropped.emit("X", 0, 0)
+
+        def noise_marks():
+            items = window.circuit_view.scene().items()
+            return [item.text() for item in items if isinstance(item, QGraphicsSimpleTextItem) and item.text() == "XZ"]
+
+        # X makes |10>. The certain bit flips give |01>, which a phase flip on q1 negates.
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.results_table.item(0, 0).text(), "01")
+        self.assertIn("one random noisy run with 4 flips", window.result_summary.text())
+        self.assertEqual(noise_marks(), ["XZ", "XZ"])
+
+        # With idle noise off, q1 is left alone and the bit flip on q0 returns |00>.
+        window.idle_noise.click()
+        self.assertEqual(noise_marks(), [])
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.results_table.item(0, 0).text(), "00")
+        self.assertIn("one random noisy run with 2 flips", window.result_summary.text())
+        self.assertEqual(noise_marks(), ["XZ"])
+
+        window.circuit_view.gate_dropped.emit("H", 1, 0)
+        self.assertEqual(noise_marks(), [])
+
+        path = self.data_directory / "noisy.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            window.save_action.trigger()
+        window.new_circuit_action.trigger()
+        self.assertTrue(window.idle_noise.isChecked())
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            window.open_action.trigger()
+        self.assertFalse(window.idle_noise.isChecked())
+        self.assertTrue(window.idle_noise.isEnabled())
+
+    def test_seed_replays_a_noisy_run(self):
+        """A random noisy run names its seed. Typing that seed replays the run, and the seed reopens with the file."""
+        window = self.window
+        window.noise_probability.setValue(0.5)
+        window.circuit_view.gate_dropped.emit("H", 0, 0)
+        window.circuit_view.gate_dropped.emit("X", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+        seed = re.search(r"seed (\d+)", window.result_summary.text()).group(1)
+        flips = window.session.noise_flips
+        amplitudes = window.session.result.amplitudes
+
+        QTest.keyClicks(window.seed, seed)
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.session.noise_flips, flips)
+        assert_array_equal(window.session.result.amplitudes, amplitudes)
+
+        path = self.data_directory / "seeded.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            window.save_action.trigger()
+        window.new_circuit_action.trigger()
+        self.assertEqual(window.seed.text(), "")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            window.open_action.trigger()
+        self.assertEqual(window.seed.text(), seed)
+
+
+class TestMeasureAndCompare(WindowTestCase):
+    """Choose wires to measure on the circuit, and compare current, previous and imported results by fidelity."""
+
+    def run_bell_pair_and_plus(self):
+        """Prepare a Bell pair on q0 and q1, with q2 independently in |+>."""
+        self.window.qubit_count.setValue(3)
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        self.drop_gate("H", 0, 2)
+        self.window.run_button.click()
+        self.wait_for_editor()
+
+    def test_measure_one_bell_wire_chosen_on_the_circuit(self):
+        """Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%."""
+        window = self.window
+        self.run_bell_pair_and_plus()
+        result = window.session.result
+        self.assertEqual(window.measure_button.text(), "&Measure all")
+        self.click_wire_label(2)
+        self.assertEqual(window.measure_button.text(), "&Measure q2")
+        self.click_wire_label(0)
+        self.assertEqual(window.measure_button.text(), "&Measure q0, q2")
+        self.click_wire_label(2)
+        self.assertEqual(window.measure_button.text(), "&Measure q0")
+        # Choosing wires leaves the result alone.
+        self.assertIs(window.session.result, result)
+        self.assertEqual(window.results_table.rowCount(), 4)
+
+        window.measure_button.click()
+        summary = window.result_summary.text()
+        self.assertRegex(summary, r"^Measured q0 = [01] in the 0/1 basis$")
+        bit = summary.removeprefix("Measured q0 = ")[0]
+        self.assertEqual(self.wire_results(), [bit, bit, "50% 0 | 50% 1"])
+
+        self.click_wire_label(0)
+        self.assertEqual(window.measure_button.text(), "&Measure all")
+
+    def test_wire_choice_lasts_until_a_new_circuit(self):
+        """Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New."""
+        window = self.window
+        self.run_bell_pair_and_plus()
+        for key in (Qt.Key.Key_Down, Qt.Key.Key_Space, Qt.Key.Key_Down, Qt.Key.Key_Space):
+            QTest.keyClick(window.circuit_view, key)
+        self.assertEqual(window.measure_button.text(), "&Measure q1, q2")
+
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.measure_button.text(), "&Measure q1, q2")
+        window.measure_button.click()
+        first = window.result_summary.text()
+        window.measure_button.click()
+        self.assertEqual(window.result_summary.text(), first)
+
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Ok):
+            window.qubit_count.setValue(2)
+        self.assertEqual(window.measure_button.text(), "&Measure q1")
+        window.new_circuit_action.trigger()
+        self.assertEqual(window.measure_button.text(), "&Measure all")
+
+    def test_measure_counts_wires_whose_names_do_not_fit(self):
+        """Measure names four wires when it has room and counts them when squeezed. The tooltip always names them."""
+        window = self.window
+        window.qubit_count.setValue(20)
+        for wire in (16, 17, 18, 19):
+            window.circuit_view.toggle_wire(wire)
+        button = window.measure_button
+        self.assertIn("Measures q16, q17, q18, q19.", button.toolTip())
+
+        room_for_names = button.sizeHint().width()
+        button.resize(room_for_names, button.height())
+        self.assertEqual(button.text(), "&Measure q16, q17, q18, q19")
+        button.resize(room_for_names - 1, button.height())
+        self.assertEqual(button.text(), "&Measure 4 wires")
+
+    def test_changing_sources_during_a_comparison_computes_only_the_last_choice(self):
+        """Choices made while a fidelity calculation runs replace each other, so only the last one runs next."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        for _ in range(2):
+            window.run_button.click()
+            self.wait_for_editor()
+
+        started, release = Event(), Event()
+        compared = []
+
+        def slow_fidelity(first, second):
+            started.set()
+            release.wait(5)
+            compared.append((first, second))
+            return 1.0
+
+        def switch_sources(dialog):
+            first, second = dialog.sides
+            try:
+                self.assertTrue(started.wait(5))
+                for source in ("Current result", "Previous result", "Current result"):
+                    first.picker.setCurrentIndex(first.picker.findText(source))
+                release.set()
+                self.wait_for_comparison(dialog)
+                current = dialog.snapshot(second).state
+                # The opening comparison was already running. Of the three choices, only the last ran.
+                self.assertEqual(len(compared), 2)
+                self.assertIs(compared[-1][0], current)
+                self.assertEqual(dialog.fidelity_value.text(), "1.0000")
+            finally:
+                release.set()
+                dialog.reject()
+
+        with (
+            patch("quantum_simulator.gui.result_tools.fidelity", slow_fidelity),
+            patch.object(CompareStatesDialog, "exec", switch_sources),
+        ):
+            window.compare_button.click()
+
+    def test_compare_previous_and_current_results(self):
+        """Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
         window.run_button.click()
         self.wait_for_editor()
 
-        # X makes |1⟩. The certain bit flip returns it to |0⟩, which the phase flip leaves unchanged.
-        self.assertEqual(window.results_table.item(0, 0).text(), "0")
-        self.assertIn("one random noisy run", window.result_summary.text())
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+
+        def last_run_only(dialog):
+            first, second = dialog.sides
+            self.assertEqual(first.picker.currentIndex(), -1)
+            self.assertEqual(second.picker.currentText(), "Last run")
+            self.assertEqual(second.description.text(), "Untitled | Run 1 | 2 qubits")
+            self.assertEqual(dialog.fidelity_value.text(), "-")
+
+        self.compare_states(last_run_only)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        def runs(dialog):
+            first, second = dialog.sides
+            self.assertEqual((first.picker.currentText(), second.picker.currentText()), ("Previous result", "Current result"))
+            self.assertEqual(first.description.text(), "Untitled | Run 1 | 2 qubits")
+            # |+0> and the Bell pair overlap by 1/2, so the fidelity is 1/4.
+            self.assertEqual(dialog.fidelity_value.text(), "0.2500")
+
+        self.compare_states(runs)
+        self.click_wire_label(0)
+        window.measure_button.click()
+        bit = window.result_summary.text().removeprefix("Measured q0 = ")[0]
+
+        def measurement(dialog):
+            first, second = dialog.sides
+            self.assertEqual(first.description.text(), "Untitled | Run 2 | 2 qubits")
+            self.assertEqual(second.description.text(), f"Untitled | Run 2 | 2 qubits | after measuring q0 = {bit}")
+            self.assertEqual(dialog.fidelity_value.text(), "0.5000")
+
+        self.compare_states(measurement)
+
+    def test_compare_with_imported_circuits(self):
+        """An imported Bell circuit matches the current Bell pair. A one-qubit import runs once with its own gate and settings, shows the width mismatch, and leaves the editor alone."""
+        window = self.window
+        window._add_definition(MatrixGate("Rot", [[0, 1], [1, 0]]))
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+        current, gates = window.session.results.current, list(window.session.gates)
+
+        # This file's Rot is H, not the editor's X.
+        noisy_rotation = Circuit(1, "1", (PlacedGate(0, "Rot", (0,)),), definitions=(MatrixGate("Rot", np.array([
+            [1, 1],
+            [1, -1],
+        ]) / np.sqrt(2)),))
+        settings = RunSettings(seed=3, p=0.5)
+        rotation_file = self.data_directory / "noisy rotation.json"
+        save_circuit(rotation_file, noisy_rotation, settings)
+        imported = []
+
+        def compare_imports(dialog):
+            first, second = dialog.sides
+            self.assertEqual(first.picker.currentIndex(), -1)
+            self.assertEqual(second.picker.currentText(), "Current result")
+            self.import_circuit(dialog, first, "")
+            self.assertEqual(first.picker.currentIndex(), -1)
+
+            self.import_circuit(dialog, first, str(shared_circuits()["bell"]))
+            self.assertEqual(first.picker.currentText(), "Imported bell")
+            self.assertEqual(dialog.fidelity_value.text(), "1.0000")
+
+            self.import_circuit(dialog, first, str(rotation_file))
+            self.assertEqual(first.description.text(), "noisy rotation | imported | 1 qubit | single noisy run, seed 3")
+            assert_array_equal(dialog.snapshot(first).state.amplitudes, run(noisy_rotation, settings).amplitudes)
+            self.assertEqual(dialog.fidelity_value.text(), "-")
+            self.assertIn("A has 1 qubit and B has 2 qubits", dialog.status.text())
+
+            for label in ("Imported bell", "Imported noisy rotation"):
+                first.picker.setCurrentIndex(first.picker.findText(label))
+                self.wait_for_comparison(dialog)
+            self.assertEqual(runs.call_count, 2)
+
+            self.import_circuit(dialog, first, str(TEST_CIRCUITS / "overlapping_gates.json"))
+            self.assertIn("Could not import overlapping_gates.json", dialog.status.text())
+            self.assertEqual(first.picker.currentText(), "Imported noisy rotation")
+            imported.append(weakref.ref(dialog.snapshot(first).state))
+
+        with patch.object(result_tools, "run_circuit_file", wraps=run_circuit_file) as runs:
+            self.compare_states(compare_imports)
+
+        gc.collect()
+        self.assertIsNone(imported[0]())
+        self.assertEqual(window.session.gates, gates)
+        self.assertEqual(window.session.library.matrix("Rot")[0, 1], 1)
+        self.assertIs(window.session.results.current, current)
+        self.assertIsNotNone(window.session.result)
 
 
 class TechnicalTests(WindowTestCase):
@@ -756,7 +1161,7 @@ class TestMemoryLifetime(WindowTestCase):
     """Check that discarded simulation states and native Qt timers are released."""
 
     def test_replacing_and_clearing_results(self):
-        """Rerunning and clearing release previous states."""
+        """Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both."""
         window = self.window
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         results = []
@@ -767,15 +1172,13 @@ class TestMemoryLifetime(WindowTestCase):
             results.append(weakref.ref(window.session.result))
 
         gc.collect()
-        for previous in results[:-1]:
-            self.assertIsNone(previous())
-        current = results[-1]
-        self.assertIsNotNone(current())
+        self.assertIsNone(results[0]())
         self.assertTrue(window.measure_button.isEnabled())
 
         window.clear_button.click()
         gc.collect()
-        self.assertIsNone(current())
+        self.assertIsNone(window.session.result)
+        self.assertEqual([result() is None for result in results], [True, False, False])
 
     def test_disposing_window_destroys_run_timer(self):
         """Disposing of a busy window destroys its timer."""

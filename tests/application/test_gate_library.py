@@ -44,7 +44,7 @@ class TestMatrixGates(unittest.TestCase):
             "3x3 matrix": lambda: MatrixGate("Odd", np.eye(3)),
             "NaN entry": lambda: MatrixGate("Nan", [[np.nan, 0], [0, 1]]),
             "infinite entry": lambda: MatrixGate("Inf", [[np.inf, 0], [0, 1]]),
-            # U†U overflows, and the NaN error once passed every tolerance check.
+            # U^dagger U overflows, and the NaN error once passed every tolerance check.
             "huge entry": lambda: MatrixGate("Huge", [[1e200 + 1e200j, 0], [0, 1]]),
             "built-in name": lambda: library.check(MatrixGate("cy", np.eye(4))),
             "name of another gate": lambda: library.check(MatrixGate("ROT", [[0, 1], [1, 0]])),

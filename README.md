@@ -25,14 +25,17 @@ uv run --locked python -m quantum_simulator
 ```
 
 - Set the qubit count (up to 100) and initial bits. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
-- **Run** shows amplitudes and probabilities. **Measure** collapses the state to one outcome.
-- **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (probabilities only, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
-- **Noise p** gives every qubit a bit flip and then a phase flip after each gate, each with probability p. A state vector shows one random noisy run. A density matrix shows the exact average.
-- **Measure basis** chooses 0/1 or +/-. A +/- outcome reads `0` for `|+⟩` and `1` for `|−⟩`. These settings are saved with the circuit.
-- Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As…** lets you choose a new path.
-- Under **Gates**, enter a matrix for 1–3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save…** also writes a gate file.
+- **Run** shows joint outcomes, and each wire's 0/1 probabilities at its end. **Measure all** measures every wire. To measure only some wires, click their names, such as `q2`, at the left of the circuit, or Tab to the circuit and use Up, Down and Space. The button then names them top to bottom, whatever the click order, such as **Measure q0, q2**, or counts them when the names do not fit. Its tooltip lists them. Click a selected name again to remove it. The selection lasts through Run and repeated measurements and resets on New or Open.
+- After measurement the summary shows the outcome: `q0 = 1 | q2 = 0` for up to four selected wires, `q0-q3, q5 = 10010` for more, or the collapsed state, such as `|1000>` or `|+->`, when every wire is measured. In the +/- basis, outcomes read `+` and `-`, such as `q0 = -`. The table shows the full collapsed register in computational basis order. Measure again to use that state.
+- **Density matrix** displays complex entries for up to five qubits. Row <i| and column |j> hold <i|rho|j>. **Compare states...** shows the fidelity of two results. Each side can be the current result, the previous result or an imported circuit. The previous result is the one just before the latest Run or Measure: the last run before an edit, or the state before a measurement. After an edit, the current result is listed as **Last run** until the next run. An imported circuit runs once with its own initial bits, gates and settings and leaves the editor unchanged. Both results must have the same width.
+- **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (probability table, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
+- **Noise p** gives every qubit a bit flip and then a phase flip after each gate, each with probability p. Clear **Apply noise to idle qubits** to give the noise only to the wires the gate acts on. A state vector shows one random noisy run: the circuit marks each drawn flip (X, Z or XZ) on the column line where it happened, and the summary counts them. A flip drawn before a later gate in the same column is marked on that gate's left. A density matrix shows the exact average.
+- **Seed** repeats a run exactly: the same noise and the same measurement outcomes. Leave it empty for random runs. A random noisy run shows its seed in the summary, so typing that number in replays it.
+- **Basis**, beside Measure, chooses 0/1 or +/-. In Python and HTTP, a +/- outcome reads `0` for `|+>` and `1` for `|->`. These settings are saved with the circuit.
+- Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As...** lets you choose a new path.
+- Under **Gates**, enter a matrix for 1-3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save...** also writes a gate file.
 - Use **Manage gates** to inspect gates, save a custom gate to its own file or delete an unused gate.
-- **File → Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.
+- **File -> Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.
 
 ## Python API
 
@@ -48,7 +51,9 @@ for outcome in state.outcomes():
     print(outcome.basis, outcome.amplitude, outcome.probability)
 ```
 
-`run(circuit, settings)` also accepts `RunSettings(seed=..., p=..., density=..., basis=...)`. `seed` is a non-negative integer that fixes noise and measurement outcomes. `p` is the noise probability from 0 to 1. With `density=True`, `run` returns a `DensityMatrixState`, which offers `probabilities`, `density_matrix()` for all or some qubits, and `fidelity()`. Either state measures in the +/- basis with `measure(basis="hadamard")`.
+`run(circuit, settings)` also accepts `RunSettings(seed=..., p=..., density=..., basis=..., idle_noise=...)`. `seed` is a non-negative integer that fixes noise and measurement outcomes. `p` is the noise probability from 0 to 1. `idle_noise=False` limits the noise to each gate's wires. With `density=True`, `run` returns a `DensityMatrixState`, which offers `probabilities`, `density_matrix()` for all or some qubits, and `fidelity()`. Either state measures in the +/- basis with `measure(basis="hadamard")`.
+
+On either backend, `state.measure(2, 0)` returns two bits ordered q2 then q0. `state.sample(2, 0)` preserves the state. Omitting wires selects all wires. Omitting `basis` uses `RunSettings.basis` (Z by default). `quantum_simulator.fidelity(first, second)` accepts any pair of equal-width simulated states.
 
 Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` through its `definitions` argument.
 
@@ -58,7 +63,7 @@ Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` throug
 uv run --locked python -m quantum_simulator.server --port 8000
 ```
 
-POST a circuit document to `/simulate` with a `Content-Length` header. The server accepts JSON bodies up to 1 MiB and returns HTTP 413 for larger requests. The optional `settings` object takes `seed`, `p`, `density` and `basis`, as in the Python API.
+POST a circuit document to `/simulate` with a `Content-Length` header. The server accepts JSON bodies up to 1 MiB and returns HTTP 413 for larger requests. The optional `settings` object takes `seed`, `p`, `density`, `basis` and `idle_noise`, as in the Python API.
 
 ```json
 {
@@ -76,6 +81,8 @@ POST a circuit document to `/simulate` with a `Content-Length` header. The serve
 List custom gates in `definitions`. Matrix entries use `[real, imaginary]`. Gates from circuits use `"kind": "circuit_gate"` and list their operations in order, e.g. `{"gate": "H", "wires": [0]}` for H on the first local wire.
 
 The response lists every basis state with its amplitude as `[real, imaginary]` and its probability. With `"density": true`, it has `"kind": "density"`, lists each basis state with its probability only, and adds the `matrix` as rows of `[real, imaginary]` entries. An invalid circuit, or one too large for the chosen simulation, returns status 400 with an `error` message. The server listens on `127.0.0.1` and allows requests from any browser origin.
+
+To measure a result, POST `{"state": RESULT, "wires": [1, 0], "basis": "hadamard", "seed": 7}` to `/measure`, substituting the complete `/simulate` response for `RESULT`. The response contains `outcome` and `state`. Send that `state` in a subsequent request to measure the collapsed register. Wires, basis and seed are optional. Their defaults are all wires, the state's configured basis and a fresh random generator.
 
 ## Tests
 
@@ -96,14 +103,14 @@ To run both directly with unittest, use `uv run --locked python -m unittest disc
 
 ## Project layout
 
-- `src/quantum_simulator/backend/` — simulation, gates, circuit editing and file handling
-- `src/quantum_simulator/gui/` — desktop app
-- `src/quantum_simulator/server.py` — HTTP server
-- `src/quantum_simulator/resources/` — example circuits and images
-- `tests/` — [test suites and runner](#tests)
-- `data/circuits/` — locally saved circuits
-- `data/gates/` — saved gates
-- `pyproject.toml` — package configuration and dependency declarations
+- `src/quantum_simulator/backend/` - simulation, gates, circuit editing and file handling
+- `src/quantum_simulator/gui/` - desktop app
+- `src/quantum_simulator/server.py` - HTTP server
+- `src/quantum_simulator/resources/` - example circuits and images
+- `tests/` - [test suites and runner](#tests)
+- `data/circuits/` - locally saved circuits
+- `data/gates/` - saved gates
+- `pyproject.toml` - package configuration and dependency declarations
 
 
 ## Python tooling (TBD)

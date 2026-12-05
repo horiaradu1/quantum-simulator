@@ -1,7 +1,7 @@
 """Dialogs that define a gate from a matrix, by adding a control to an existing gate, or from the circuit.
 
 Each dialog keeps a fixed checklist below its inputs. Every check shows its result while the
-user types, and Create and Create and save… are enabled only when all of them pass.
+user types, and Create and Create and save... are enabled only when all of them pass.
 """
 
 import cmath
@@ -57,7 +57,7 @@ _CELL_INPUTS = (
     ("Constants", ("pi", "e")),
     ("Square root", ("sqrt(2)", "1/sqrt(2)", "sqrt(-1)")),
     ("Exponential", ("exp(i*pi/4)", "e^(i*pi)")),
-    # Rotation gates such as Rx(θ) are written with cos(θ/2) and -i*sin(θ/2).
+    # Rotation gates such as Rx(theta) are written with cos(theta/2) and -i*sin(theta/2).
     ("Cosine and sine", ("sin(pi/2)", "cos(pi/8)", "-i*sin(pi/8)")),
 )
 
@@ -135,9 +135,9 @@ class Checklist(QWidget):
 
 
 class _DefinitionDialog(QDialog):
-    """Shared parts: a name, a checklist, and Create, Create and save… and Cancel.
+    """Shared parts: a name, a checklist, and Create, Create and save... and Cancel.
 
-    Both create buttons are enabled only for a valid definition. Create and save… calls save_gate,
+    Both create buttons are enabled only for a valid definition. Create and save... calls save_gate,
     which asks where to save and writes the file. It returns the definitions it wrote, or None if
     the user cancels or the write fails, and then the dialog stays open with the user's input.
     """
@@ -162,7 +162,7 @@ class _DefinitionDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Create")
-        self.save_button = self.buttons.addButton("Create and save…", QDialogButtonBox.ButtonRole.ActionRole)
+        self.save_button = self.buttons.addButton("Create and save...", QDialogButtonBox.ButtonRole.ActionRole)
         self.save_button.setVisible(save_gate is not None)
         self.save_button.clicked.connect(self._create_and_save)
         self.buttons.accepted.connect(self.accept)
@@ -180,10 +180,10 @@ class _DefinitionDialog(QDialog):
     def _add_creation_choices(self, layout: QVBoxLayout) -> None:
         message = (
             "Create adds the gate to the palette. Save a circuit that uses it to keep it, "
-            "or save it separately later with Manage gates → Save gate as…"
+            "or save it separately later with Manage gates -> Save gate as..."
         )
         if self._save_gate is not None:
-            message += "\nCreate and save… also saves the gate to its own file now."
+            message += "\nCreate and save... also saves the gate to its own file now."
         hint = QLabel(message)
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -263,7 +263,7 @@ class MatrixGateDialog(_DefinitionDialog):
             old_widget.deleteLater()
 
         size = 2**wire_count
-        labels = [f"|{index:0{wire_count}b}⟩" for index in range(size)]
+        labels = [f"|{index:0{wire_count}b}>" for index in range(size)]
         for position, label in enumerate(labels):
             self._grid.addWidget(QLabel(label), 0, position + 1, Qt.AlignmentFlag.AlignCenter)
 

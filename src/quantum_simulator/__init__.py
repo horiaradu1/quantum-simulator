@@ -11,11 +11,12 @@ from .backend import (
     PlacedGate,
     QuantumState,
     RunSettings,
+    fidelity,
     run,
     state_to_dict,
 )
 
 __all__ = [
     "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",
-    "PlacedGate", "QuantumState", "RunSettings", "run", "state_to_dict",
+    "PlacedGate", "QuantumState", "RunSettings", "fidelity", "run", "state_to_dict",
 ]
