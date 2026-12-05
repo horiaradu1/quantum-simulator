@@ -1,5 +1,6 @@
 """Save, reopen and validate circuit files without Qt."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,11 +8,26 @@ from pathlib import Path
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from quantum_simulator import Circuit, CircuitGate, GateOperation, PlacedGate, RunSettings, run
-from quantum_simulator.backend.circuit_file import load_circuit, save_circuit, shared_circuits
+from quantum_simulator import (
+    Circuit,
+    CircuitGate,
+    GateOperation,
+    PlacedGate,
+    RunSettings,
+    run,
+)
+from quantum_simulator.backend.circuit_file import (
+    load_circuit,
+    save_circuit,
+    shared_circuits,
+)
 from quantum_simulator.backend.editor import EditorSession
 from quantum_simulator.backend.gate_file import export_gates, load_gates
-from quantum_simulator.backend.gate_library import ControlledGate, GateLibrary, MatrixGate
+from quantum_simulator.backend.gate_library import (
+    ControlledGate,
+    GateLibrary,
+    MatrixGate,
+)
 
 
 class TestCircuitFiles(unittest.TestCase):

@@ -191,7 +191,7 @@
 
 - <a id="test_certain_noise_on_a_state_vector"></a>✅ **[With p = 1, X on q0 turns |00> into |10>, then X and Z on both qubits give -|01>.](quantum/test_noise.py#L55)**
 - <a id="test_density_noise_reaches_every_qubit"></a>✅ **[With p = 0.1, X on q0 reads 1 with probability 0.9, the idle q1 reads 1 with 0.1, and |+> reads - with 0.1.](quantum/test_noise.py#L15)**
-- <a id="test_noise_can_skip_idle_qubits"></a>✅ **[With idle noise off, only the gate's wires get flips: the idle q1 stays 0 while X on q0 is flipped.](quantum/test_noise.py#L25)**
+- <a id="test_noise_skips_idle_qubits_by_default"></a>✅ **[With idle noise off, only the gate's wires get flips: the idle q1 stays 0 while X on q0 is flipped.](quantum/test_noise.py#L25)**
 - <a id="test_random_runs_average_to_the_density_matrix"></a>✅ **[Seeded state-vector runs average to the exact density-matrix probabilities, and a seed replays its run.](quantum/test_noise.py#L60)**
 - <a id="test_reported_flips_replay_the_noisy_run"></a>✅ **[Applying the flips a seeded state-vector run reports after each gate to an ideal run reproduces its state.](quantum/test_noise.py#L36)**
 
@@ -208,17 +208,17 @@
 
 ### Circuit files
 
-- <a id="test_circuits_a_file_would_reject_cannot_be_built"></a>✅ **[Every rule checked when opening a file is checked when building a circuit, so it cannot be saved.](application/test_circuit_files.py#L68)**
-  - ✅ [`(case='unknown gate')`](application/test_circuit_files.py#L68)
-  - ✅ [`(case='CNOT on one wire')`](application/test_circuit_files.py#L68)
-  - ✅ [`(case='bad initial bits')`](application/test_circuit_files.py#L68)
-  - ✅ [`(case='too many qubits')`](application/test_circuit_files.py#L68)
-  - ✅ [`(case='undefined base gate')`](application/test_circuit_files.py#L68)
-- <a id="test_exported_gate_imports_into_empty_library"></a>✅ **[An exported gate carries each custom gate it needs once, and acts the same on every basis input.](application/test_circuit_files.py#L50)**
-- <a id="test_saved_circuit_reopens_unchanged"></a>✅ TO CHECK YOUR OWN CODE: **[A circuit with nested custom gates reopens in a fresh session with the same columns, gates, settings and amplitudes.](application/test_circuit_files.py#L20)**
-  - ✅ [`(settings=RunSettings(seed=5, p=0, density=False, basis='computational', idle_noise=True))`](application/test_circuit_files.py#L20)
-  - ✅ [`(settings=None)`](application/test_circuit_files.py#L20)
-- <a id="test_shared_bell_circuit_still_opens"></a>✅ **[The shared Bell circuit opens in the current format and gives 50% for 00 and 11.](application/test_circuit_files.py#L81)**
+- <a id="test_circuits_a_file_would_reject_cannot_be_built"></a>✅ **[Every rule checked when opening a file is checked when building a circuit, so it cannot be saved.](application/test_circuit_files.py#L84)**
+  - ✅ [`(case='unknown gate')`](application/test_circuit_files.py#L84)
+  - ✅ [`(case='CNOT on one wire')`](application/test_circuit_files.py#L84)
+  - ✅ [`(case='bad initial bits')`](application/test_circuit_files.py#L84)
+  - ✅ [`(case='too many qubits')`](application/test_circuit_files.py#L84)
+  - ✅ [`(case='undefined base gate')`](application/test_circuit_files.py#L84)
+- <a id="test_exported_gate_imports_into_empty_library"></a>✅ **[An exported gate carries each custom gate it needs once, and acts the same on every basis input.](application/test_circuit_files.py#L66)**
+- <a id="test_saved_circuit_reopens_unchanged"></a>✅ TO CHECK YOUR OWN CODE: **[A circuit with nested custom gates reopens in a fresh session with the same columns, gates, settings and amplitudes.](application/test_circuit_files.py#L36)**
+  - ✅ [`(settings=RunSettings(seed=5, p=0, density=False, basis='computational', idle_noise=False))`](application/test_circuit_files.py#L36)
+  - ✅ [`(settings=None)`](application/test_circuit_files.py#L36)
+- <a id="test_shared_bell_circuit_still_opens"></a>✅ **[The shared Bell circuit opens in the current format and gives 50% for 00 and 11.](application/test_circuit_files.py#L97)**
 
 ### Circuit view
 
@@ -360,10 +360,10 @@
 
 ### Window
 
-- <a id="test_close_during_run"></a>✅ **[Closing during a run discards unfinished results.](application/test_window.py#L1173)**
-- <a id="test_retry_after_error"></a>✅ **[A failed run returns to the editor and can be retried.](application/test_window.py#L1160)**
-- <a id="test_run_then_measure"></a>✅ **[Run shows loading, then the Bell pair can be measured.](application/test_window.py#L1138)**
-- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>✅ **[101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit.](application/test_window.py#L1118)**
+- <a id="test_close_during_run"></a>✅ **[Closing during a run discards unfinished results.](application/test_window.py#L1176)**
+- <a id="test_retry_after_error"></a>✅ **[A failed run returns to the editor and can be retried.](application/test_window.py#L1163)**
+- <a id="test_run_then_measure"></a>✅ **[Run shows loading, then the Bell pair can be measured.](application/test_window.py#L1141)**
+- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>✅ **[101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit.](application/test_window.py#L1121)**
 - <a id="test_opened_circuit_shows_trailing_empty_columns"></a>✅ **[An opened circuit shows all 30 of its empty columns, so a gate can be dropped in the last one.](application/test_window.py#L311)**
 - <a id="test_save_new_open_and_run"></a>✅ **[A saved circuit reopens after New circuit and runs the same, with its name in the heading. An invalid file leaves it open.](application/test_window.py#L269)**
 - <a id="test_closing_asks_about_gates_saved_nowhere"></a>✅ **[Closing asks before losing a custom gate that no saved file holds. Saving a circuit that uses it settles it.](application/test_window.py#L601)**
@@ -379,24 +379,24 @@
   - ✅ [`(wires=(0, 3))`](application/test_window.py#L207)
 - <a id="test_restart_toffoli_in_another_step"></a>✅ **[Choosing a new column restarts Toffoli at its first control.](application/test_window.py#L248)**
 - <a id="test_retry_cnot_target"></a>✅ **[A CNOT keeps its control after a duplicate or blocked target.](application/test_window.py#L229)**
-- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>✅ **[Choices made while a fidelity calculation runs replace each other, so only the last one runs next.](application/test_window.py#L975)**
-- <a id="test_compare_previous_and_current_results"></a>✅ **[Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair.](application/test_window.py#L1015)**
-- <a id="test_compare_with_imported_circuits"></a>✅ **[An imported Bell circuit matches the current Bell pair. A one-qubit import runs once with its own gate and settings, shows the width mismatch, and leaves the editor alone.](application/test_window.py#L1056)**
-- <a id="test_measure_counts_wires_whose_names_do_not_fit"></a>✅ **[Measure names four wires when it has room and counts them when squeezed. The tooltip always names them.](application/test_window.py#L960)**
-- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>✅ **[Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%.](application/test_window.py#L913)**
-- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>✅ **[Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New.](application/test_window.py#L938)**
-- <a id="test_disposing_window_destroys_run_timer"></a>✅ **[Disposing of a busy window destroys its timer.](application/test_window.py#L1223)**
-- <a id="test_replacing_and_clearing_results"></a>✅ **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1203)**
+- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>✅ **[Choices made while a fidelity calculation runs replace each other, so only the last one runs next.](application/test_window.py#L978)**
+- <a id="test_compare_previous_and_current_results"></a>✅ **[Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair.](application/test_window.py#L1018)**
+- <a id="test_compare_with_imported_circuits"></a>✅ **[An imported Bell circuit matches the current Bell pair. A one-qubit import runs once with its own gate and settings, shows the width mismatch, and leaves the editor alone.](application/test_window.py#L1059)**
+- <a id="test_measure_counts_wires_whose_names_do_not_fit"></a>✅ **[Measure names four wires when it has room and counts them when squeezed. The tooltip always names them.](application/test_window.py#L963)**
+- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>✅ **[Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%.](application/test_window.py#L916)**
+- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>✅ **[Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New.](application/test_window.py#L941)**
+- <a id="test_disposing_window_destroys_run_timer"></a>✅ **[Disposing of a busy window destroys its timer.](application/test_window.py#L1226)**
+- <a id="test_replacing_and_clearing_results"></a>✅ **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1206)**
 - <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>✅ **[A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file.](application/test_window.py#L715)**
 - <a id="test_inspect_matrix_and_wire_probabilities"></a>✅ **[Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit.](application/test_window.py#L745)**
 - <a id="test_mode_switch_preserves_loaded_noise"></a>✅ **[A mode-only edit preserves a small noise probability through save, reopen and run.](application/test_window.py#L811)**
 - <a id="test_noisy_state_vector_run_is_labelled"></a>✅ **[With p = 1, X then Z follow the gate on every qubit, or on its wires only with idle noise off.](application/test_window.py#L827)**
 - <a id="test_run_shows_each_wire_starting_state"></a>✅ **[After Run, each wire shows the state it started in beside its name, and an edit clears it.](application/test_window.py#L782)**
-- <a id="test_seed_replays_a_noisy_run"></a>✅ **[A random noisy run names its seed. Typing that seed replays the run, and the seed reopens with the file.](application/test_window.py#L872)**
+- <a id="test_seed_replays_a_noisy_run"></a>✅ **[A random noisy run names its seed. Typing that seed replays the run, and the seed reopens with the file.](application/test_window.py#L875)**
 - <a id="test_wire_returned_to_zero_reads_zero"></a>✅ **[A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0.](application/test_window.py#L802)**
 - <a id="test_lowering_qubits_asks_before_removing_gates"></a>✅ **[Lowering the qubit count asks before removing gates. Cancel keeps them, and OK removes them.](application/test_window.py#L646)**
 - <a id="test_prompt_before_replacing_unsaved_changes"></a>✅ **[Opening, starting a new circuit or closing asks first. Cancel keeps the circuit, and Don't save goes ahead.](application/test_window.py#L628)**
 - <a id="test_create_or_create_and_save"></a>✅ **[Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base.](application/test_window.py#L424)**
 - <a id="test_define_matrix_gate_place_and_run"></a>✅ **[A typed matrix becomes a palette gate that runs like its matrix. A nonunitary one cannot be added.](application/test_window.py#L387)**
 - <a id="test_define_open_edit_and_save_gate"></a>✅ **[A saved gate from a circuit opens for editing and saves back to its own file, and an older circuit can use mine.](application/test_window.py#L327)**
-- <a id="test_logo_below_results"></a>✅ **[The course logo loads at its fixed height below the results.](application/test_window.py#L1188)**
+- <a id="test_logo_below_results"></a>✅ **[The course logo loads at its fixed height below the results.](application/test_window.py#L1191)**

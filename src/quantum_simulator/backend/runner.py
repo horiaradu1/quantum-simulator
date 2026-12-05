@@ -16,8 +16,8 @@ type SimulatedState = QuantumState | DensityMatrixState
 class RunSettings:
     """Options shared by Python, HTTP and saved files. The defaults give an ideal state-vector run.
 
-    With p above 0, after each placed gate every qubit gets a bit flip and then a phase flip, each
-    with probability p. With idle_noise off, only the gate's own wires get them. A state-vector run
+    With p above 0, after each placed gate its participating qubits get a bit flip and then a phase flip, each
+    with probability p. With idle_noise on, idle qubits get them too. A state-vector run
     draws one random outcome of that noise, and a density-matrix run gives the exact average.
     Measuring the result uses basis.
     """
@@ -26,7 +26,7 @@ class RunSettings:
     p: float = 0
     density: bool = False
     basis: Basis = "computational"
-    idle_noise: bool = True
+    idle_noise: bool = False
 
     def __post_init__(self):
         if self.seed is not None and (type(self.seed) is not int or self.seed < 0):
@@ -50,7 +50,7 @@ class RunSettings:
             p=settings.get("p", 0),
             density=settings.get("density", False),
             basis=settings.get("basis", "computational"),
-            idle_noise=settings.get("idle_noise", True),
+            idle_noise=settings.get("idle_noise", cls.idle_noise),
         )
 
     def to_dict(self) -> dict:
@@ -77,7 +77,7 @@ def prepare_state(circuit: Circuit, settings: RunSettings | None = None) -> Simu
 
 
 def apply_gates(
-    state: SimulatedState, circuit: Circuit, p: float = 0, idle_noise: bool = True
+    state: SimulatedState, circuit: Circuit, p: float = 0, idle_noise: bool = False
 ) -> Iterator[tuple[PlacedGate, dict[int, str]]]:
     """Apply the circuit's gates in execution order, yielding each placed gate after it runs with the flips after it.
 

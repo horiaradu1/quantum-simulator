@@ -334,7 +334,7 @@ class SimulatorWindow(QMainWindow):
         controls.addSpacing(8)
 
         self.idle_noise = QCheckBox("Apply noise to i&dle qubits")
-        self.idle_noise.setChecked(True)
+        self.idle_noise.setChecked(self.session.run_settings.idle_noise)
         self.idle_noise.setEnabled(False)
         self.idle_noise.setToolTip(
             "On: every qubit gets the noise after each gate.\nOff: only the wires the gate acts on get it."

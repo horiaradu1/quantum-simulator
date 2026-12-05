@@ -14,7 +14,7 @@ class TestNoise(unittest.TestCase):
 
     def test_density_noise_reaches_every_qubit(self):
         """With p = 0.1, X on q0 reads 1 with probability 0.9, the idle q1 reads 1 with 0.1, and |+> reads - with 0.1."""
-        settings = RunSettings(density=True, p=0.1)
+        settings = RunSettings(density=True, p=0.1, idle_noise=True)
         flipped = run(Circuit(2, "00", (PlacedGate(0, "X", (0,)),)), settings)
         assert_allclose(flipped.probabilities_of(0), [0.1, 0.9])
         assert_allclose(flipped.probabilities_of(1), [0.9, 0.1])
@@ -22,15 +22,15 @@ class TestNoise(unittest.TestCase):
         plus = run(Circuit(1, "0", (PlacedGate(0, "H", (0,)),)), settings)
         assert_allclose(plus.probabilities_of(basis="hadamard"), [0.9, 0.1])
 
-    def test_noise_can_skip_idle_qubits(self):
+    def test_noise_skips_idle_qubits_by_default(self):
         """With idle noise off, only the gate's wires get flips: the idle q1 stays 0 while X on q0 is flipped."""
         circuit = Circuit(2, "00", (PlacedGate(0, "X", (0,)),))
-        exact = run(circuit, RunSettings(density=True, p=0.1, idle_noise=False))
+        exact = run(circuit, RunSettings(density=True, p=0.1))
         assert_allclose(exact.probabilities_of(0), [0.1, 0.9])
         assert_allclose(exact.probabilities_of(1), [1, 0])
 
         # X makes |10>. The certain bit flip on q0 returns it to |00>, which the phase flip leaves unchanged.
-        certain = run(circuit, RunSettings(p=1, idle_noise=False))
+        certain = run(circuit, RunSettings(p=1))
         assert_allclose(certain.amplitudes, [1, 0, 0, 0])
 
     def test_reported_flips_replay_the_noisy_run(self):
@@ -54,7 +54,7 @@ class TestNoise(unittest.TestCase):
 
     def test_certain_noise_on_a_state_vector(self):
         """With p = 1, X on q0 turns |00> into |10>, then X and Z on both qubits give -|01>."""
-        state = run(Circuit(2, "00", (PlacedGate(0, "X", (0,)),)), RunSettings(p=1))
+        state = run(Circuit(2, "00", (PlacedGate(0, "X", (0,)),)), RunSettings(p=1, idle_noise=True))
         assert_allclose(state.amplitudes, [0, -1, 0, 0])
 
     def test_random_runs_average_to_the_density_matrix(self):
@@ -67,9 +67,9 @@ class TestNoise(unittest.TestCase):
             PlacedGate(1, "X", (1,)),
             PlacedGate(2, "H", (0,)),
         ))
-        exact = run(circuit, RunSettings(density=True, p=0.1)).probabilities
+        exact = run(circuit, RunSettings(density=True, p=0.1, idle_noise=True)).probabilities
         assert_allclose(exact[1], 0.756**2)
-        random_runs = [run(circuit, RunSettings(seed=seed, p=0.1)).probabilities for seed in range(2000)]
+        random_runs = [run(circuit, RunSettings(seed=seed, p=0.1, idle_noise=True)).probabilities for seed in range(2000)]
         assert_allclose(np.mean(random_runs, axis=0), exact, atol=0.03)
 
         replay = RunSettings(seed=7, p=0.1)

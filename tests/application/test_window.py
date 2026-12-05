@@ -833,7 +833,9 @@ class TestRunSettings(WindowTestCase):
         window = self.window
         window.qubit_count.setValue(2)
         self.assertFalse(window.idle_noise.isEnabled())
+        self.assertFalse(window.idle_noise.isChecked())
         window.noise_probability.setValue(1)
+        window.idle_noise.click()
         window.circuit_view.gate_dropped.emit("X", 0, 0)
 
         def noise_marks():
@@ -859,14 +861,15 @@ class TestRunSettings(WindowTestCase):
         window.circuit_view.gate_dropped.emit("H", 1, 0)
         self.assertEqual(noise_marks(), [])
 
+        window.idle_noise.click()
         path = self.data_directory / "noisy.json"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
             window.save_action.trigger()
         window.new_circuit_action.trigger()
-        self.assertTrue(window.idle_noise.isChecked())
+        self.assertFalse(window.idle_noise.isChecked())
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
             window.open_action.trigger()
-        self.assertFalse(window.idle_noise.isChecked())
+        self.assertTrue(window.idle_noise.isChecked())
         self.assertTrue(window.idle_noise.isEnabled())
 
     def test_seed_replays_a_noisy_run(self):

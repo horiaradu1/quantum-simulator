@@ -13,8 +13,8 @@ The simulator returns fixed-width basis labels from `sample()` and `measure()`. 
 Measurement uses the computational (0/1) or Hadamard (+/-) basis.
 
 
-Noise with probability `p`: after each placed gate, every qubit, idle ones included, gets a bit flip (X) and then a phase flip (Z), each with probability `p`.
-With `idle_noise` off, only the gate's own wires get the flips. Circuit files without the setting keep it on.
+Noise with probability `p`: after each placed gate, each wire the gate acts on gets a bit flip (X) and then a phase flip (Z), each with probability `p`.
+Enable `idle_noise` to apply the flips to every qubit.
 A gate from a circuit or a controlled gate counts once.
 A state-vector run draws one random outcome of the noise from its seed.
 A density-matrix run gives the exact average, which many state-vector runs approach.
