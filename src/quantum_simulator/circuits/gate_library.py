@@ -17,16 +17,16 @@ from typing import ClassVar
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ..config import LIMITS
 from ..quantum.gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
-from ..quantum.state import MAX_STATE_QUBITS, QuantumState
+from ..quantum.state import QuantumState
 from .gate_catalog import GATE_CATALOG, GateSpec, WireMark, angle_label, box_text
 
 # A circuit can have at most this many qubits, so a manually edited file with more fails to open.
 # Each simulation mode checks its own, lower limit when the circuit runs.
-MAX_QUBITS = 100
-# A wider gate from a circuit could never run.
-MAX_CIRCUIT_GATE_WIRES = MAX_STATE_QUBITS
-MAX_MATRIX_WIRES = 3
+MAX_QUBITS = LIMITS.max_qubits
+MAX_CIRCUIT_GATE_WIRES = LIMITS.max_circuit_gate_wires
+MAX_MATRIX_WIRES = LIMITS.max_matrix_wires
 MAX_NAME_LENGTH = 8
 _GATE_NAME = re.compile(rf"[A-Za-z][A-Za-z0-9_]{{0,{MAX_NAME_LENGTH - 1}}}")
 
@@ -57,7 +57,7 @@ def checked_angle(angle: object, owner: str) -> float | None:
 
 
 class MatrixGate:
-    """A user gate given by a unitary matrix on 1 to 3 wires."""
+    """A user gate given by a unitary matrix."""
 
     kind = "matrix"
 
@@ -68,11 +68,12 @@ class MatrixGate:
         except (TypeError, ValueError):
             raise ValueError(f"{gate_id}: matrix entries must be numbers.") from None
 
-        sizes = {2**wire_count: wire_count for wire_count in range(1, MAX_MATRIX_WIRES + 1)}
-        if entries.ndim != 2 or entries.shape[0] not in sizes:
-            raise ValueError(f"{gate_id}: the matrix must be 2x2, 4x4 or 8x8.")
+        size = entries.shape[0] if entries.ndim == 2 else 0
+        wire_count = size.bit_length() - 1
+        if not 1 <= wire_count <= MAX_MATRIX_WIRES or size != 2**wire_count:
+            raise ValueError(f"{gate_id}: expected a square gate matrix for 1 to {MAX_MATRIX_WIRES} wires.")
         try:
-            self.matrix = unitary_matrix(entries, sizes[entries.shape[0]])
+            self.matrix = unitary_matrix(entries, wire_count)
         except ValueError as error:
             raise ValueError(f"{gate_id}: {error}") from None
         self.gate_id = gate_id
@@ -412,7 +413,7 @@ class GateLibrary:
     def matrix_operations(
         self, gate_id: str, wires: Sequence[int], angle: float | None = None
     ) -> Iterator[MatrixOperation]:
-        """Break the gate, placed on these register wires with a rotation's angle, into matrices on at most 3 wires each.
+        """Break a placed gate into its component matrices, binding any rotation angle.
 
         Controls and gates from circuits are applied one matrix at a time, so a wide gate never needs
         its full matrix.

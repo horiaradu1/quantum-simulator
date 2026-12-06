@@ -20,6 +20,8 @@ uv run --locked python -c "import quantum_simulator"
 
 ## Desktop app
 
+Configurable limits in [quikquak.toml](quikquak.toml). The desktop app, Python API and HTTP server read this optional file from the working directory at startup. Restart after modifying. Missing settings use the defaults described below. *Each extra qubit doubles state-vector storage and quadruples the number of cells in a full matrix*.
+
 ```sh
 uv run --locked python -m quantum_simulator
 ```

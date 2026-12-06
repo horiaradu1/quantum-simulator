@@ -19,11 +19,12 @@ from PySide6.QtWidgets import (
 )
 
 from ..circuits.circuit import Circuit
+from ..config import LIMITS
 from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.shots import ShotResult, shot_steps
 from .styles import ACCENT
 
-_MAX_PLOTTED_OUTCOMES = 12
+_MAX_PLOTTED_OUTCOMES = LIMITS.max_plotted_outcomes
 
 
 class ShotPlotsDialog(QDialog):
@@ -46,8 +47,8 @@ class ShotPlotsDialog(QDialog):
         context = QLabel(f"{mode}  |  {basis} basis  |  Noise p = {settings.p:g}{idle}")
 
         self.shots = QSpinBox()
-        self.shots.setRange(1, 1_000_000)
-        self.shots.setValue(1000)
+        self.shots.setRange(1, LIMITS.max_plot_shots)
+        self.shots.setValue(LIMITS.default_plot_shots)
         shots_label = QLabel("&Shots")
         shots_label.setBuddy(self.shots)
         self.run_button = QPushButton("&Run shots")

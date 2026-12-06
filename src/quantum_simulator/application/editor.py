@@ -384,11 +384,14 @@ class EditorSession:
         if simulator is QISKIT:
             # No seed for Qiskit, not supported
             qiskit_run = self._worker.submit(run_on_qiskit, circuit, settings)
-            while not qiskit_run.done():
-                wait((qiskit_run,), timeout=_WORKER_WAIT_SECONDS)
-                yield
-                if run_number != self._run_number:
-                    return
+            try:
+                while not qiskit_run.done():
+                    wait((qiskit_run,), timeout=_WORKER_WAIT_SECONDS)
+                    yield
+                    if run_number != self._run_number:
+                        return
+            finally:
+                qiskit_run.cancel()
             state = qiskit_run.result()
         else:
             settings = with_drawn_seed(settings)

@@ -11,12 +11,12 @@ from string import ascii_letters
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ..config import LIMITS
 from . import bloch
 from .gates import gate_matrix
 from .state import Basis, QuantumState, check_basis, check_probability
 
-# 4**10 entries take 16 MiB, the same as the largest state vector.
-MAX_DENSITY_QUBITS = 10
+MAX_DENSITY_QUBITS = LIMITS.max_density_qubits
 
 
 def _apply_to_axes(

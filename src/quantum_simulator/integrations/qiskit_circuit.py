@@ -9,6 +9,7 @@ from qiskit.circuit.library import UnitaryGate
 from qiskit.quantum_info import Statevector
 
 from ..circuits.circuit import Circuit
+from ..config import LIMITS
 from ..quantum.state import MAX_STATE_QUBITS
 
 _GATE_METHODS = {
@@ -28,7 +29,7 @@ _GATE_METHODS = {
 _CONTROLLED_PHASES = {"CS": pi / 2, "CT": pi / 4}
 # Qiskit's rotations use the same matrices, including the phase of Rz.
 _ROTATION_METHODS = {"RX": "rx", "RY": "ry", "RZ": "rz"}
-_MAX_MATRIX_WIRES = 10
+_MAX_MATRIX_WIRES = LIMITS.qiskit_decomposition_threshold
 _DECOMPOSITION_GATES = ["u", "cx"]
 
 

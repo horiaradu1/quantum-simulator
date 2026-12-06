@@ -24,11 +24,12 @@ from PySide6.QtWidgets import (
 
 from ..application.circuit_run import run_circuit_file
 from ..application.result_history import ResultHistory, ResultSnapshot
+from ..config import LIMITS
 from ..quantum.density_state import DensityMatrixState
 from ..quantum.fidelity import fidelity
 from .result_labels import describe_result
 
-MAX_MATRIX_VIEW_QUBITS = 5
+MAX_MATRIX_VIEW_QUBITS = min(LIMITS.max_matrix_view_qubits, LIMITS.max_density_qubits)
 _ZERO_TOLERANCE = 1e-12
 _IMPORT = "import"
 _TASK_CHECK_INTERVAL_MS = 15

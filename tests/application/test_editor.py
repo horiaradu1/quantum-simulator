@@ -51,7 +51,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertIs(session.result, latest)
 
     def test_older_qiskit_run_cannot_replace_a_newer_one(self):
-        """A Qiskit step returns while its worker holds the SDK call. After an edit and a newer run, the older run's result is discarded."""
+        """A Qiskit step returns while its worker holds the SDK call. After an edit and newer runs, the older run's result is discarded, and an abandoned run still waiting for the worker never starts."""
         held = Event()
         release = Event()
         run_statevector = Statevector.from_instruction
@@ -66,16 +66,20 @@ class TestEditorSession(unittest.TestCase):
         session.simulator = QISKIT
         session.select_gate("X")
         session.place(0, 0)
-        with patch.object(Statevector, "from_instruction", side_effect=hold_first_run):
+        with patch.object(Statevector, "from_instruction", side_effect=hold_first_run) as statevector:
             older = session.run_steps("0")
             next(older)
             self.assertTrue(held.wait(5))
             session.remove_at(0, 0)
+            abandoned = session.run_steps("0")
+            next(abandoned)
+            abandoned.close()
             newer = session.run_steps("0")
             release.set()
             self.assertEqual(list(older), [])
             for _ in newer:
                 pass
+        self.assertEqual(statevector.call_count, 2)
         self.assertEqual(session.results.current.run_number, 1)
         self.assertIsNone(session.results.previous)
         assert_array_equal(session.result.amplitudes, [1, 0])

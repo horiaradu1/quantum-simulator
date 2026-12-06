@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import weakref
+from contextlib import contextmanager
 from math import pi
 from pathlib import Path
 from threading import Event
@@ -14,7 +15,7 @@ from unittest.mock import patch
 
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
-from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt
+from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QTimer
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QHelpEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import (
@@ -1363,6 +1364,85 @@ class TestMeasureAndCompare(WindowTestCase):
 class TestSimulatorChoice(WindowTestCase):
     """Choose the simulator beside Run, see what it supports, and keep each result's simulator with it."""
 
+    @contextmanager
+    def held_qiskit(self):
+        """Hold every Qiskit SDK call until release is set. Yield the calls made, release, and an event set once a call returns."""
+        calls = []
+        release = Event()
+        returned = Event()
+        run_statevector = Statevector.from_instruction
+
+        def hold(circuit):
+            calls.append(circuit)
+            release.wait(5)
+            state = run_statevector(circuit)
+            returned.set()
+            return state
+
+        with patch.object(Statevector, "from_instruction", side_effect=hold):
+            try:
+                yield calls, release, returned
+            finally:
+                release.set()
+
+    def process_events_until(self, condition):
+        deadline = perf_counter() + 5
+        while not condition():
+            self.assertLess(perf_counter(), deadline, "The condition was not met.")
+            QTest.qWait(10)
+
+    def test_held_qiskit_run_keeps_the_window_responsive(self):
+        """While a Qiskit call is held, the loading screen says Running Qiskit..., Qt handles other events, Run by button or Alt+R starts no second call, and the menus are off so Ctrl+N keeps the circuit. Releasing it shows the result and turns the menus back on."""
+        window = self.window
+        window.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(window))
+        self.drop_gate("X", 0, 0)
+        window.simulator_choice.setCurrentText("Qiskit")
+        with self.held_qiskit() as (calls, release, _):
+            window.run_button.click()
+            self.process_events_until(lambda: calls)
+            self.assertTrue(window.loading_screen.isVisible())
+            self.assertEqual(window.loading_message.text(), "Running Qiskit...")
+
+            handled = []
+            QTimer.singleShot(0, lambda: handled.append(window.loading_screen.isVisible()))
+            QTest.qWait(50)
+            self.assertEqual(handled, [True])
+            window.run_button.click()
+            QTest.keyClick(window, Qt.Key.Key_R, Qt.KeyboardModifier.AltModifier)
+            QTest.qWait(50)
+            self.assertEqual(len(calls), 1)
+            self.assertFalse(window.menuBar().isEnabled())
+            QTest.keyClick(window, Qt.Key.Key_N, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(len(window.session.gates), 1)
+            self.assertTrue(window.loading_screen.isVisible())
+
+            release.set()
+            self.wait_for_editor()
+        self.assertTrue(window.menuBar().isEnabled())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(window.result_source.text(), "from Qiskit")
+        self.assertEqual(window.results_table.item(0, 0).text(), "10")
+
+    def test_closing_during_a_qiskit_run_drops_its_result(self):
+        """Closing while a Qiskit call is held stops the run at once. The call returns later without publishing a result or touching the deleted window."""
+        window = self.window
+        session = window.session
+        self.drop_gate("X", 0, 0)
+        window.simulator_choice.setCurrentText("Qiskit")
+        with self.held_qiskit() as (calls, release, returned):
+            window.run_button.click()
+            self.process_events_until(lambda: calls)
+            self.assertTrue(window.close())
+            self.assertFalse(window._run_timer.isActive())
+            self.dispose_window()
+
+            release.set()
+            self.assertTrue(returned.wait(5))
+            QTest.qWait(50)
+        self.assertIsNone(session.result)
+        self.assertIsNone(session.results.current)
+
     def test_qiskit_explains_each_conflict_then_runs(self):
         """Qiskit names both changes that noise and a density matrix need and keeps Run off until both are made. Its result fills the table, wire labels, Bloch sphere and density matrix, and actions it lacks say why."""
         window = self.window
@@ -1431,7 +1511,9 @@ class TestSimulatorChoice(WindowTestCase):
         with patch.object(Statevector, "from_instruction", side_effect=RuntimeError("Qiskit stopped")):
             window.run_button.click()
             self.wait_for_editor()
-        self.assertEqual(window.result_summary.text(), "Last run shown. Simulation failed: Qiskit stopped")
+        self.assertEqual(
+            window.result_summary.text(), "Last run shown. Qiskit run failed: Qiskit stopped. Run again, or select QuikQuak."
+        )
         self.assertEqual(window.result_source.text(), "from QuikQuak")
         self.assertEqual(window.results_table.item(0, 0).text(), "11")
 

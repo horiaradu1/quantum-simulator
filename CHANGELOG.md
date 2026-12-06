@@ -2,6 +2,11 @@
 
 ## 2026-12-06
 
+- Qiskit run performance improvements, and add more info for the run
+- Make limitations configurable for the simulator, add a config.py and config quikquak.toml
+
+## 2026-12-06
+
 - Fix Qiskit run on thread
 - Run controlled gates wider than 10 wires on Qiskit without building their full matrix, possible out of memory from that many controlls
 - Reject noise and density settings when the Qiskit runner is called directly

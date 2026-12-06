@@ -23,13 +23,14 @@ from PySide6.QtWidgets import (
 from ..application.editor import EditorSession
 from ..application.gate_expressions import format_complex
 from ..circuits.circuit import PlacedGate
+from ..config import LIMITS
 from .circuit_view import CircuitView
 
 _GATE_ID_ROLE = Qt.ItemDataRole.UserRole
 _LIST_WIDTH = 170
 _NOTE_COLOR = "#60576f"
 _PREVIEW_MARGIN = 8
-_MAX_SHOWN_MATRIX_WIRES = 5
+_MAX_SHOWN_MATRIX_WIRES = min(LIMITS.max_gate_preview_wires, LIMITS.max_state_qubits)
 
 
 def _heading(text: str) -> QLabel:

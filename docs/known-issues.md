@@ -22,6 +22,12 @@ On q0, all eight `XZ` pairs happen after H. The badge is centered to the right o
 
 **Open design question.** Should a column optionally represent one simultaneous time step, with noise applied once per qubit after all its gates? In the example above, that would give each wire one noise event instead of eight. Qiskit Aer supports errors attached to gates, and Cirq also supports noise per moment. [Qiskit Aer noise models](https://quantum.cloud.ibm.com/docs/en/qiskit/build-noise-models) - [Cirq per-moment noise](https://quantumai.google/reference/python/cirq/ConstantQubitNoiseModel)
 
+## The app can keep running after you close it during a long Qiskit run
+
+The window closes at once and the run's result is dropped. The Qiskit call cannot be interrupted, so it finishes in the background, and Python waits for it before the process exits. With an extreme circuit, such as a gate under nested controls across 20 wires, this takes about 40 s.
+
+**Possible fix.** Python does not wait for a daemon thread at exit. Running Qiskit on one would need a small custom worker in place of the `ThreadPoolExecutor` in [editor.py](../src/quantum_simulator/application/editor.py).
+
 ## Retired issues
 
 The old shared `data/custom_gates.json` file could lose changes when two windows saved at once. Invalid UTF-8 in that file could also block saves. The app now stores custom gates in circuit files or individual gate files.

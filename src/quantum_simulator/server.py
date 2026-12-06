@@ -7,12 +7,13 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .config import LIMITS
 from .serialization.circuit_document import circuit_from_dict
 from .serialization.settings_document import settings_from_dict
 from .serialization.state_document import state_from_dict, state_to_dict
 from .simulation.runner import run
 
-MAX_REQUEST_BYTES = 1024 * 1024
+MAX_REQUEST_BYTES = LIMITS.max_request_bytes
 
 
 def _measure_document(document: object) -> dict:

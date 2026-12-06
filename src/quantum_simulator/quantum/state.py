@@ -11,10 +11,11 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ..config import LIMITS
 from . import bloch
 from .gates import gate_matrix
 
-MAX_STATE_QUBITS = 20
+MAX_STATE_QUBITS = LIMITS.max_state_qubits
 
 type Basis = Literal["computational", "hadamard"]
 BASES: tuple[Basis, ...] = ("computational", "hadamard")

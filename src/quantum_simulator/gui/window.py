@@ -92,6 +92,7 @@ _LOGO_HEIGHT = 52
 _MINIMUM_SIZE = QSize(720, 560)
 _DESIGN_SIZE = QSize(1000, 720)
 _SCREEN_FRACTION = 0.8
+_LOADING_MESSAGE = "Please wait while the qubits compare notes."
 
 
 def _panel() -> tuple[QFrame, QVBoxLayout]:
@@ -135,7 +136,7 @@ class SimulatorWindow(QMainWindow):
         self.setMinimumSize(_MINIMUM_SIZE)
         self.setStyleSheet(WINDOW_STYLE)
 
-        self.session = EditorSession(qubits=2)
+        self.session = EditorSession(qubits=min(2, MAX_QUBITS))
         self.debug_session: DebugSession | None = None
         self._debug_matrix: MatrixViewer | None = None
         self.saved_circuits = data_directory / "circuits"
@@ -203,8 +204,8 @@ class SimulatorWindow(QMainWindow):
         layout.addStretch()
         title = _section_title("Spooky action at a distance in progress...")
         layout.addWidget(title, 0, Qt.AlignmentFlag.AlignCenter)
-        message = QLabel("Please wait while the qubits compare notes.")
-        layout.addWidget(message, 0, Qt.AlignmentFlag.AlignCenter)
+        self.loading_message = QLabel(_LOADING_MESSAGE)
+        layout.addWidget(self.loading_message, 0, Qt.AlignmentFlag.AlignCenter)
         progress = QProgressBar()
         progress.setAccessibleName("Simulation in progress")
         progress.setRange(0, 0)
@@ -285,7 +286,7 @@ class SimulatorWindow(QMainWindow):
         self.qubit_count.setObjectName("qubitCount")
 
         self.qubit_count.setRange(1, 2**31 - 1)
-        self.qubit_count.setValue(2)
+        self.qubit_count.setValue(self.session.qubits)
         self.qubit_count.setMinimumSize(64, 30)
 
         self.qubit_count.setKeyboardTracking(False)
@@ -537,7 +538,7 @@ class SimulatorWindow(QMainWindow):
 
     def _change_qubits(self, count: int) -> None:
         if count > MAX_QUBITS:
-            QMessageBox.warning(self, "Too many qubits", "Please dont ruin my memory .... :(")
+            QMessageBox.warning(self, "Too many qubits", f"The circuit editor supports up to {MAX_QUBITS} qubits.")
             self._restore_qubit_count()
             return
         removes_gates = bool(self.session.gates_removed_by(count))
@@ -1055,9 +1056,6 @@ class SimulatorWindow(QMainWindow):
             self._debug_matrix = None
         self.back_button.setEnabled(False)
         self.next_button.setEnabled(False)
-        if self._run_steps is not None:
-            self._finish_run()
-            keep_display = False
         self.session.invalidate_result()
         self.measure_button.setEnabled(False)
         self._show_measure_target()
@@ -1110,11 +1108,26 @@ class SimulatorWindow(QMainWindow):
             self._refresh_circuit()
         # The display stays as Last run, so a run that fails still shows the previous result.
         self._invalidate_results(keep_display=True)
+        initial_bits = self.initial_state.text()
         if self.debug_mode.isChecked():
-            self._run_steps = self._start_debug(self.initial_state.text())
-        else:
-            self._run_steps = self._simulate(self.initial_state.text())
+            self._run_steps = self._start_debug(initial_bits)
+            self._show_loading()
+            return
+        simulator = self.session.simulator
+        name = self.session.open_gate or self._circuit_name
+        try:
+            # The session fixes the circuit, simulator, settings and run ID now, as Run is pressed.
+            run = self.session.run_steps(initial_bits, name)
+        except ValueError as error:
+            self._show_run_failure(error)
+            return
+        self._run_steps = self._simulate(run, initial_bits)
+        self._show_loading(_LOADING_MESSAGE if simulator is QUIKQUAK else f"Running {simulator.name}...")
+
+    def _show_loading(self, message: str = _LOADING_MESSAGE) -> None:
+        self.loading_message.setText(message)
         self.pages.setCurrentWidget(self.loading_screen)
+        self.menuBar().setEnabled(False)
         self._run_timer.start(1)
 
     def _change_debug_mode(self, enabled: bool):
@@ -1148,8 +1161,7 @@ class SimulatorWindow(QMainWindow):
         self._run_steps = self._show_debug_step(self.debug_session.step + direction)
         self._advance_run()
         if self._run_steps is not None:
-            self.pages.setCurrentWidget(self.loading_screen)
-            self._run_timer.start(1)
+            self._show_loading()
 
     def _show_debug_step(self, step: int) -> Iterator[None]:
         debug = self.debug_session
@@ -1185,22 +1197,31 @@ class SimulatorWindow(QMainWindow):
             self._finish_run()
         except Exception as error:
             self._finish_run()
-            self._invalidate_results(keep_display=True)
-            if self.results_table.rowCount():
-                self.result_summary.setText(f"Last run shown. Simulation failed: {error}")
-            else:
-                self.result_summary.setText(f"Simulation failed: {error}")
+            self._show_run_failure(error)
+
+    def _show_run_failure(self, error: Exception) -> None:
+        """Say what failed and what to try. The previous result, its source and the history stay."""
+        self._invalidate_results(keep_display=True)
+        simulator = self.session.simulator
+        message = f"{simulator.name} run failed: {str(error).rstrip('.')}."
+        if simulator is not QUIKQUAK and not isinstance(error, ValueError):
+            message += f" Run again, or select {QUIKQUAK.name}."
+        if self.results_table.rowCount():
+            message = f"Last run shown. {message}"
+        self.result_summary.setText(message)
 
     def _finish_run(self) -> None:
         self._run_timer.stop()
         self._run_steps = None
         self.pages.setCurrentIndex(0)
+        self.menuBar().setEnabled(True)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._confirm_discard("closing") or not self._confirm_losing_gates():
             event.ignore()
             return
         if self._run_steps is not None:
+            self._finish_run()
             self._invalidate_results()
         super().closeEvent(event)
 
@@ -1216,9 +1237,8 @@ class SimulatorWindow(QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Discard
 
-    def _simulate(self, initial_bits: str) -> Iterator[None]:
-        name = self.session.open_gate or self._circuit_name
-        yield from self.session.run_steps(initial_bits, name)
+    def _simulate(self, run: Iterator[None], initial_bits: str) -> Iterator[None]:
+        yield from run
         snapshot = self.session.results.current
         self.circuit_view.set_initial_state(initial_bits)
         self.circuit_view.set_noise_flips(self.session.noise_flips)
@@ -1317,8 +1337,7 @@ class SimulatorWindow(QMainWindow):
             return
         self._advance_run()
         if self._run_steps is not None:
-            self.pages.setCurrentWidget(self.loading_screen)
-            self._run_timer.start(1)
+            self._show_loading()
 
     def _show_measurement(self, message):
         yield from self._display_results(self.session.result, self.session.results.current.measurements[-1])
