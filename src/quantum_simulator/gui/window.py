@@ -13,14 +13,12 @@ from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
-    QFontDatabase,
     QIcon,
     QIntValidator,
     QKeySequence,
     QPixmap,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QButtonGroup,
     QCheckBox,
@@ -29,7 +27,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -39,15 +36,15 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from ..application.debugger import DebugSession
 from ..application.editor import EditorSession, Placement
+from ..application.result_history import RecordedMeasurement
 from ..circuits.circuit import MAX_QUBITS
 from ..circuits.gate_library import (
     MAX_CIRCUIT_GATE_WIRES,
@@ -67,18 +64,18 @@ from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .circuit_view import CircuitView
+from .debug_dialog import DebugDialog
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
 from .gate_button import GateButton
 from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from .gate_manager import GateManagerDialog
-from .result_labels import MAX_NAMED_WIRES, describe_outcome
+from .outcomes_table import OutcomesTable
+from .result_labels import MAX_NAMED_WIRES, describe_outcome, wire_result_labels
 from .result_tools import CompareStatesDialog, MatrixViewer
 from .shot_plots import ShotPlotsDialog
 from .styles import WINDOW_STYLE
 
-_DISPLAY_TOLERANCE = 1e-12
-_AMPLITUDE_COLUMN = 1
 _BASIS_DESCRIPTIONS = {
     "computational": "0/1 basis",
     "hadamard": "+/- basis",
@@ -113,25 +110,6 @@ def _existing_folder(folder: Path) -> str:
     return str(folder) if folder.is_dir() else ""
 
 
-def _percent(probability: float) -> str:
-    """Keep small chances visible at the displayed precision."""
-    if probability < 0.0001:
-        return "<0.01%"
-    if probability > 0.9999:
-        return ">99.99%"
-    return f"{100 * probability:.2f}".rstrip("0").rstrip(".") + "%"
-
-
-def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
-    """Each basis label with its amplitude and probability. A density matrix has no amplitudes."""
-    if isinstance(state, DensityMatrixState):
-        for basis_index, probability in enumerate(state.probabilities):
-            yield format(basis_index, f"0{state.n_qubits}b"), None, float(probability)
-    else:
-        for outcome in state.outcomes():
-            yield outcome.basis, outcome.amplitude, outcome.probability
-
-
 class SimulatorWindow(QMainWindow):
     """Forward edits to the editor session, run the circuit, and display or measure its final state."""
 
@@ -143,6 +121,8 @@ class SimulatorWindow(QMainWindow):
         self.setStyleSheet(WINDOW_STYLE)
 
         self.session = EditorSession(qubits=2)
+        self.debug_session: DebugSession | None = None
+        self._debug_matrix: MatrixViewer | None = None
         self.saved_circuits = data_directory / "circuits"
         self.saved_gates = data_directory / "gates"
         self._circuit_path = None
@@ -195,6 +175,7 @@ class SimulatorWindow(QMainWindow):
         self.noise_probability.valueChanged.connect(self._change_noise)
         self.idle_noise.toggled.connect(self._change_idle_noise)
         self.seed.textChanged.connect(self._change_seed)
+        self.debug_mode.toggled.connect(self._change_debug_mode)
         self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
         self._change_qubits(self.qubit_count.value())
         self.setMinimumWidth(max(self.minimumWidth(), root.minimumSizeHint().width()))
@@ -258,6 +239,10 @@ class SimulatorWindow(QMainWindow):
         self.manage_gates_action = gates_menu.addAction("Manage &gates...")
         self.manage_gates_action.triggered.connect(self._manage_gates)
 
+        debug_menu = self.menuBar().addMenu("&Debug")
+        self.start_debug_action = debug_menu.addAction("Start debugger...")
+        self.start_debug_action.triggered.connect(self._open_debugger)
+
         self.examples_menu = file_menu.addMenu("&Examples")
         for name, path in shared_circuits().items():
             action = self.examples_menu.addAction(name)
@@ -298,6 +283,8 @@ class SimulatorWindow(QMainWindow):
         controls.addWidget(self.initial_state)
         controls.addStretch()
 
+        self.debug_mode = QCheckBox("Debug Mode")
+        controls.addWidget(self.debug_mode)
         self.seed = QLineEdit()
         self.seed.setPlaceholderText("Random")
         self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
@@ -328,9 +315,9 @@ class SimulatorWindow(QMainWindow):
         self.measure_basis = QComboBox()
         self.measure_basis.addItem("0/1 (computational)", "computational")
         self.measure_basis.addItem("+/- (Hadamard)", "hadamard")
-        basis_label = QLabel("&Basis")
-        basis_label.setBuddy(self.measure_basis)
-        controls.addWidget(basis_label)
+        self.basis_label = QLabel("&Basis")
+        self.basis_label.setBuddy(self.measure_basis)
+        controls.addWidget(self.basis_label)
         controls.addWidget(self.measure_basis)
         self.measure_button = FittingButton()
         self.measure_button.setMinimumWidth(90)
@@ -418,6 +405,12 @@ class SimulatorWindow(QMainWindow):
         self._show_title()
         heading.addWidget(self.circuit_title)
         heading.addStretch()
+        self.back_button = QPushButton("Back")
+        self.next_button = QPushButton("Next")
+        for button, direction in ((self.back_button, -1), (self.next_button, 1)):
+            button.clicked.connect(partial(self._step_debug, direction))
+            button.hide()
+            heading.addWidget(button)
         self.save_button = QPushButton("Save")
         self.save_button.clicked.connect(self.save_action.trigger)
         heading.addWidget(self.save_button)
@@ -455,24 +448,13 @@ class SimulatorWindow(QMainWindow):
         self.compare_button = QPushButton("Compare states...")
         self.compare_button.setToolTip("Compare two results, such as before and after a measurement, by fidelity.")
         self.compare_button.clicked.connect(self._compare_states)
-        self.shot_plots_button = QPushButton("Simulation plots…")
+        self.shot_plots_button = QPushButton("Simulation plots...")
         self.shot_plots_button.clicked.connect(self._show_shot_plots)
         for button in (self.matrix_button, self.compare_button, self.shot_plots_button):
             tools.addWidget(button)
         tools.addStretch()
         layout.addLayout(tools)
-        self.results_table = QTableWidget(0, 3)
-        self.results_table.setHorizontalHeaderLabels(["Basis", "Amplitude", "Probability"])
-        self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.results_table.verticalHeader().hide()
-        self.results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.results_table.setAlternatingRowColors(True)
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        font.setPointSize(10)
-        if sys.platform == "win32":
-            font.setFamily("Consolas")
-        self.results_table.setFont(font)
+        self.results_table = OutcomesTable()
         self.bloch_sphere = BlochSphere()
         self.result_tabs = QTabWidget()
         self.result_tabs.addTab(self.results_table, "Outcomes")
@@ -958,6 +940,16 @@ class SimulatorWindow(QMainWindow):
         self._show_title()
 
     def _invalidate_results(self, *, keep_display: bool = False) -> None:
+        if self.debug_session is not None:
+            self.debug_session = None
+            self.circuit_view.highlight_column(None)
+            keep_display = False
+        if self._debug_matrix is not None:
+            self._debug_matrix.close()
+            self._debug_matrix.deleteLater()
+            self._debug_matrix = None
+        self.back_button.setEnabled(False)
+        self.next_button.setEnabled(False)
         if self._run_steps is not None:
             self._finish_run()
             keep_display = False
@@ -981,6 +973,7 @@ class SimulatorWindow(QMainWindow):
     def _update_run_availability(self) -> None:
         valid_basis = self.initial_state.hasAcceptableInput()
         self.run_button.setEnabled(valid_basis)
+        self.start_debug_action.setEnabled(valid_basis)
         self.shot_plots_button.setEnabled(valid_basis)
         if self.session.result is not None or self.results_table.rowCount():
             return
@@ -998,9 +991,67 @@ class SimulatorWindow(QMainWindow):
             self.session.reset_placement()
             self._refresh_circuit()
         self._invalidate_results()
-        self._run_steps = self._simulate(self.initial_state.text())
+        if self.debug_mode.isChecked():
+            self._run_steps = self._start_debug(self.initial_state.text())
+        else:
+            self._run_steps = self._simulate(self.initial_state.text())
         self.pages.setCurrentWidget(self.loading_screen)
         self._run_timer.start(1)
+
+    def _change_debug_mode(self, enabled: bool):
+        self.back_button.setVisible(enabled)
+        self.next_button.setVisible(enabled)
+        self._invalidate_results()
+
+    def _open_debugger(self):
+        try:
+            circuit = self.session.circuit(self.initial_state.text())
+            session = DebugSession(circuit, self.session.run_settings)
+        except ValueError as error:
+            QMessageBox.warning(self, "Start debugger", str(error))
+            return
+        dialog = DebugDialog(session, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _start_debug(self, initial_bits: str) -> Iterator[None]:
+        circuit = self.session.circuit(initial_bits)
+        self.debug_session = DebugSession(circuit, self.session.run_settings)
+        self.circuit_view.set_initial_state(initial_bits)
+        if self.session.run_settings.seed is None:
+            self.last_seed_label.setText(str(self.debug_session.settings.seed))
+        yield from self._show_debug_step(0)
+
+    def _step_debug(self, direction: int):
+        if self._run_steps is not None or self.debug_session is None:
+            return
+        self._run_steps = self._show_debug_step(self.debug_session.step + direction)
+        self._advance_run()
+        if self._run_steps is not None:
+            self.pages.setCurrentWidget(self.loading_screen)
+            self._run_timer.start(1)
+
+    def _show_debug_step(self, step: int) -> Iterator[None]:
+        debug = self.debug_session
+        yield from debug.seek(step)
+        self.circuit_view.highlight_column(debug.current_column)
+        self.circuit_view.set_noise_flips(debug.noise_flips)
+        records = debug.measurements.get(step)
+        last = records[-1] if records else None
+        yield from self._display_results(debug.state, last)
+        total = len(debug.columns)
+        operation = f"Column {debug.current_column + 1}" if step else "Initial state"
+        detail = self.result_summary.text()
+        if last is not None:
+            outcome = describe_outcome(last.wires, last.bits, last.basis, debug.state.n_qubits)
+            detail = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[last.basis]}"
+        self.result_summary.setText(f"Step {step} of {total} - {operation} - {detail}")
+        self.back_button.setEnabled(step > 0)
+        self.next_button.setEnabled(step < total)
+        self.matrix_button.setEnabled(True)
+        self.measure_button.setEnabled(True)
+        if self._debug_matrix is not None and self._debug_matrix.isVisible():
+            self._debug_matrix.set_state(debug.state)
 
     def _advance_run(self) -> None:
         if self._run_steps is None:
@@ -1055,6 +1106,14 @@ class SimulatorWindow(QMainWindow):
 
     def _view_matrix(self) -> None:
         try:
+            if self.debug_session is not None:
+                if self._debug_matrix is None:
+                    self._debug_matrix = MatrixViewer(self.debug_session.state, self)
+                else:
+                    self._debug_matrix.set_state(self.debug_session.state)
+                self._debug_matrix.show()
+                self._debug_matrix.raise_()
+                return
             dialog = MatrixViewer(self.session.results.current.state, self)
         except ValueError as error:
             prefix = "Last run - " if self.session.result is None else ""
@@ -1071,40 +1130,20 @@ class SimulatorWindow(QMainWindow):
         dialog.exec()
         dialog.deleteLater()
 
-    def _display_results(self, state: SimulatedState) -> Iterator[None]:
+    def _display_results(self, state: SimulatedState, measurement: RecordedMeasurement | None = None) -> Iterator[None]:
         self.bloch_sphere.set_state(state)
         is_density = isinstance(state, DensityMatrixState)
-        self.results_table.setColumnHidden(_AMPLITUDE_COLUMN, is_density)
-        probabilities = state.probabilities
-        labels = []
-        for wire in range(state.n_qubits):
-            stride = 2 ** (state.n_qubits - wire - 1)
-            zero, one = probabilities.reshape(-1, 2, stride).sum(axis=(0, 2))
-            # Rounding can leave a certain wire a chance of about 1e-33 for the other value.
-            # TODO Double check that this is the right way to handle it, and that the tolerance is ok.
-            if one < _DISPLAY_TOLERANCE:
-                label = "0"
-            elif zero < _DISPLAY_TOLERANCE:
-                label = "1"
-            else:
-                label = f"{_percent(zero)} 0 | {_percent(one)} 1"
-            labels.append(label)
-        self.circuit_view.set_wire_results(labels)
-        outcome_count = 0
-        self.results_table.setRowCount(2**state.n_qubits)
-        for basis, amplitude, probability in _result_rows(state):
-            if probability > _DISPLAY_TOLERANCE**2:
-                self._set_outcome_row(outcome_count, basis, amplitude, probability)
-                outcome_count += 1
-            yield
-        self.results_table.setRowCount(outcome_count)
+        self.circuit_view.set_wire_results(wire_result_labels(state), measurement)
+        yield from self.results_table.show_state(state)
+        outcome_count = self.results_table.rowCount()
         label = "outcome" if outcome_count == 1 else "outcomes"
         summary = f"{outcome_count} nonzero {label}"
         noisy = self.session.run_settings.p > 0
         if noisy and is_density:
             summary += ", exact average over noise"
         elif noisy:
-            flip_count = sum(len(drawn) for _, flips in self.session.noise_flips for drawn in flips.values())
+            source = self.debug_session or self.session
+            flip_count = sum(len(drawn) for _, flips in source.noise_flips for drawn in flips.values())
             summary += f", {flip_count} {'flip' if flip_count == 1 else 'flips'}"
         self.result_summary.setText(summary)
 
@@ -1128,35 +1167,28 @@ class SimulatorWindow(QMainWindow):
         self.measure_button.setToolTip(f"{selection}Click wire names on the circuit to choose the wires to measure.")
 
     def _measure(self) -> None:
-        if self.session.result is None:
+        if self._run_steps is not None:
             return
-
         basis = self.session.run_settings.basis
         wires = self.circuit_view.selected_wires
-        bits = self.session.measure(wires, basis)
-        outcome = describe_outcome(wires, bits, basis, self.session.result.n_qubits)
-        message = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[basis]}"
-        self._run_steps = self._show_measurement(message)
+        if self.debug_session is not None:
+            self.debug_session.measure(wires, basis)
+            self._run_steps = self._show_debug_step(self.debug_session.step)
+        elif self.session.result is not None:
+            bits = self.session.measure(wires, basis)
+            outcome = describe_outcome(wires, bits, basis, self.session.result.n_qubits)
+            message = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[basis]}"
+            self._run_steps = self._show_measurement(message)
+        else:
+            return
         self._advance_run()
         if self._run_steps is not None:
             self.pages.setCurrentWidget(self.loading_screen)
             self._run_timer.start(1)
 
     def _show_measurement(self, message):
-        yield from self._display_results(self.session.result)
+        yield from self._display_results(self.session.result, self.session.results.current.measurements[-1])
         self.result_summary.setText(message)
-
-    def _set_outcome_row(self, row: int, basis: str, amplitude: complex | None, probability: float) -> None:
-        amplitude_text = ""
-        if amplitude is not None:
-            amplitude_text = f"{amplitude.real:.4f}"
-            if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
-                amplitude_text += f"{amplitude.imag:+.4f}i"
-        values = (basis, amplitude_text, f"{probability:.2%}")
-        for column, value in enumerate(values):
-            item = QTableWidgetItem(value)
-            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.results_table.setItem(row, column, item)
 
 
 def main() -> int:

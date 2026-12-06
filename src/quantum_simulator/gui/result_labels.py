@@ -1,13 +1,71 @@
 """Format run sources and measurement outcomes for display."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from math import hypot
 
-from ..application.result_history import ResultSnapshot
+from ..application.result_history import RecordedMeasurement, ResultSnapshot
+from ..quantum import SimulatedState
+from ..quantum.bloch import coordinates
 from ..quantum.state import Basis
 
 # More selected wires than this are listed as ranges, so outcome descriptions stay short.
 MAX_NAMED_WIRES = 4
 _KET_SYMBOLS: dict[Basis, str] = {"computational": "01", "hadamard": "+-"}
+
+
+@dataclass(frozen=True)
+class WireResult:
+    """The reduced state description and computational-basis probabilities for one wire."""
+
+    state: str
+    probabilities: str
+
+
+def _percent(probability: float) -> str:
+    if probability < 0.0001:
+        return "<0.01%"
+    if probability > 0.9999:
+        return ">99.99%"
+    return f"{100 * probability:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def wire_result_labels(state: SimulatedState) -> list[WireResult]:
+    labels = []
+    tolerance = 1e-12
+    for wire in range(state.n_qubits):
+        matrix = state.density_matrix(wire)
+        zero, one = matrix[0, 0].real, matrix[1, 1].real
+        x, y, z = coordinates(matrix)
+        if hypot(x, y, z) < 1 - tolerance:
+            name = "Mixed"
+        elif hypot(x, y) <= tolerance:
+            name = "State |0>" if z > 0 else "State |1>"
+        elif hypot(y, z) <= tolerance:
+            name = "State |+>" if x > 0 else "State |->"
+        else:
+            name = "Pure"
+
+        if one < tolerance:
+            probabilities = "0"
+        elif zero < tolerance:
+            probabilities = "1"
+        else:
+            probabilities = f"{_percent(zero)} 0 | {_percent(one)} 1"
+        labels.append(WireResult(name, probabilities))
+    return labels
+
+
+def wire_measurement_labels(measurement: RecordedMeasurement | None) -> dict[int, str]:
+    """Label only the wires observed in this shot, using the basis at measurement time."""
+    if measurement is None:
+        return {}
+    symbols = "01" if measurement.basis == "computational" else "+-"
+    wires = measurement.wires or range(len(measurement.bits))
+    return {
+        wire: f"Measured {symbols[int(bit)]} ({symbols[0]}/{symbols[1]})"
+        for wire, bit in zip(wires, measurement.bits, strict=True)
+    }
 
 
 def describe_outcome(wires: Sequence[int], bits: str, basis: Basis, n_qubits: int) -> str:

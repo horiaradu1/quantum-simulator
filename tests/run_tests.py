@@ -15,12 +15,12 @@ from textwrap import indent
 from urllib.parse import quote
 
 _REPORT_ICONS = {
-    "PASS": "✅",
-    "FAIL": "❌",
-    "ERROR": "❌",
-    "SKIP": "⏭️",
-    "EXPECTED FAILURE": "⚠️",
-    "UNEXPECTED PASS": "❌",
+    "PASS": "[PASS]",
+    "FAIL": "[FAIL]",
+    "ERROR": "[ERROR]",
+    "SKIP": "[SKIP]",
+    "EXPECTED FAILURE": "[EXPECTED FAILURE]",
+    "UNEXPECTED PASS": "[UNEXPECTED PASS]",
 }
 _CHECK_LABEL = "TO CHECK YOUR OWN CODE: "
 _TASKS_PATH = Path(__file__).resolve().parents[1] / "docs" / "tasks.md"
@@ -149,15 +149,15 @@ class ChecklistResult(unittest.TextTestResult):
 
     def addSuccess(self, test):
         super().addSuccess(test)
-        self._report(test, "✓", "PASS")
+        self._report(test, "+", "PASS")
 
     def addFailure(self, test, err):
         super().addFailure(test, err)
-        self._report(test, "✗", "FAIL")
+        self._report(test, "X", "FAIL")
 
     def addError(self, test, err):
         super().addError(test, err)
-        self._report(test, "✗", "ERROR", " (error)")
+        self._report(test, "X", "ERROR", " (error)")
 
     def addSkip(self, test, reason):
         super().addSkip(test, reason)
@@ -175,7 +175,7 @@ class ChecklistResult(unittest.TextTestResult):
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)
-        self._report(test, "✗", "UNEXPECTED PASS", " (unexpected pass)")
+        self._report(test, "X", "UNEXPECTED PASS", " (unexpected pass)")
 
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
@@ -184,7 +184,7 @@ class ChecklistResult(unittest.TextTestResult):
         else:
             status = "FAIL" if issubclass(err[0], test.failureException) else "ERROR"
             self._record_subtest(test, subtest, status)
-            self._write_console(test, "✗", status, " (subtest failed)")
+            self._write_console(test, "X", status, " (subtest failed)")
 
     def outcome_summary(self) -> str:
         counts = Counter(entry.status for group in self._report_groups.values() for entry in group.values())
@@ -197,7 +197,7 @@ class ChecklistResult(unittest.TextTestResult):
         return summary
 
     def write_markdown(self, destination: Path) -> None:
-        outcome = "✅ Passed" if self.wasSuccessful() else "❌ Failed"
+        outcome = "Passed" if self.wasSuccessful() else "Failed"
         count = f"{self.testsRun} {'test' if self.testsRun == 1 else 'tests'}"
         lines = ["# Test results", "", f"**{outcome}** - {count} run", "", self.outcome_summary()]
         previous_section = None

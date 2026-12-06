@@ -41,7 +41,7 @@ type SaveGate = Callable[[GateDefinition], Iterable[GateDefinition] | None]
 _MAX_NAME_LENGTH = 8
 _WIRE_COUNT_WIDTH = 64
 _MIN_DIALOG_WIDTH = 560
-_PASSED, _FAILED, _NOT_CHECKED = "✓", "✗", "–"
+_PASSED, _FAILED, _NOT_CHECKED = "OK", "X", "-"
 _MARK_COLORS = {_PASSED: "#2e7d32", _FAILED: "#c62828", _NOT_CHECKED: "#8a8198"}
 _UNREADABLE_CELL_STYLE = "border: 1px solid #c62828; border-radius: 3px;"
 _CELL_WIDTH = 96
@@ -112,7 +112,7 @@ class Checklist(QWidget):
         self.details: dict[str, QLabel] = {}
         for row, title in enumerate(titles):
             mark = QLabel(_NOT_CHECKED)
-            mark.setFixedWidth(16)
+            mark.setFixedWidth(mark.fontMetrics().horizontalAdvance('OK') + 6)
             title_label = QLabel(title)
             title_label.setStyleSheet("font-weight: 600;")
             detail = QLabel()

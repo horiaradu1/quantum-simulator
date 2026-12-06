@@ -2,9 +2,13 @@
 
 **Gate layout.** When you reopen a gate made from a circuit, operations that shared a column appear in separate columns. The gate still gives the same result.
 
+## Debugger pauses between columns
+
+Both debuggers show the register after every occupied column. If two gates share a column, the intermediate state after the first gate is unavailable for inspection. This matters when an idle-qubit flip after that gate affects the input to the second gate. Gate-by-gate stepping is a possible follow-up. To inspect that boundary today, place the gates in consecutive columns in their original placement order.
+
 ## Noise badges can cover gates, and per-gate versus per-column timing affects their placement
 
-The simulator runs columns from left to right. Within a column, gates run in the order you placed them. Noise is applied immediately after each gate, with X before Z when both occur. With idle noise enabled, a flip on another wire can happen before that wire’s gate runs. The canvas shows that flip to the left of the gate and later flips to its right.
+The simulator runs columns from left to right. Within a column, gates run in the order you placed them. Noise is applied immediately after each gate, with X before Z when both occur. With idle noise enabled, a flip on another wire can happen before that wire's gate runs. The canvas shows that flip to the left of the gate and later flips to its right.
 
 To reproduce the overlap:
 
@@ -14,7 +18,7 @@ To reproduce the overlap:
 
 On q0, all eight `XZ` pairs happen after H. The badge is centered to the right of H, but its text extends left and covers the gate. On q7, seven pairs belong before H and one after it. The overlap affects the drawing only.
 
-**Badge placement.** Flips from one noise event on different wires commute and can be shown at the same time. With idle noise off, each badge can sit to the right of its gate. With idle noise on, preserve the order on each wire when shortening a badge. For example, on a wire starting in `|0⟩`, an X flip before H gives `|−⟩`, while the same flip after H gives `|+⟩`.
+**Badge placement.** Flips from one noise event on different wires commute and can be shown at the same time. With idle noise off, each badge can sit to the right of its gate. With idle noise on, preserve the order on each wire when shortening a badge. For example, on a wire starting in `|0>`, an X flip before H gives `|->`, while the same flip after H gives `|+>`.
 
 **Open design question.** Should a column optionally represent one simultaneous time step, with noise applied once per qubit after all its gates? In the example above, that would give each wire one noise event instead of eight. Qiskit Aer supports errors attached to gates, and Cirq also supports noise per moment. [Qiskit Aer noise models](https://quantum.cloud.ibm.com/docs/en/qiskit/build-noise-models) - [Cirq per-moment noise](https://quantumai.google/reference/python/cirq/ConstantQubitNoiseModel)
 

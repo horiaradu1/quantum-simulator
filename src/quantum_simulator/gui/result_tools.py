@@ -53,11 +53,20 @@ class MatrixViewer(QDialog):
             raise ValueError(f"The matrix viewer supports up to {MAX_MATRIX_VIEW_QUBITS} qubits.")
         super().__init__(parent)
         self.setWindowTitle("Density matrix")
+        self.table = QTableWidget(self)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        QVBoxLayout(self).addWidget(self.table)
+        self.resize(500, 300)
+        self.set_state(state)
+
+    def set_state(self, state):
+        """Refresh all entries for the paused register."""
         if not isinstance(state, DensityMatrixState):
             state = DensityMatrixState.from_state(state)
         matrix = state.density_matrix()
-        table = QTableWidget(len(matrix), len(matrix), self)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table = self.table
+        table.setRowCount(len(matrix))
+        table.setColumnCount(len(matrix))
         labels = [format(i, f"0{state.n_qubits}b") for i in range(len(matrix))]
         table.setVerticalHeaderLabels([f"<{label}|" for label in labels])
         table.setHorizontalHeaderLabels([f"|{label}>" for label in labels])
@@ -66,8 +75,6 @@ class MatrixViewer(QDialog):
                 item = QTableWidgetItem(_entry_text(entry))
                 item.setToolTip(f"<{labels[i]}|rho|{labels[j]}>")
                 table.setItem(i, j, item)
-        QVBoxLayout(self).addWidget(table)
-        self.resize(500, 300)
 
 
 def _qubit_count(snapshot: ResultSnapshot) -> str:

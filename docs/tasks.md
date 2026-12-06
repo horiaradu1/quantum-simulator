@@ -79,10 +79,10 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 #### 1. Interactive circuit GUI and debugger
 
-- ⚪ Package the simulator as a desktop or web application with a graphical user interface
-- ⚪ Allow the user to create and edit circuits, configure operations and run simulations using buttons and drag-and-drop interactions
-- ⚪ Represent circuits, state amplitudes, qubit states and measurement results visually
-- ⚪ Implement a circuit debugger that allows the user to step through operations and inspect intermediate states
+- ✅ Package the simulator as a desktop or web application with a graphical user interface · [Python desktop app](../README.md#desktop-app)
+- ✅ Allow the user to create and edit circuits, configure operations and run simulations using buttons and drag-and-drop interactions · [drag-and-drop Bell circuit test](../tests/test_results.md#test_drag_bell_pair_after_removing_a_gate)
+- ✅ Represent circuits, state amplitudes, qubit states and measurement results visually
+- ✅ Implement a circuit debugger that allows the user to step through operations and inspect intermediate states · [debug mode](../README.md#circuit-debugger)
 - ⚪ Allow the debugger to record measurement outcomes, reproduce runs and evaluate user-defined assertions
 
 #### 2. Integrations

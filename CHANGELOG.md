@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-06
+
+- Add column stepping in the editor through debug toggle
+- Add a separate debugger window, plus bloch sphere representation - not finished, still WIP
+- Add +/- states to circuit and phase in the joint 0/1 basis table
+
 ## 2026-12-05
 
 - Add name and logo

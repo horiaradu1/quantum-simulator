@@ -28,10 +28,12 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QWidget
 
+from ..application.result_history import RecordedMeasurement
 from ..circuits.circuit import PlacedGate, execution_order
 from ..circuits.gate_catalog import WireMark
 from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
+from .result_labels import WireResult, wire_measurement_labels
 from .styles import ACCENT, BORDER, INK, SURFACE
 
 _MIN_STEPS = 8
@@ -82,13 +84,15 @@ class CircuitView(QGraphicsView):
         self._library = library if library is not None else GateLibrary()
         self._editable = editable
         self._n_qubits = 0
-        self._wire_results: tuple[str, ...] = ()
+        self._wire_results: tuple[WireResult, ...] = ()
+        self._wire_measurements: dict[int, str] = {}
         self._initial_bits = ""
         self._noise_marks: dict[tuple[int, int], str] = {}
         self._steps = _MIN_STEPS
         self._column_count = 0
         self._gates: tuple[PlacedGate, ...] = ()
         self._pending_gate: PlacedGate | None = None
+        self._debug_column: int | None = None
         self._is_dragging_gate = False
         self._highlighted_cell: tuple[int, int] | None = None
         self._selected_wires: frozenset[int] = frozenset()
@@ -166,6 +170,7 @@ class CircuitView(QGraphicsView):
         """
         if self._n_qubits != n_qubits:
             self._wire_results = ()
+            self._wire_measurements = {}
             self._initial_bits = ""
             self._noise_marks = {}
         self._n_qubits = n_qubits
@@ -201,11 +206,13 @@ class CircuitView(QGraphicsView):
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
 
-    def set_wire_results(self, labels: Sequence[str]) -> None:
-        """Show each wire's Z-basis marginal, or clear the results after an edit."""
+    def set_wire_results(self, labels: Sequence[WireResult], measurement: RecordedMeasurement | None = None) -> None:
+        """Show the reduced states, Z-basis marginals and latest shot on their wires."""
         values = tuple(labels)
-        if values != self._wire_results:
+        shots = wire_measurement_labels(measurement)
+        if values != self._wire_results or shots != self._wire_measurements:
             self._wire_results = values
+            self._wire_measurements = shots
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
 
@@ -256,6 +263,10 @@ class CircuitView(QGraphicsView):
         self._input_column = self._output_column = None
         self._step_header = self._input_header = self._output_header = None
         scene.clear()
+        if self._debug_column is not None:
+            x = _GRID_LEFT + self._debug_column * _STEP_WIDTH
+            scene.addRect(x + 1, _GRID_TOP, _STEP_WIDTH - 2, bottom - _GRID_TOP,
+                          QPen(_ACCENT, 2), QBrush(QColor("#f4f0ff")))
         if self._pending_gate is not None:
             x = _GRID_LEFT + self._pending_gate.step * _STEP_WIDTH
             scene.addRect(
@@ -291,7 +302,11 @@ class CircuitView(QGraphicsView):
             self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE, parent=self._output_header)
             for wire, label in enumerate(self._wire_results):
                 y = self.cell_center(0, wire).y()
-                self._add_label(label, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
+                self._add_label(label.state, QPointF(center_x, y - 20), 9, _INK, parent=self._output_column)
+                self._add_label(label.probabilities, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
+                if wire in self._wire_measurements:
+                    self._add_label(self._wire_measurements[wire], QPointF(center_x, y + 20),
+                                    9, _INK, parent=self._output_column)
             right += _RESULT_WIDTH
         scene.setSceneRect(0, 0, right + _GRID_PADDING, bottom + _GRID_PADDING)
         self._position_columns()
@@ -554,6 +569,14 @@ class CircuitView(QGraphicsView):
             painter.setBrush(QBrush(fill))
             painter.drawRoundedRect(outline, 6, 6)
         painter.restore()
+
+    def highlight_column(self, column: int | None) -> None:
+        self._debug_column = column
+        self._draw_circuit(self._step_count())
+        if column is not None:
+            center = self.mapToScene(self.viewport().rect().center())
+            center.setX(self.cell_center(column, 0).x())
+            self.ensureVisible(QRectF(center.x() - _STEP_WIDTH / 2, center.y(), _STEP_WIDTH, 1), _RESULT_WIDTH, 0)
 
     def _draw_gate(self, gate: PlacedGate) -> None:
         spec = self._library.spec(gate.name)
