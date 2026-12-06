@@ -36,6 +36,7 @@ uv run --locked python -m quantum_simulator
 - **Seed** replays a run. Leave it blank for a random seed.
 - **Basis**, beside Measure, chooses 0/1 or +/-. In Python and HTTP, a +/- outcome reads `0` for `|+>` and `1` for `|->`. These settings are saved with the circuit.
 - Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As...** lets you choose a new path.
+- Use **Integration > Export OpenQASM 3...** to write a `.qasm` file directly from the editor.
 - Under **Gates**, enter a matrix for 1-3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save...** also writes a gate file.
 - Use **Manage gates** to inspect gates, save a custom gate to its own file or delete an unused gate.
 - **File -> Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.

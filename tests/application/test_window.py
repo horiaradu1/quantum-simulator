@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QTableWidget,
 )
+from qiskit import qasm3
+from qiskit.quantum_info import Statevector
 
 from quantum_simulator import (
     Circuit,
@@ -278,6 +280,29 @@ class TestGatePlacement(WindowTestCase):
 
 class TestCircuitFiles(WindowTestCase):
     """Save and open circuits through the File menu."""
+
+    def test_export_qasm_keeps_unsaved_editor_state(self):
+        """Export from Integration into the default folder without saving the project."""
+        window = self.window
+        window.qubit_count.setValue(4)
+        window.initial_state.setValue(0b1000)
+        self.drop_gate("CNOT", 2, 0)
+        self.drop_gate("CNOT", 2, 2)
+        path = self.data_directory / "integration" / "Untitled.qasm"
+        menus = window.menuBar().actions()
+        debug_index = next(index for index, menu in enumerate(menus) if menu.text() == "&Debug")
+        integration = menus[debug_index + 1]
+        self.assertEqual(integration.text(), "&Integration")
+        self.assertIn(window.export_qasm_action, integration.menu().actions())
+
+        self.assertFalse(path.parent.exists())
+        with patch.object(QFileDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            window.export_qasm_action.trigger()
+
+        imported = qasm3.load(path)
+        self.assertEqual(Statevector.from_instruction(imported).probabilities_dict(), {"0101": 1.0})
+        self.assertTrue(window.session.modified)
+        self.assertEqual(window.circuit_title.text(), "Circuit: Untitled")
 
     def test_save_new_open_and_run(self):
         """A saved circuit reopens after New circuit and runs the same, with its name in the heading. An invalid file leaves it open."""

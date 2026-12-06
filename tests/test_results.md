@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 138 tests run
+**Passed** - 142 tests run
 
-138 passed, 0 failed
+142 passed, 0 failed
 
 ## Quantum tests
 
@@ -304,6 +304,15 @@
   - [PASS] [`(case='name of another gate')`](application/test_gate_library.py#L32)
 - <a id="test_two_wire_matrix_gate_on_reversed_wires"></a>[PASS] **[A named two-wire matrix on q3 and q0 matches applying the matrix to those wires directly.](application/test_gate_library.py#L79)**
 
+### Qasm file
+
+- <a id="test_controlled_custom_matrix_preserves_wire_order_and_phase"></a>[PASS] **[A controlled composite on reordered wires preserves the matrix's relative phase.](application/test_qasm_file.py#L34)**
+- <a id="test_controlled_phase_gates"></a>[PASS] **[CS and CT keep their pi / 2 and pi / 4 phases, also with an added control.](application/test_qasm_file.py#L61)**
+- <a id="test_dense_matrix_definitions"></a>[PASS] **[One-, two- and three-wire OpenQASM definitions preserve every matrix entry and phase.](application/test_qasm_file.py#L19)**
+  - [PASS] [`(width=1)`](application/test_qasm_file.py#L19)
+  - [PASS] [`(width=2)`](application/test_qasm_file.py#L19)
+  - [PASS] [`(width=3)`](application/test_qasm_file.py#L19)
+
 ### Result labels
 
 - <a id="test_measurement_outcomes_are_described_briefly"></a>[PASS] **[Every wire gives a ket. Up to four wires are named, and more become ranges. The +/- basis reads + and -.](application/test_result_labels.py#L28)**
@@ -385,54 +394,55 @@
 
 ### Window
 
-- <a id="test_close_during_run"></a>[PASS] **[Closing during a run discards unfinished results.](application/test_window.py#L1314)**
-- <a id="test_retry_after_error"></a>[PASS] **[A failed run returns to the editor and can be retried.](application/test_window.py#L1301)**
-- <a id="test_run_then_measure"></a>[PASS] **[Run shows loading, then the Bell pair can be measured.](application/test_window.py#L1279)**
-- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>[PASS] **[101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit.](application/test_window.py#L1259)**
-- <a id="test_opened_circuit_shows_trailing_empty_columns"></a>[PASS] **[An opened circuit shows all 30 of its empty columns, so a gate can be dropped in the last one.](application/test_window.py#L324)**
-- <a id="test_save_new_open_and_run"></a>[PASS] **[A saved circuit reopens after New circuit and runs the same, with its name in the heading. An invalid file leaves it open.](application/test_window.py#L282)**
-- <a id="test_change_basis_after_measurement"></a>[PASS] **[Switching basis measures the collapsed Bell pair and preserves its spectator wire in both run modes.](application/test_window.py#L1487)**
-  - [PASS] [`(density=False, inline=False)`](application/test_window.py#L1487)
-  - [PASS] [`(density=False, inline=True)`](application/test_window.py#L1487)
-  - [PASS] [`(density=True, inline=False)`](application/test_window.py#L1487)
-  - [PASS] [`(density=True, inline=True)`](application/test_window.py#L1487)
-- <a id="test_debug_menu_opens_independent_window"></a>[PASS] **[Both debuggers group gates in occupied columns and navigate their results independently.](application/test_window.py#L1520)**
-- <a id="test_debug_phase_and_matrix"></a>[PASS] **[Run and debug share amplitude and phase formatting, and an open matrix follows Back and Next.](application/test_window.py#L1394)**
-- <a id="test_debug_seed_and_bell_wires"></a>[PASS] **[Bell wire readouts track each gate, and a seeded noisy run reproduces its state after Back.](application/test_window.py#L1429)**
-- <a id="test_measure_paused_editor_state"></a>[PASS] **[A paused measurement respects wire and basis selection and survives backward and forward stepping.](application/test_window.py#L1457)**
-- <a id="test_closing_asks_about_gates_saved_nowhere"></a>[PASS] **[Closing asks before losing a custom gate that no saved file holds. Saving a circuit that uses it settles it.](application/test_window.py#L628)**
-- <a id="test_name_conflicts_and_bad_gate_files"></a>[PASS] **[A clashing gate in an opened circuit is renamed or replaced by mine. A cancel or a bad gate file changes nothing.](application/test_window.py#L499)**
-- <a id="test_opening_a_gate_follows_the_gate_chosen"></a>[PASS] **[Use mine with a local matrix gate keeps the open circuit and edits nothing. Cancel leaves the palette alone.](application/test_window.py#L555)**
-- <a id="test_overwriting_last_saved_copy_restores_close_warning"></a>[PASS] **[A gate survives overwriting one copy, but losing its last file triggers the close warning.](application/test_window.py#L604)**
-- <a id="test_saving_a_gate_keeps_the_other_gates_in_its_file"></a>[PASS] **[Editing one of two independent gates in a file and saving it rewrites only that gate.](application/test_window.py#L581)**
-- <a id="test_custom_gate_can_be_deleted_only_after_removing_it"></a>[PASS] **[A placed custom gate shows its matrix but cannot be deleted until it is removed from the circuit.](application/test_window.py#L695)**
-- <a id="test_large_gate_shows_a_note_instead_of_its_matrix"></a>[PASS] **[A six-wire gate shows a note instead of building its 64x64 matrix table.](application/test_window.py#L721)**
-- <a id="test_drag_bell_pair_after_removing_a_gate"></a>[PASS] **[Dragging H and CNOT after right-clicking away a stray X gives the Python Bell state.](application/test_window.py#L202)**
-- <a id="test_drag_cy_onto_reversed_nonadjacent_wires"></a>[PASS] **[Dragging CY from q3 to q0 turns 0001 into +i on 1001. From q0 to q3, 0001 is unchanged.](application/test_window.py#L220)**
-  - [PASS] [`(wires=(3, 0))`](application/test_window.py#L220)
-  - [PASS] [`(wires=(0, 3))`](application/test_window.py#L220)
-- <a id="test_restart_toffoli_in_another_step"></a>[PASS] **[Choosing a new column restarts Toffoli at its first control.](application/test_window.py#L261)**
-- <a id="test_retry_cnot_target"></a>[PASS] **[A CNOT keeps its control after a duplicate or blocked target.](application/test_window.py#L242)**
-- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[Choices made while a fidelity calculation runs replace each other, so only the last one runs next.](application/test_window.py#L1116)**
-- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair.](application/test_window.py#L1156)**
-- <a id="test_compare_with_imported_circuits"></a>[PASS] **[An imported Bell circuit matches the current Bell pair. A one-qubit import runs once with its own gate and settings, shows the width mismatch, and leaves the editor alone.](application/test_window.py#L1197)**
-- <a id="test_measure_counts_wires_whose_names_do_not_fit"></a>[PASS] **[Measure names four wires when it has room and counts them when squeezed. The tooltip always names them.](application/test_window.py#L1101)**
-- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%.](application/test_window.py#L1047)**
-- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New.](application/test_window.py#L1079)**
-- <a id="test_disposing_window_destroys_run_timer"></a>[PASS] **[Disposing of a busy window destroys its timer.](application/test_window.py#L1372)**
-- <a id="test_replacing_and_clearing_results"></a>[PASS] **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1352)**
-- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[Switch between an entangled wire and a pure wire, then see the measured state.](application/test_window.py#L974)**
-- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot window plots exact and sampled Bell probabilities and preserves the editor result.](application/test_window.py#L1001)**
-- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file.](application/test_window.py#L742)**
-- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit.](application/test_window.py#L772)**
-- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[A mode-only edit preserves a small noise probability through save, reopen and run.](application/test_window.py#L865)**
-- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[With p = 1, X then Z follow the gate on every qubit, or on its wires only with idle noise off.](application/test_window.py#L881)**
-- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Run settings retain the displayed output, while wire and gate edits clear it.](application/test_window.py#L809)**
-- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed beside the empty input. Typing it replays the run and saves it with the circuit.](application/test_window.py#L929)**
-- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0.](application/test_window.py#L856)**
-- <a id="test_lowering_qubits_asks_before_removing_gates"></a>[PASS] **[Lowering the qubit count asks before removing gates. Cancel keeps them, and OK removes them.](application/test_window.py#L673)**
-- <a id="test_prompt_before_replacing_unsaved_changes"></a>[PASS] **[Opening, starting a new circuit or closing asks first. Cancel keeps the circuit, and Don't save goes ahead.](application/test_window.py#L655)**
-- <a id="test_create_or_create_and_save"></a>[PASS] **[Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base.](application/test_window.py#L451)**
-- <a id="test_define_matrix_gate_place_and_run"></a>[PASS] **[A typed matrix becomes a palette gate that runs like its matrix. A nonunitary one cannot be added.](application/test_window.py#L414)**
-- <a id="test_define_open_edit_and_save_gate"></a>[PASS] **[A saved gate from a circuit opens for editing and saves back to its own file, and an older circuit can use mine.](application/test_window.py#L354)**
-- <a id="test_logo_below_results"></a>[PASS] **[QuikQuak shows its duck icon and shares a footer with the course logo.](application/test_window.py#L1329)**
+- <a id="test_close_during_run"></a>[PASS] **[Closing during a run discards unfinished results.](application/test_window.py#L1339)**
+- <a id="test_retry_after_error"></a>[PASS] **[A failed run returns to the editor and can be retried.](application/test_window.py#L1326)**
+- <a id="test_run_then_measure"></a>[PASS] **[Run shows loading, then the Bell pair can be measured.](application/test_window.py#L1304)**
+- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>[PASS] **[101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit.](application/test_window.py#L1284)**
+- <a id="test_export_qasm_keeps_unsaved_editor_state"></a>[PASS] **[Export from Integration into the default folder without saving the project.](application/test_window.py#L284)**
+- <a id="test_opened_circuit_shows_trailing_empty_columns"></a>[PASS] **[An opened circuit shows all 30 of its empty columns, so a gate can be dropped in the last one.](application/test_window.py#L349)**
+- <a id="test_save_new_open_and_run"></a>[PASS] **[A saved circuit reopens after New circuit and runs the same, with its name in the heading. An invalid file leaves it open.](application/test_window.py#L307)**
+- <a id="test_change_basis_after_measurement"></a>[PASS] **[Switching basis measures the collapsed Bell pair and preserves its spectator wire in both run modes.](application/test_window.py#L1512)**
+  - [PASS] [`(density=False, inline=False)`](application/test_window.py#L1512)
+  - [PASS] [`(density=False, inline=True)`](application/test_window.py#L1512)
+  - [PASS] [`(density=True, inline=False)`](application/test_window.py#L1512)
+  - [PASS] [`(density=True, inline=True)`](application/test_window.py#L1512)
+- <a id="test_debug_menu_opens_independent_window"></a>[PASS] **[Both debuggers group gates in occupied columns and navigate their results independently.](application/test_window.py#L1545)**
+- <a id="test_debug_phase_and_matrix"></a>[PASS] **[Run and debug share amplitude and phase formatting, and an open matrix follows Back and Next.](application/test_window.py#L1419)**
+- <a id="test_debug_seed_and_bell_wires"></a>[PASS] **[Bell wire readouts track each gate, and a seeded noisy run reproduces its state after Back.](application/test_window.py#L1454)**
+- <a id="test_measure_paused_editor_state"></a>[PASS] **[A paused measurement respects wire and basis selection and survives backward and forward stepping.](application/test_window.py#L1482)**
+- <a id="test_closing_asks_about_gates_saved_nowhere"></a>[PASS] **[Closing asks before losing a custom gate that no saved file holds. Saving a circuit that uses it settles it.](application/test_window.py#L653)**
+- <a id="test_name_conflicts_and_bad_gate_files"></a>[PASS] **[A clashing gate in an opened circuit is renamed or replaced by mine. A cancel or a bad gate file changes nothing.](application/test_window.py#L524)**
+- <a id="test_opening_a_gate_follows_the_gate_chosen"></a>[PASS] **[Use mine with a local matrix gate keeps the open circuit and edits nothing. Cancel leaves the palette alone.](application/test_window.py#L580)**
+- <a id="test_overwriting_last_saved_copy_restores_close_warning"></a>[PASS] **[A gate survives overwriting one copy, but losing its last file triggers the close warning.](application/test_window.py#L629)**
+- <a id="test_saving_a_gate_keeps_the_other_gates_in_its_file"></a>[PASS] **[Editing one of two independent gates in a file and saving it rewrites only that gate.](application/test_window.py#L606)**
+- <a id="test_custom_gate_can_be_deleted_only_after_removing_it"></a>[PASS] **[A placed custom gate shows its matrix but cannot be deleted until it is removed from the circuit.](application/test_window.py#L720)**
+- <a id="test_large_gate_shows_a_note_instead_of_its_matrix"></a>[PASS] **[A six-wire gate shows a note instead of building its 64x64 matrix table.](application/test_window.py#L746)**
+- <a id="test_drag_bell_pair_after_removing_a_gate"></a>[PASS] **[Dragging H and CNOT after right-clicking away a stray X gives the Python Bell state.](application/test_window.py#L204)**
+- <a id="test_drag_cy_onto_reversed_nonadjacent_wires"></a>[PASS] **[Dragging CY from q3 to q0 turns 0001 into +i on 1001. From q0 to q3, 0001 is unchanged.](application/test_window.py#L222)**
+  - [PASS] [`(wires=(3, 0))`](application/test_window.py#L222)
+  - [PASS] [`(wires=(0, 3))`](application/test_window.py#L222)
+- <a id="test_restart_toffoli_in_another_step"></a>[PASS] **[Choosing a new column restarts Toffoli at its first control.](application/test_window.py#L263)**
+- <a id="test_retry_cnot_target"></a>[PASS] **[A CNOT keeps its control after a duplicate or blocked target.](application/test_window.py#L244)**
+- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[Choices made while a fidelity calculation runs replace each other, so only the last one runs next.](application/test_window.py#L1141)**
+- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair.](application/test_window.py#L1181)**
+- <a id="test_compare_with_imported_circuits"></a>[PASS] **[An imported Bell circuit matches the current Bell pair. A one-qubit import runs once with its own gate and settings, shows the width mismatch, and leaves the editor alone.](application/test_window.py#L1222)**
+- <a id="test_measure_counts_wires_whose_names_do_not_fit"></a>[PASS] **[Measure names four wires when it has room and counts them when squeezed. The tooltip always names them.](application/test_window.py#L1126)**
+- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%.](application/test_window.py#L1072)**
+- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New.](application/test_window.py#L1104)**
+- <a id="test_disposing_window_destroys_run_timer"></a>[PASS] **[Disposing of a busy window destroys its timer.](application/test_window.py#L1397)**
+- <a id="test_replacing_and_clearing_results"></a>[PASS] **[Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both.](application/test_window.py#L1377)**
+- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[Switch between an entangled wire and a pure wire, then see the measured state.](application/test_window.py#L999)**
+- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot window plots exact and sampled Bell probabilities and preserves the editor result.](application/test_window.py#L1026)**
+- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file.](application/test_window.py#L767)**
+- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit.](application/test_window.py#L797)**
+- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[A mode-only edit preserves a small noise probability through save, reopen and run.](application/test_window.py#L890)**
+- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[With p = 1, X then Z follow the gate on every qubit, or on its wires only with idle noise off.](application/test_window.py#L906)**
+- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Run settings retain the displayed output, while wire and gate edits clear it.](application/test_window.py#L834)**
+- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed beside the empty input. Typing it replays the run and saves it with the circuit.](application/test_window.py#L954)**
+- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[A second H returns q0 to 0. Rounding leaves 1 a chance of about 1e-33, and the wire still reads 0.](application/test_window.py#L881)**
+- <a id="test_lowering_qubits_asks_before_removing_gates"></a>[PASS] **[Lowering the qubit count asks before removing gates. Cancel keeps them, and OK removes them.](application/test_window.py#L698)**
+- <a id="test_prompt_before_replacing_unsaved_changes"></a>[PASS] **[Opening, starting a new circuit or closing asks first. Cancel keeps the circuit, and Don't save goes ahead.](application/test_window.py#L680)**
+- <a id="test_create_or_create_and_save"></a>[PASS] **[Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base.](application/test_window.py#L476)**
+- <a id="test_define_matrix_gate_place_and_run"></a>[PASS] **[A typed matrix becomes a palette gate that runs like its matrix. A nonunitary one cannot be added.](application/test_window.py#L439)**
+- <a id="test_define_open_edit_and_save_gate"></a>[PASS] **[A saved gate from a circuit opens for editing and saves back to its own file, and an older circuit can use mine.](application/test_window.py#L379)**
+- <a id="test_logo_below_results"></a>[PASS] **[QuikQuak shows its duck icon and shares a footer with the course logo.](application/test_window.py#L1354)**

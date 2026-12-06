@@ -92,6 +92,10 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 - ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware
 - ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results
 
+OpenQASM: https://arxiv.org/abs/1707.03429
+
+OpenQASM 3: https://arxiv.org/abs/2104.14722
+
 #### 6. Quantum noise and error correction
 
 - ⚪ Add the ability to simulate bit-flip, phase-flip, depolarizing and amplitude-damping noise with configurable probabilities

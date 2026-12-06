@@ -1,9 +1,10 @@
 """Read and write the simulator's JSON files, keeping the previous file if a write fails."""
 
 import json
-import tempfile
 from importlib.resources.abc import Traversable
 from pathlib import Path
+
+from .text_file import write_text
 
 # Local saves live under the directory the app runs from.
 DATA_DIRECTORY = Path("data")
@@ -24,16 +25,4 @@ def read_json(path: Traversable) -> object:
 def write_json(path: Path, document: object) -> None:
     """Write a JSON file. Raise OSError if it fails, leaving any earlier file unchanged."""
     text = json.dumps(document, indent=2) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Temp file to prevent corruption of saved files
-    temporary_file = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, prefix=f"{path.name}.", suffix=".tmp", delete=False
-    )
-    temporary_path = Path(temporary_file.name)
-    try:
-        with temporary_file:
-            temporary_file.write(text)
-        temporary_path.replace(path)
-    except OSError:
-        temporary_path.unlink(missing_ok=True)
-        raise
+    write_text(path, text)

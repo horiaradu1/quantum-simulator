@@ -54,6 +54,7 @@ from ..circuits.gate_library import (
     NameClash,
     outermost_gates,
 )
+from ..integrations.qasm_file import export_qasm
 from ..quantum import SimulatedState
 from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
 from ..quantum.state import MAX_STATE_QUBITS
@@ -125,6 +126,7 @@ class SimulatorWindow(QMainWindow):
         self._debug_matrix: MatrixViewer | None = None
         self.saved_circuits = data_directory / "circuits"
         self.saved_gates = data_directory / "gates"
+        self.saved_exports = data_directory / "integration"
         self._circuit_path = None
         self._circuit_name = "Untitled"
         self._open_gate_path: Path | None = None
@@ -242,6 +244,10 @@ class SimulatorWindow(QMainWindow):
         debug_menu = self.menuBar().addMenu("&Debug")
         self.start_debug_action = debug_menu.addAction("Start debugger...")
         self.start_debug_action.triggered.connect(self._open_debugger)
+
+        integration_menu = self.menuBar().addMenu("&Integration")
+        self.export_qasm_action = integration_menu.addAction("Export &OpenQASM 3...")
+        self.export_qasm_action.triggered.connect(self._export_qasm)
 
         self.examples_menu = file_menu.addMenu("&Examples")
         for name, path in shared_circuits().items():
@@ -618,6 +624,33 @@ class SimulatorWindow(QMainWindow):
         self._circuit_path = path
         self._show_circuit_name(path.stem)
         return True
+
+    def _export_qasm(self) -> None:
+        title = "Export OpenQASM 3"
+        if not self.initial_state.hasAcceptableInput():
+            QMessageBox.warning(self, title, "Enter a complete initial state before exporting.")
+            return
+
+        try:
+            self.saved_exports.mkdir(parents=True, exist_ok=True)
+            directory = str(self.saved_exports)
+        except OSError:
+            directory = ""
+
+        dialog = QFileDialog(self, title, directory, "OpenQASM files (*.qasm)")
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix("qasm")
+        dialog.selectFile(f"{self._circuit_name}.qasm")
+        filename = dialog.selectedFiles()[0] if dialog.exec() else ""
+        dialog.deleteLater()
+        if not filename:
+            return
+
+        circuit = self.session.circuit(self.initial_state.text())
+        try:
+            export_qasm(Path(filename), circuit)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, title, str(error))
 
     def _confirm_discard(self, action: str) -> bool:
         """Offer to save unsaved changes before an action replaces them. Return whether to go ahead."""
