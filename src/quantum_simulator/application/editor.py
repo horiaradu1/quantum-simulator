@@ -20,6 +20,14 @@ from ..quantum import SimulatedState
 from ..quantum.state import Basis
 from ..simulation.runner import apply_gates, prepare_state
 from ..simulation.settings import RunSettings, with_drawn_seed
+from ..simulation.simulators import (
+    QISKIT,
+    QUIKQUAK,
+    Action,
+    Simulator,
+    check_run,
+    run_on_qiskit,
+)
 from .result_history import RecordedMeasurement, ResultHistory
 
 _DEFAULT_GATE = "H"
@@ -36,7 +44,10 @@ class Placement(Enum):
 
 
 class EditorSession:
-    """Hold the circuit being edited, the gate being placed, the last run's result, and the results to compare."""
+    """Hold the circuit being edited, the gate being placed, the simulator for the next run, and the results to compare.
+
+    The simulator choice is not part of the circuit, so it stays when another circuit opens.
+    """
 
     def __init__(self, qubits: int):
         self.qubits = qubits
@@ -46,6 +57,7 @@ class EditorSession:
         self.pending_wires: tuple[int, ...] = ()
         self.library = GateLibrary()
         self.settings: RunSettings | None = None
+        self.simulator: Simulator = QUIKQUAK
         self.result: SimulatedState | None = None
         self.noise_flips: list[tuple[PlacedGate, dict[int, str]]] = []
         self.results = ResultHistory()
@@ -363,25 +375,37 @@ class EditorSession:
     def _run_circuit(self, circuit: Circuit, name: str, run_number: int) -> Iterator[None]:
         if run_number != self._run_number:
             return
-        settings = with_drawn_seed(self.run_settings)
-        state = prepare_state(circuit, settings)
+        simulator = self.simulator
+        check = check_run(simulator, self.run_settings)
+        if not check.can_run:
+            raise ValueError(check.message)
         noise_flips = []
-        for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise):
-            if flips:
-                noise_flips.append((gate, flips))
-            yield
-            if run_number != self._run_number:
-                return
+        if simulator is QISKIT:
+            # No seed for Qiskit, not supported
+            settings = self.run_settings
+            state = run_on_qiskit(circuit, settings)
+        else:
+            settings = with_drawn_seed(self.run_settings)
+            state = prepare_state(circuit, settings)
+            for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise):
+                if flips:
+                    noise_flips.append((gate, flips))
+                yield
+                if run_number != self._run_number:
+                    return
         self.result = state
         self.noise_flips = noise_flips
-        self.results.record_run(state, name, settings)
+        self.results.record_run(state, name, settings, simulator)
 
     def measure(self, wires: Sequence[int], basis: Basis) -> str:
         """Measure the result's wires in order, or every wire if none are given, and return the bits.
 
         Measuring works on a copy, so the state from before stays intact as the previous result,
-        and a failure changes nothing.
+        and a failure changes nothing. Raise ValueError if the result's simulator cannot measure it.
         """
+        unsupported = self.results.current.simulator.unsupported_note(Action.MEASURE)
+        if unsupported is not None:
+            raise ValueError(unsupported)
         measured = deepcopy(self.result)
         bits = measured.measure(*wires, basis=basis)
         self.result = measured

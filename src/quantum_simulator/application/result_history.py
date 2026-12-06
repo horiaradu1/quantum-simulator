@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from ..quantum import SimulatedState
 from ..quantum.state import Basis
 from ..simulation.settings import RunSettings
+from ..simulation.simulators import QUIKQUAK, Simulator
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class RecordedMeasurement:
 class ResultSnapshot:
     """A simulated state and what produced it: a run in the editor, with any later measurements, or an imported circuit.
 
-    Nothing changes a state once it is in a snapshot. Measuring works on a copy.
+    simulator is the one that ran the circuit. Nothing changes a state once it is in a snapshot. Measuring works on a copy.
     """
 
     state: SimulatedState
@@ -28,6 +29,7 @@ class ResultSnapshot:
     settings: RunSettings
     run_number: int | None = None
     measurements: tuple[RecordedMeasurement, ...] = ()
+    simulator: Simulator = QUIKQUAK
 
 
 class ResultHistory:
@@ -38,10 +40,10 @@ class ResultHistory:
         self.previous: ResultSnapshot | None = None
         self._run_count = 0
 
-    def record_run(self, state: SimulatedState, name: str, settings: RunSettings) -> None:
+    def record_run(self, state: SimulatedState, name: str, settings: RunSettings, simulator: Simulator) -> None:
         self._run_count += 1
         self.previous = self.current
-        self.current = ResultSnapshot(state, name, settings, self._run_count)
+        self.current = ResultSnapshot(state, name, settings, self._run_count, simulator=simulator)
 
     def record_measurement(self, measured: SimulatedState, outcome: RecordedMeasurement) -> None:
         """Make the measured copy current. The unchanged state it was copied from becomes previous."""

@@ -110,10 +110,10 @@ def _wire_ranges(wires: Sequence[int]) -> str:
 
 
 def describe_result(snapshot: ResultSnapshot) -> str:
-    """Describe the source, such as Bell | Run 3 | 2 qubits | after measuring q0 = 1."""
+    """Describe the source, such as Bell | Run 3 | QuikQuak | 2 qubits | after measuring q0 = 1."""
     origin = "imported" if snapshot.run_number is None else f"Run {snapshot.run_number}"
     qubits = snapshot.state.n_qubits
-    parts = [snapshot.name, origin, f"{qubits} {'qubit' if qubits == 1 else 'qubits'}"]
+    parts = [snapshot.name, origin, snapshot.simulator.name, f"{qubits} {'qubit' if qubits == 1 else 'qubits'}"]
     if snapshot.settings.density:
         parts.append("density matrix")
     elif snapshot.settings.p > 0:

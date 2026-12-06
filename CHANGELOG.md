@@ -2,6 +2,10 @@
 
 ## 2026-12-06
 
+- Add a Simulator selector to run circuits with multiple backends (QuikQuak, Qiksit, to add more)
+
+## 2026-12-06
+
 - Add Rx Ry and Rz gates
 
 ## 2026-12-06

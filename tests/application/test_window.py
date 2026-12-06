@@ -1274,7 +1274,7 @@ class TestMeasureAndCompare(WindowTestCase):
             first, second = dialog.sides
             self.assertEqual(first.picker.currentIndex(), -1)
             self.assertEqual(second.picker.currentText(), "Last run")
-            self.assertEqual(second.description.text(), "Untitled | Run 1 | 2 qubits")
+            self.assertEqual(second.description.text(), "Untitled | Run 1 | QuikQuak | 2 qubits")
             self.assertEqual(dialog.fidelity_value.text(), "-")
 
         self.compare_states(last_run_only)
@@ -1284,7 +1284,7 @@ class TestMeasureAndCompare(WindowTestCase):
         def runs(dialog):
             first, second = dialog.sides
             self.assertEqual((first.picker.currentText(), second.picker.currentText()), ("Previous result", "Current result"))
-            self.assertEqual(first.description.text(), "Untitled | Run 1 | 2 qubits")
+            self.assertEqual(first.description.text(), "Untitled | Run 1 | QuikQuak | 2 qubits")
             # |+0> and the Bell pair overlap by 1/2, so the fidelity is 1/4.
             self.assertEqual(dialog.fidelity_value.text(), "0.2500")
 
@@ -1295,8 +1295,8 @@ class TestMeasureAndCompare(WindowTestCase):
 
         def measurement(dialog):
             first, second = dialog.sides
-            self.assertEqual(first.description.text(), "Untitled | Run 2 | 2 qubits")
-            self.assertEqual(second.description.text(), f"Untitled | Run 2 | 2 qubits | after measuring q0 = {bit}")
+            self.assertEqual(first.description.text(), "Untitled | Run 2 | QuikQuak | 2 qubits")
+            self.assertEqual(second.description.text(), f"Untitled | Run 2 | QuikQuak | 2 qubits | after measuring q0 = {bit}")
             self.assertEqual(dialog.fidelity_value.text(), "0.5000")
 
         self.compare_states(measurement)
@@ -1334,7 +1334,7 @@ class TestMeasureAndCompare(WindowTestCase):
             self.assertEqual(dialog.fidelity_value.text(), "1.0000")
 
             self.import_circuit(dialog, first, str(rotation_file))
-            self.assertEqual(first.description.text(), "noisy rotation | imported | 1 qubit | noisy state vector, seed 3")
+            self.assertEqual(first.description.text(), "noisy rotation | imported | QuikQuak | 1 qubit | noisy state vector, seed 3")
             assert_array_equal(dialog.snapshot(first).state.amplitudes, run(noisy_rotation, settings).amplitudes)
             self.assertEqual(dialog.fidelity_value.text(), "-")
             self.assertIn("A has 1 qubit and B has 2 qubits", dialog.status.text())
@@ -1358,6 +1358,125 @@ class TestMeasureAndCompare(WindowTestCase):
         self.assertEqual(window.session.library.matrix("Rot")[0, 1], 1)
         self.assertIs(window.session.results.current, current)
         self.assertIsNotNone(window.session.result)
+
+
+class TestSimulatorChoice(WindowTestCase):
+    """Choose the simulator beside Run, see what it supports, and keep each result's simulator with it."""
+
+    def test_qiskit_explains_each_conflict_then_runs(self):
+        """Qiskit names both changes that noise and a density matrix need and keeps Run off until both are made. Its result fills the table, wire labels, Bloch sphere and density matrix, and actions it lacks say why."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("X", 0, 1)
+        window.noise_probability.setValue(0.1)
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+        self.assertEqual(window.simulator_choice.currentText(), "QuikQuak")
+
+        window.simulator_choice.setCurrentText("Qiskit")
+        message = window.simulator_message
+        self.assertEqual(
+            message.text(), "To run with Qiskit, set Noise p to 0 and choose State vector, or select QuikQuak."
+        )
+        self.assertFalse(window.run_button.isEnabled())
+        self.assertTrue(window.noise_probability.isEnabled() and window.simulation_mode.isEnabled())
+        window.noise_probability.setValue(0)
+        self.assertEqual(message.text(), "To run with Qiskit, choose State vector, or select QuikQuak.")
+        self.assertFalse(window.run_button.isEnabled())
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(False))
+        self.assertEqual(message.text(), "Qiskit only supports state vector runs.")
+        window.debug_mode.setChecked(True)
+        self.assertEqual(message.text(), "To run with Qiskit, turn off Debug Mode, or select QuikQuak.")
+        window.debug_mode.setChecked(False)
+        self.assertFalse(window.shot_plots_button.isEnabled())
+        self.assertEqual(window.shot_plots_button.toolTip(), "Qiskit cannot run shots yet. Select QuikQuak to plot shots.")
+        self.assertFalse(window.start_debug_action.isEnabled())
+
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.result_source.text(), "from Qiskit")
+        table = window.results_table
+        self.assertEqual([table.item(row, 0).text() for row in range(table.rowCount())], ["01", "11"])
+        self.assertEqual(table.item(0, 1).text(), "0.7071")
+        self.assertEqual(self.wire_results(), ["50% 0 | 50% 1", "1"])
+        sphere = window.bloch_sphere
+        window.result_tabs.setCurrentWidget(sphere)
+        sphere.wire.setCurrentText("q1")
+        self.assertEqual(sphere.coordinates.text(), "X 0.000   Y 0.000   Z -1.000")
+
+        def inspect(dialog):
+            self.assertEqual(dialog.findChild(QTableWidget).item(1, 3).text(), "0.5")
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(MatrixViewer, "exec", inspect):
+            window.matrix_button.click()
+        self.assertFalse(window.measure_button.isEnabled())
+        self.assertEqual(
+            window.measure_button.toolTip(),
+            "Qiskit results cannot be measured yet. Select QuikQuak and run again to measure.",
+        )
+
+    def test_result_keeps_its_simulator_until_another_run_succeeds(self):
+        """A QuikQuak result still says QuikQuak after choosing Qiskit and after a Qiskit run fails. A successful Qiskit run takes over, and Compare states names both simulators."""
+        window = self.window
+        window.initial_state.lineEdit().selectAll()
+        QTest.keyClicks(window.initial_state, "01")
+        self.drop_gate("X", 0, 0)
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.result_source.text(), "from QuikQuak")
+
+        window.simulator_choice.setCurrentText("Qiskit")
+        self.assertEqual(window.result_source.text(), "from QuikQuak")
+        self.assertTrue(window.result_summary.text().startswith("Last run"))
+        with patch.object(Statevector, "from_instruction", side_effect=RuntimeError("Qiskit stopped")):
+            window.run_button.click()
+            self.wait_for_editor()
+        self.assertEqual(window.result_summary.text(), "Last run shown. Simulation failed: Qiskit stopped")
+        self.assertEqual(window.result_source.text(), "from QuikQuak")
+        self.assertEqual(window.results_table.item(0, 0).text(), "11")
+
+        def last_quikquak_run(dialog):
+            _, second = dialog.sides
+            self.assertEqual(second.picker.currentText(), "Last run")
+            self.assertEqual(second.description.text(), "Untitled | Run 1 | QuikQuak | 2 qubits")
+
+        self.compare_states(last_quikquak_run)
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.result_source.text(), "from Qiskit")
+        self.assertEqual(window.results_table.item(0, 0).text(), "11")
+
+        def both_simulators(dialog):
+            first, second = dialog.sides
+            self.assertEqual(first.description.text(), "Untitled | Run 1 | QuikQuak | 2 qubits")
+            self.assertEqual(second.description.text(), "Untitled | Run 2 | Qiskit | 2 qubits")
+            self.assertEqual(dialog.fidelity_value.text(), "1.0000")
+
+        self.compare_states(both_simulators)
+
+    def test_without_qiskit_the_app_explains_how_to_enable_it(self):
+        """Without the qiskit package the app opens with QuikQuak selected and still lists Qiskit. Choosing it shows the install command and disables Run, and QuikQuak still runs."""
+        # Every qiskit import now fails, as if the optional package were not installed.
+        missing = {name: None for name in [*sys.modules, "qiskit"] if name.partition(".")[0] == "qiskit"}
+        with patch.dict(sys.modules, missing):
+            sys.modules.pop("quantum_simulator.integrations.qiskit_circuit", None)
+            self.dispose_window()
+            self.window = window = SimulatorWindow(self.data_directory)
+            window.show()
+            self.assertEqual(window.simulator_choice.currentText(), "QuikQuak")
+
+            window.simulator_choice.setCurrentText("Qiskit")
+            self.assertEqual(
+                window.simulator_message.text(),
+                "Qiskit needs the qiskit package. To enable it, run uv sync --extra qiskit"
+                " and restart the app, or select QuikQuak.",
+            )
+            self.assertFalse(window.run_button.isEnabled())
+            window.simulator_choice.setCurrentText("QuikQuak")
+            self.drop_gate("X", 0, 0)
+            window.run_button.click()
+            self.wait_for_editor()
+            self.assertEqual(window.results_table.item(0, 0).text(), "10")
 
 
 class TechnicalTests(WindowTestCase):

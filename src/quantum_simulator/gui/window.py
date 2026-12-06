@@ -63,6 +63,7 @@ from ..quantum.state import MAX_STATE_QUBITS
 from ..serialization.circuit_file import load_circuit, save_circuit, shared_circuits
 from ..serialization.gate_file import export_gates, load_gates, save_gates
 from ..serialization.json_file import DATA_DIRECTORY
+from ..simulation.simulators import QUIKQUAK, SIMULATORS, Action, check_run
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
@@ -190,6 +191,7 @@ class SimulatorWindow(QMainWindow):
         self.noise_probability.valueChanged.connect(self._change_noise)
         self.idle_noise.toggled.connect(self._change_idle_noise)
         self.seed.textChanged.connect(self._change_seed)
+        self.simulator_choice.currentIndexChanged.connect(self._change_simulator)
         self.debug_mode.toggled.connect(self._change_debug_mode)
         self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
         self._change_qubits(self.qubit_count.value())
@@ -255,6 +257,7 @@ class SimulatorWindow(QMainWindow):
         self.manage_gates_action.triggered.connect(self._manage_gates)
 
         debug_menu = self.menuBar().addMenu("&Debug")
+        debug_menu.setToolTipsVisible(True)
         self.start_debug_action = debug_menu.addAction("Start debugger...")
         self.start_debug_action.triggered.connect(self._open_debugger)
 
@@ -324,6 +327,16 @@ class SimulatorWindow(QMainWindow):
         self.last_seed_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         controls.addWidget(self.last_seed_label)
 
+        self.simulator_choice = QComboBox()
+        for simulator in SIMULATORS:
+            self.simulator_choice.addItem(simulator.name)
+        self.simulator_choice.setToolTip(
+            "The simulator Run uses. Each result keeps the name of the simulator that produced it."
+        )
+        simulator_label = QLabel("Sim&ulator")
+        simulator_label.setBuddy(self.simulator_choice)
+        controls.addWidget(simulator_label)
+        controls.addWidget(self.simulator_choice)
         self.run_button = QPushButton("&Run")
         self.run_button.setObjectName("runButton")
         self.run_button.setMinimumWidth(90)
@@ -386,7 +399,12 @@ class SimulatorWindow(QMainWindow):
         )
         controls.addWidget(self.idle_noise)
 
-        controls.addStretch()
+        self.simulator_message = QLabel()
+        self.simulator_message.setObjectName("hint")
+        self.simulator_message.setAccessibleName("Simulator support")
+        self.simulator_message.setWordWrap(True)
+        self.simulator_message.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.simulator_message, 1)
         return controls
 
     def _build_gate_palette(self) -> QHBoxLayout:
@@ -456,6 +474,10 @@ class SimulatorWindow(QMainWindow):
         frame, layout = _panel()
         heading = QHBoxLayout()
         heading.addWidget(_section_title("Results"))
+        self.result_source = QLabel()
+        self.result_source.setObjectName("hint")
+        self.result_source.setAccessibleName("Result source")
+        heading.addWidget(self.result_source)
         heading.addStretch()
         self.result_summary = QLabel()
         self.result_summary.setObjectName("hint")
@@ -563,6 +585,11 @@ class SimulatorWindow(QMainWindow):
 
     def _change_seed(self, text: str) -> None:
         self._update_run_settings(seed=int(text) if text else None)
+        self._invalidate_results(keep_display=True)
+
+    def _change_simulator(self, index: int) -> None:
+        """Run settings stay as they are, so a conflict is explained instead of changed."""
+        self.session.simulator = SIMULATORS[index]
         self._invalidate_results(keep_display=True)
 
     def _change_measure_basis(self) -> None:
@@ -1033,6 +1060,7 @@ class SimulatorWindow(QMainWindow):
             keep_display = False
         self.session.invalidate_result()
         self.measure_button.setEnabled(False)
+        self._show_measure_target()
         if keep_display and self.results_table.rowCount():
             summary = self.result_summary.text()
             if not summary.startswith("Last run"):
@@ -1046,13 +1074,23 @@ class SimulatorWindow(QMainWindow):
         self.results_table.setRowCount(0)
         self.bloch_sphere.set_state(None)
         self.last_seed_label.clear()
+        self.result_source.clear()
         self._update_run_availability()
 
     def _update_run_availability(self) -> None:
+        """Enable Run when the selected simulator can run the settings, and only the actions it supports."""
         valid_basis = self.initial_state.hasAcceptableInput()
-        self.run_button.setEnabled(valid_basis)
-        self.start_debug_action.setEnabled(valid_basis)
-        self.shot_plots_button.setEnabled(valid_basis)
+        simulator = self.session.simulator
+        check = check_run(simulator, self.session.run_settings, self.debug_mode.isChecked())
+        self.simulator_message.setText(check.message)
+        self.run_button.setEnabled(valid_basis and check.can_run)
+        self.run_button.setToolTip("" if check.can_run else check.message)
+        debug_note = simulator.unsupported_note(Action.DEBUG)
+        self.start_debug_action.setEnabled(valid_basis and debug_note is None)
+        self.start_debug_action.setToolTip(debug_note or "")
+        shots_note = simulator.unsupported_note(Action.SHOTS)
+        self.shot_plots_button.setEnabled(valid_basis and shots_note is None)
+        self.shot_plots_button.setToolTip(shots_note or "")
         if self.session.result is not None or self.results_table.rowCount():
             return
         if valid_basis:
@@ -1064,11 +1102,14 @@ class SimulatorWindow(QMainWindow):
     def _run(self) -> None:
         if self._run_steps is not None or not self.initial_state.hasAcceptableInput():
             return
+        if not check_run(self.session.simulator, self.session.run_settings, self.debug_mode.isChecked()).can_run:
+            return
         # A gate still waiting for wires is not part of the circuit, so drop it.
         if self.session.pending_wires:
             self.session.reset_placement()
             self._refresh_circuit()
-        self._invalidate_results()
+        # The display stays as Last run, so a run that fails still shows the previous result.
+        self._invalidate_results(keep_display=True)
         if self.debug_mode.isChecked():
             self._run_steps = self._start_debug(self.initial_state.text())
         else:
@@ -1096,8 +1137,9 @@ class SimulatorWindow(QMainWindow):
         circuit = self.session.circuit(initial_bits)
         self.debug_session = DebugSession(circuit, self.session.run_settings)
         self.circuit_view.set_initial_state(initial_bits)
-        if self.session.run_settings.seed is None:
-            self.last_seed_label.setText(str(self.debug_session.settings.seed))
+        drawn_seed = self.session.run_settings.seed is None
+        self.last_seed_label.setText(str(self.debug_session.settings.seed) if drawn_seed else "")
+        self.result_source.setText(f"from {QUIKQUAK.name}")
         yield from self._show_debug_step(0)
 
     def _step_debug(self, direction: int):
@@ -1143,8 +1185,11 @@ class SimulatorWindow(QMainWindow):
             self._finish_run()
         except Exception as error:
             self._finish_run()
-            self._invalidate_results()
-            self.result_summary.setText(f"Simulation failed: {error}")
+            self._invalidate_results(keep_display=True)
+            if self.results_table.rowCount():
+                self.result_summary.setText(f"Last run shown. Simulation failed: {error}")
+            else:
+                self.result_summary.setText(f"Simulation failed: {error}")
 
     def _finish_run(self) -> None:
         self._run_timer.stop()
@@ -1174,12 +1219,16 @@ class SimulatorWindow(QMainWindow):
     def _simulate(self, initial_bits: str) -> Iterator[None]:
         name = self.session.open_gate or self._circuit_name
         yield from self.session.run_steps(initial_bits, name)
+        snapshot = self.session.results.current
         self.circuit_view.set_initial_state(initial_bits)
         self.circuit_view.set_noise_flips(self.session.noise_flips)
         yield from self._display_results(self.session.result)
-        seed = self.session.results.current.settings.seed
-        self.last_seed_label.setText(str(seed) if self.session.run_settings.seed is None else "")
-        self.measure_button.setEnabled(True)
+        self.result_source.setText(f"from {snapshot.simulator.name}")
+        seed = snapshot.settings.seed
+        drawn_seed = self.session.run_settings.seed is None and seed is not None
+        self.last_seed_label.setText(str(seed) if drawn_seed else "")
+        self.measure_button.setEnabled(self._measure_note() is None)
+        self._show_measure_target()
         self.matrix_button.setEnabled(True)
 
     def _view_matrix(self) -> None:
@@ -1242,7 +1291,14 @@ class SimulatorWindow(QMainWindow):
             full = short = names or "all"
         self.measure_button.set_captions(f"&Measure {full}", f"&Measure {short}")
         selection = f"Measures {names}. " if wires else ""
-        self.measure_button.setToolTip(f"{selection}Click wire names on the circuit to choose the wires to measure.")
+        target = f"{selection}Click wire names on the circuit to choose the wires to measure."
+        self.measure_button.setToolTip(self._measure_note() or target)
+
+    def _measure_note(self) -> str | None:
+        """Why the current result cannot be measured, or None if it can or there is none."""
+        if self.debug_session is not None or self.session.result is None:
+            return None
+        return self.session.results.current.simulator.unsupported_note(Action.MEASURE)
 
     def _measure(self) -> None:
         if self._run_steps is not None:
