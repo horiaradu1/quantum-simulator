@@ -107,8 +107,12 @@ def _join(changes: list[str]) -> str:
 def run_on_qiskit(circuit: Circuit, settings: RunSettings) -> QuantumState:
     """Run an ideal circuit with Qiskit and return its final state with q0 as the leftmost bit.
 
-    Raise ValueError above the state-vector qubit limit, before Qiskit allocates the vector.
+    Raise ValueError if Qiskit cannot run with these settings, or above the state-vector qubit
+    limit, before Qiskit allocates the vector.
     """
+    check = check_run(QISKIT, settings)
+    if not check.can_run:
+        raise ValueError(check.message)
 
     from ..integrations.qiskit_circuit import qiskit_amplitudes
 

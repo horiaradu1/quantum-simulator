@@ -1,20 +1,23 @@
 """Check the editor session's rules for changing a circuit, without Qt."""
 
 import unittest
+from threading import Event
 from unittest.mock import patch
 
 from numpy.testing import assert_array_equal
+from qiskit.quantum_info import Statevector
 
-from quantum_simulator.circuits.circuit import PlacedGate
 from quantum_simulator.application.editor import EditorSession, Placement
+from quantum_simulator.application.result_history import RecordedMeasurement
+from quantum_simulator.circuits.circuit import PlacedGate
 from quantum_simulator.circuits.gate_library import (
     CircuitGate,
     ControlledGate,
     GateOperation,
     MatrixGate,
 )
-from quantum_simulator.application.result_history import RecordedMeasurement
 from quantum_simulator.quantum.state import QuantumState
+from quantum_simulator.simulation.simulators import QISKIT
 
 
 def _run(session, initial_bits, name="Untitled"):
@@ -46,6 +49,36 @@ class TestEditorSession(unittest.TestCase):
         self.assertEqual(list(unstarted), [])
         self.assertEqual(list(older), [])
         self.assertIs(session.result, latest)
+
+    def test_older_qiskit_run_cannot_replace_a_newer_one(self):
+        """A Qiskit step returns while its worker holds the SDK call. After an edit and a newer run, the older run's result is discarded."""
+        held = Event()
+        release = Event()
+        run_statevector = Statevector.from_instruction
+
+        def hold_first_run(circuit):
+            if not held.is_set():
+                held.set()
+                release.wait(5)
+            return run_statevector(circuit)
+
+        session = EditorSession(qubits=1)
+        session.simulator = QISKIT
+        session.select_gate("X")
+        session.place(0, 0)
+        with patch.object(Statevector, "from_instruction", side_effect=hold_first_run):
+            older = session.run_steps("0")
+            next(older)
+            self.assertTrue(held.wait(5))
+            session.remove_at(0, 0)
+            newer = session.run_steps("0")
+            release.set()
+            self.assertEqual(list(older), [])
+            for _ in newer:
+                pass
+        self.assertEqual(session.results.current.run_number, 1)
+        self.assertIsNone(session.results.previous)
+        assert_array_equal(session.result.amplitudes, [1, 0])
 
     def test_invalid_cell_preserves_pending_control(self):
         """An invalid cell leaves a pending CNOT ready for its original target."""

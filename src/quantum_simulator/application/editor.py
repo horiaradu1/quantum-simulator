@@ -1,6 +1,7 @@
 """Apply circuit editing rules for any frontend."""
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor, wait
 from copy import deepcopy
 from dataclasses import replace
 from enum import Enum, auto
@@ -25,12 +26,12 @@ from ..simulation.simulators import (
     QUIKQUAK,
     Action,
     Simulator,
-    check_run,
     run_on_qiskit,
 )
 from .result_history import RecordedMeasurement, ResultHistory
 
 _DEFAULT_GATE = "H"
+_WORKER_WAIT_SECONDS = 0.005
 
 
 class Placement(Enum):
@@ -66,6 +67,7 @@ class EditorSession:
         self.open_gate: str | None = None
         self._column_count = 0
         self._run_number = 0
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulator")
 
     @property
     def column_count(self) -> int:
@@ -370,22 +372,26 @@ class EditorSession:
         cancelled run leaves the history unchanged.
         """
         self.invalidate_result()
-        return self._run_circuit(self.circuit(initial_bits), name, self._run_number)
+        circuit = self.circuit(initial_bits)
+        return self._run_circuit(circuit, name, self.simulator, self.run_settings, self._run_number)
 
-    def _run_circuit(self, circuit: Circuit, name: str, run_number: int) -> Iterator[None]:
+    def _run_circuit(
+        self, circuit: Circuit, name: str, simulator: Simulator, settings: RunSettings, run_number: int
+    ) -> Iterator[None]:
         if run_number != self._run_number:
             return
-        simulator = self.simulator
-        check = check_run(simulator, self.run_settings)
-        if not check.can_run:
-            raise ValueError(check.message)
         noise_flips = []
         if simulator is QISKIT:
             # No seed for Qiskit, not supported
-            settings = self.run_settings
-            state = run_on_qiskit(circuit, settings)
+            qiskit_run = self._worker.submit(run_on_qiskit, circuit, settings)
+            while not qiskit_run.done():
+                wait((qiskit_run,), timeout=_WORKER_WAIT_SECONDS)
+                yield
+                if run_number != self._run_number:
+                    return
+            state = qiskit_run.result()
         else:
-            settings = with_drawn_seed(self.run_settings)
+            settings = with_drawn_seed(settings)
             state = prepare_state(circuit, settings)
             for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise):
                 if flips:

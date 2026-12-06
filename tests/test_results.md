@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 153 tests run
+**Passed** - 156 tests run
 
-153 passed, 0 failed
+156 passed, 0 failed
 
 ## Quantum tests
 
@@ -203,10 +203,11 @@
 
 ### Qiskit
 
-- <a id="test_amplitudes_match_including_global_phase"></a>[PASS] **[Nonzero initial bits, a rotation and a controlled two-wire custom gate give the same complex amplitudes.](quantum/test_qiskit.py#L23)**
-- <a id="test_x_on_q0_gives_10_in_both_simulators"></a>[PASS] **[X on q0 of two qubits gives |10> in both simulators, with q0 as the left bit.](quantum/test_qiskit.py#L15)**
-  - [PASS] [`(simulator='QuikQuak')`](quantum/test_qiskit.py#L15)
-  - [PASS] [`(simulator='Qiskit')`](quantum/test_qiskit.py#L15)
+- <a id="test_amplitudes_match_including_global_phase"></a>[PASS] **[Nonzero initial bits, a rotation and a controlled two-wire custom gate give the same complex amplitudes.](quantum/test_qiskit.py#L35)**
+- <a id="test_wide_controlled_gate_runs_without_its_full_matrix"></a>[PASS] **[W under ten nested controls spans 12 wires. Qiskit matches QuikQuak while using less than 16 MiB, though the gate's full matrix needs 256 MiB.](quantum/test_qiskit.py#L47)**
+- <a id="test_x_on_q0_gives_10_in_both_simulators"></a>[PASS] **[X on q0 of two qubits gives |10> in both simulators, with q0 as the left bit.](quantum/test_qiskit.py#L27)**
+  - [PASS] [`(simulator='QuikQuak')`](quantum/test_qiskit.py#L27)
+  - [PASS] [`(simulator='Qiskit')`](quantum/test_qiskit.py#L27)
 
 ### Rotations
 
@@ -266,24 +267,25 @@
 
 ### Editor
 
-- <a id="test_edits_discard_last_result"></a>[PASS] **[Placing, removing or clearing gates discards the last run's result.](application/test_editor.py#L61)**
-  - [PASS] [`(edit='place')`](application/test_editor.py#L61)
-  - [PASS] [`(edit='remove')`](application/test_editor.py#L61)
-  - [PASS] [`(edit='clear')`](application/test_editor.py#L61)
-- <a id="test_fewer_qubits_remove_gates_on_missing_wires"></a>[PASS] **[Lowering the qubit count removes gates on missing wires and reselects H if needed.](application/test_editor.py#L112)**
-- <a id="test_gate_is_opened_and_saved_like_a_circuit"></a>[PASS] **[Opening a gate replaces the circuit. Saving it changes the gate for every use, and a new circuit replaces it.](application/test_editor.py#L148)**
-- <a id="test_gates_in_use_cannot_be_deleted"></a>[PASS] **[A custom gate can be deleted only when no placed gate, controlled gate or gate from a circuit uses it.](application/test_editor.py#L125)**
-  - [PASS] [`(gate='H')`](application/test_editor.py#L125)
-  - [PASS] [`(gate='CRot')`](application/test_editor.py#L125)
-  - [PASS] [`(gate='Rot')`](application/test_editor.py#L125)
-- <a id="test_history_keeps_the_result_before_each_run_or_measurement"></a>[PASS] **[After an edit and a rerun, the earlier run is previous. Measuring keeps the unmeasured state as previous. Failed and cancelled runs change neither.](application/test_editor.py#L78)**
-- <a id="test_invalid_cell_preserves_pending_control"></a>[PASS] **[An invalid cell leaves a pending CNOT ready for its original target.](application/test_editor.py#L50)**
-  - [PASS] [`(step=1, wire=2)`](application/test_editor.py#L50)
-  - [PASS] [`(step=1, wire=-1)`](application/test_editor.py#L50)
-  - [PASS] [`(step=1, wire=True)`](application/test_editor.py#L50)
-  - [PASS] [`(step=-1, wire=1)`](application/test_editor.py#L50)
-  - [PASS] [`(step=0.5, wire=1)`](application/test_editor.py#L50)
-- <a id="test_obsolete_runs_cannot_publish_results"></a>[PASS] **[Editing or starting a newer run cancels an iterator even before its first step.](application/test_editor.py#L28)**
+- <a id="test_edits_discard_last_result"></a>[PASS] **[Placing, removing or clearing gates discards the last run's result.](application/test_editor.py#L94)**
+  - [PASS] [`(edit='place')`](application/test_editor.py#L94)
+  - [PASS] [`(edit='remove')`](application/test_editor.py#L94)
+  - [PASS] [`(edit='clear')`](application/test_editor.py#L94)
+- <a id="test_fewer_qubits_remove_gates_on_missing_wires"></a>[PASS] **[Lowering the qubit count removes gates on missing wires and reselects H if needed.](application/test_editor.py#L145)**
+- <a id="test_gate_is_opened_and_saved_like_a_circuit"></a>[PASS] **[Opening a gate replaces the circuit. Saving it changes the gate for every use, and a new circuit replaces it.](application/test_editor.py#L181)**
+- <a id="test_gates_in_use_cannot_be_deleted"></a>[PASS] **[A custom gate can be deleted only when no placed gate, controlled gate or gate from a circuit uses it.](application/test_editor.py#L158)**
+  - [PASS] [`(gate='H')`](application/test_editor.py#L158)
+  - [PASS] [`(gate='CRot')`](application/test_editor.py#L158)
+  - [PASS] [`(gate='Rot')`](application/test_editor.py#L158)
+- <a id="test_history_keeps_the_result_before_each_run_or_measurement"></a>[PASS] **[After an edit and a rerun, the earlier run is previous. Measuring keeps the unmeasured state as previous. Failed and cancelled runs change neither.](application/test_editor.py#L111)**
+- <a id="test_invalid_cell_preserves_pending_control"></a>[PASS] **[An invalid cell leaves a pending CNOT ready for its original target.](application/test_editor.py#L83)**
+  - [PASS] [`(step=1, wire=2)`](application/test_editor.py#L83)
+  - [PASS] [`(step=1, wire=-1)`](application/test_editor.py#L83)
+  - [PASS] [`(step=1, wire=True)`](application/test_editor.py#L83)
+  - [PASS] [`(step=-1, wire=1)`](application/test_editor.py#L83)
+  - [PASS] [`(step=0.5, wire=1)`](application/test_editor.py#L83)
+- <a id="test_obsolete_runs_cannot_publish_results"></a>[PASS] **[Editing or starting a newer run cancels an iterator even before its first step.](application/test_editor.py#L31)**
+- <a id="test_older_qiskit_run_cannot_replace_a_newer_one"></a>[PASS] **[A Qiskit step returns while its worker holds the SDK call. After an edit and a newer run, the older run's result is discarded.](application/test_editor.py#L53)**
 
 ### Gate library
 
@@ -352,46 +354,47 @@
 
 ### Runner
 
-- <a id="test_column_count_preserves_empty_columns"></a>[PASS] **[Leading, internal and trailing empty columns retain their positions on import.](application/test_runner.py#L211)**
-  - [PASS] [`(columns=[])`](application/test_runner.py#L211)
-  - [PASS] [`(columns=[[], []])`](application/test_runner.py#L211)
-  - [PASS] [`(columns=[[], [{'gate': 'H', 'wires': [0]}], [], [{'gate': 'CNOT', 'wires': [0, 1]}], [], []])`](application/test_runner.py#L211)
-- <a id="test_invalid_wires_are_rejected_before_running"></a>[PASS] **[Document import and Python construction reject invalid wires at placement validation.](application/test_runner.py#L201)**
-  - [PASS] [`(wires=(0, 0))`](application/test_runner.py#L201)
-  - [PASS] [`(wires=(0, 2))`](application/test_runner.py#L201)
-  - [PASS] [`(wires=(-1, 1))`](application/test_runner.py#L201)
-  - [PASS] [`(wires=(True, False))`](application/test_runner.py#L201)
-  - [PASS] [`(wires=(0, 1.0))`](application/test_runner.py#L201)
-- <a id="test_bell_state_matches_python"></a>[PASS] **[The server returns every Bell-state outcome at full precision, as the Python run does.](application/test_runner.py#L120)**
-- <a id="test_circuit_gate_in_a_request"></a>[PASS] **[A request defining a Bell gate from a circuit on q3 and q1 gives the same state as the Python definition.](application/test_runner.py#L149)**
-- <a id="test_density_request_returns_probabilities_and_matrix"></a>[PASS] **[A density-matrix run returns each outcome's probability and the matrix, since it has no amplitudes.](application/test_runner.py#L164)**
-- <a id="test_invalid_requests_return_an_error"></a>[PASS] **[Invalid circuits and settings, and registers too large for the chosen simulation, return status 400.](application/test_runner.py#L173)**
-  - [PASS] [`(case='unknown gate')`](application/test_runner.py#L173)
-  - [PASS] [`(case='missing wire')`](application/test_runner.py#L173)
-  - [PASS] [`(case='wire outside register')`](application/test_runner.py#L173)
-  - [PASS] [`(case='boolean wire')`](application/test_runner.py#L173)
-  - [PASS] [`(case='oversized angle')`](application/test_runner.py#L173)
-  - [PASS] [`(case='negative seed')`](application/test_runner.py#L173)
-  - [PASS] [`(case='noise above 1')`](application/test_runner.py#L173)
-  - [PASS] [`(case='density not a boolean')`](application/test_runner.py#L173)
-  - [PASS] [`(case='idle noise not a boolean')`](application/test_runner.py#L173)
-  - [PASS] [`(case='unknown basis')`](application/test_runner.py#L173)
-  - [PASS] [`(case='21 qubits as a state vector')`](application/test_runner.py#L173)
-  - [PASS] [`(case='11 qubits as a density matrix')`](application/test_runner.py#L173)
-- <a id="test_measure_returned_state_twice"></a>[PASS] **[HTTP measurement retains every wire and repeats in the same basis on a second request.](application/test_runner.py#L131)**
-- <a id="test_columns_run_in_order"></a>[PASS] **[Gates run by column, not in the order they were placed.](application/test_runner.py#L37)**
-- <a id="test_simulator_and_server_import_without_qt"></a>[PASS] **[The simulator, editor session and server import while Qt is blocked.](application/test_runner.py#L43)**
-- <a id="test_bad_lengths_are_rejected_before_read"></a>[PASS] **[Missing, malformed, ambiguous and oversized lengths get a client error before reading.](application/test_runner.py#L225)**
-  - [PASS] [`(lengths=[])`](application/test_runner.py#L225)
-  - [PASS] [`(lengths=['-1'])`](application/test_runner.py#L225)
-  - [PASS] [`(lengths=['1.5'])`](application/test_runner.py#L225)
-  - [PASS] [`(lengths=['1', '2'])`](application/test_runner.py#L225)
-  - [PASS] [`(lengths=['1048577'])`](application/test_runner.py#L225)
-- <a id="test_shots_above_density_limit"></a>[PASS] **[Wide noisy state-vector circuits still return counts when the exact reference cannot fit.](application/test_runner.py#L83)**
-- <a id="test_shots_use_selected_measurement_basis"></a>[PASS] **[H on zero always yields plus in the Hadamard basis in both simulation modes.](application/test_runner.py#L63)**
-  - [PASS] [`(density=False)`](application/test_runner.py#L63)
-  - [PASS] [`(density=True)`](application/test_runner.py#L63)
-- <a id="test_trajectories_draw_fresh_noise_and_replay_by_seed"></a>[PASS] **[Noise after Z on zero gives both bit values and the same counts when replayed.](application/test_runner.py#L72)**
+- <a id="test_column_count_preserves_empty_columns"></a>[PASS] **[Leading, internal and trailing empty columns retain their positions on import.](application/test_runner.py#L218)**
+  - [PASS] [`(columns=[])`](application/test_runner.py#L218)
+  - [PASS] [`(columns=[[], []])`](application/test_runner.py#L218)
+  - [PASS] [`(columns=[[], [{'gate': 'H', 'wires': [0]}], [], [{'gate': 'CNOT', 'wires': [0, 1]}], [], []])`](application/test_runner.py#L218)
+- <a id="test_invalid_wires_are_rejected_before_running"></a>[PASS] **[Document import and Python construction reject invalid wires at placement validation.](application/test_runner.py#L208)**
+  - [PASS] [`(wires=(0, 0))`](application/test_runner.py#L208)
+  - [PASS] [`(wires=(0, 2))`](application/test_runner.py#L208)
+  - [PASS] [`(wires=(-1, 1))`](application/test_runner.py#L208)
+  - [PASS] [`(wires=(True, False))`](application/test_runner.py#L208)
+  - [PASS] [`(wires=(0, 1.0))`](application/test_runner.py#L208)
+- <a id="test_bell_state_matches_python"></a>[PASS] **[The server returns every Bell-state outcome at full precision, as the Python run does.](application/test_runner.py#L127)**
+- <a id="test_circuit_gate_in_a_request"></a>[PASS] **[A request defining a Bell gate from a circuit on q3 and q1 gives the same state as the Python definition.](application/test_runner.py#L156)**
+- <a id="test_density_request_returns_probabilities_and_matrix"></a>[PASS] **[A density-matrix run returns each outcome's probability and the matrix, since it has no amplitudes.](application/test_runner.py#L171)**
+- <a id="test_invalid_requests_return_an_error"></a>[PASS] **[Invalid circuits and settings, and registers too large for the chosen simulation, return status 400.](application/test_runner.py#L180)**
+  - [PASS] [`(case='unknown gate')`](application/test_runner.py#L180)
+  - [PASS] [`(case='missing wire')`](application/test_runner.py#L180)
+  - [PASS] [`(case='wire outside register')`](application/test_runner.py#L180)
+  - [PASS] [`(case='boolean wire')`](application/test_runner.py#L180)
+  - [PASS] [`(case='oversized angle')`](application/test_runner.py#L180)
+  - [PASS] [`(case='negative seed')`](application/test_runner.py#L180)
+  - [PASS] [`(case='noise above 1')`](application/test_runner.py#L180)
+  - [PASS] [`(case='density not a boolean')`](application/test_runner.py#L180)
+  - [PASS] [`(case='idle noise not a boolean')`](application/test_runner.py#L180)
+  - [PASS] [`(case='unknown basis')`](application/test_runner.py#L180)
+  - [PASS] [`(case='21 qubits as a state vector')`](application/test_runner.py#L180)
+  - [PASS] [`(case='11 qubits as a density matrix')`](application/test_runner.py#L180)
+- <a id="test_measure_returned_state_twice"></a>[PASS] **[HTTP measurement retains every wire and repeats in the same basis on a second request.](application/test_runner.py#L138)**
+- <a id="test_columns_run_in_order"></a>[PASS] **[Gates run by column, not in the order they were placed.](application/test_runner.py#L38)**
+- <a id="test_qiskit_refuses_settings_it_cannot_run"></a>[PASS] **[Called directly, the Qiskit runner rejects noise and a density matrix instead of returning an ideal state.](application/test_runner.py#L44)**
+- <a id="test_simulator_and_server_import_without_qt"></a>[PASS] **[The simulator, editor session and server import while Qt is blocked.](application/test_runner.py#L50)**
+- <a id="test_bad_lengths_are_rejected_before_read"></a>[PASS] **[Missing, malformed, ambiguous and oversized lengths get a client error before reading.](application/test_runner.py#L232)**
+  - [PASS] [`(lengths=[])`](application/test_runner.py#L232)
+  - [PASS] [`(lengths=['-1'])`](application/test_runner.py#L232)
+  - [PASS] [`(lengths=['1.5'])`](application/test_runner.py#L232)
+  - [PASS] [`(lengths=['1', '2'])`](application/test_runner.py#L232)
+  - [PASS] [`(lengths=['1048577'])`](application/test_runner.py#L232)
+- <a id="test_shots_above_density_limit"></a>[PASS] **[Wide noisy state-vector circuits still return counts when the exact reference cannot fit.](application/test_runner.py#L90)**
+- <a id="test_shots_use_selected_measurement_basis"></a>[PASS] **[H on zero always yields plus in the Hadamard basis in both simulation modes.](application/test_runner.py#L70)**
+  - [PASS] [`(density=False)`](application/test_runner.py#L70)
+  - [PASS] [`(density=True)`](application/test_runner.py#L70)
+- <a id="test_trajectories_draw_fresh_noise_and_replay_by_seed"></a>[PASS] **[Noise after Z on zero gives both bit values and the same counts when replayed.](application/test_runner.py#L79)**
 
 ### Validation
 

@@ -14,10 +14,18 @@ from urllib.request import Request, urlopen
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from quantum_simulator import Circuit, CircuitGate, GateOperation, PlacedGate, RunSettings, run
+from quantum_simulator import (
+    Circuit,
+    CircuitGate,
+    GateOperation,
+    PlacedGate,
+    RunSettings,
+    run,
+)
 from quantum_simulator.quantum.density_state import MAX_DENSITY_QUBITS
 from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, create_server
 from quantum_simulator.simulation.shots import shot_steps
+from quantum_simulator.simulation.simulators import run_on_qiskit
 
 BELL_DOCUMENT = {
     "kind": "circuit",
@@ -39,6 +47,12 @@ class TestPythonRun(unittest.TestCase):
         # H then X keeps |+>. X then H would give |->.
         circuit = Circuit(1, "0", (PlacedGate(1, "X", (0,)), PlacedGate(0, "H", (0,))))
         assert_allclose(run(circuit).amplitudes, np.array([1, 1]) / sqrt(2))
+
+    def test_qiskit_refuses_settings_it_cannot_run(self):
+        """Called directly, the Qiskit runner rejects noise and a density matrix instead of returning an ideal state."""
+        circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
+        with self.assertRaisesRegex(ValueError, "set Noise p to 0 and choose State vector"):
+            run_on_qiskit(circuit, RunSettings(p=1, density=True))
 
     def test_simulator_and_server_import_without_qt(self):
         """The simulator, editor session and server import while Qt is blocked."""

@@ -4,7 +4,7 @@ from math import pi
 
 import numpy as np
 from numpy.typing import NDArray
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit, transpile
 from qiskit.circuit.library import UnitaryGate
 from qiskit.quantum_info import Statevector
 
@@ -28,6 +28,8 @@ _GATE_METHODS = {
 _CONTROLLED_PHASES = {"CS": pi / 2, "CT": pi / 4}
 # Qiskit's rotations use the same matrices, including the phase of Rz.
 _ROTATION_METHODS = {"RX": "rx", "RY": "ry", "RZ": "rz"}
+_MAX_MATRIX_WIRES = 10
+_DECOMPOSITION_GATES = ["u", "cx"]
 
 
 def to_qiskit(circuit: Circuit) -> QuantumCircuit:
@@ -62,7 +64,23 @@ def qiskit_amplitudes(circuit: Circuit) -> NDArray[np.complex128]:
     """
     if circuit.qubits > MAX_STATE_QUBITS:
         raise ValueError(f"A state vector supports at most {MAX_STATE_QUBITS} qubits, not {circuit.qubits}.")
-    amplitudes = Statevector.from_instruction(to_qiskit(circuit)).data
+    runnable = _decompose_wide_instructions(to_qiskit(circuit))
+    amplitudes = Statevector.from_instruction(runnable).data
     # Qiskit puts q0 rightmost, so its wire axes come in reverse order.
     by_wire = amplitudes.reshape((2,) * circuit.qubits)
     return by_wire.transpose().reshape(-1)
+
+
+def _decompose_wide_instructions(converted: QuantumCircuit) -> QuantumCircuit:
+    """Replace each instruction on more than _MAX_MATRIX_WIRES wires with one- and two-qubit gates."""
+    runnable = converted.copy_empty_like()
+    for instruction in converted.data:
+        operation = instruction.operation
+        if operation.num_qubits <= _MAX_MATRIX_WIRES:
+            runnable.append(instruction)
+            continue
+        wide = QuantumCircuit(operation.num_qubits)
+        wide.append(operation, wide.qubits)
+        decomposed = transpile(wide, basis_gates=_DECOMPOSITION_GATES, optimization_level=0)
+        runnable.compose(decomposed, qubits=instruction.qubits, inplace=True)
+    return runnable
