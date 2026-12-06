@@ -2,13 +2,16 @@
 
 A matrix gate is given by its unitary matrix. A controlled gate adds one control wire before
 the wires of an existing gate. A gate from a circuit applies a sequence of other gates to its own
-wires.
+wires. A rotation such as RX gets its angle from each use: a placement, an operation of a gate
+from a circuit, or a controlled gate built on it.
 """
 
+import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from numbers import Real
 from typing import ClassVar
 
 import numpy as np
@@ -16,7 +19,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from ..quantum.gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
 from ..quantum.state import MAX_STATE_QUBITS, QuantumState
-from .gate_catalog import GATE_CATALOG, GateSpec, WireMark
+from .gate_catalog import GATE_CATALOG, GateSpec, WireMark, angle_label, box_text
 
 # A circuit can have at most this many qubits, so a manually edited file with more fails to open.
 # Each simulation mode checks its own, lower limit when the circuit runs.
@@ -34,6 +37,23 @@ def validate_gate_name(gate_id: object) -> None:
             f"Invalid gate name {gate_id!r}. Use 1 to {MAX_NAME_LENGTH} letters, digits or underscores, "
             "starting with a letter."
         )
+
+
+def checked_angle(angle: object, owner: str) -> float | None:
+    """Return an angle in radians as a float, or None for no angle. Raise ValueError unless it is a finite real number."""
+    if angle is None:
+        return None
+    # JSON true and false would otherwise pass as the numbers 1 and 0.
+    message = f"{owner}: the angle must be a finite number of radians."
+    if isinstance(angle, bool) or not isinstance(angle, Real):
+        raise ValueError(message)
+    try:
+        radians = float(angle)
+    except OverflowError as error:
+        raise ValueError(message) from error
+    if not math.isfinite(radians):
+        raise ValueError(message)
+    return radians
 
 
 class MatrixGate:
@@ -78,11 +98,15 @@ class MatrixGate:
 
 @dataclass(frozen=True)
 class ControlledGate:
-    """A user gate that adds one control wire before the wires of its base gate."""
+    """A user gate that adds one control wire before the wires of its base gate.
+
+    A rotation base gets its angle here, so every placement applies the same rotation.
+    """
 
     gate_id: str
     base: str
     wire_count: int
+    angle: float | None = None
 
     kind: ClassVar[str] = "controlled"
 
@@ -92,6 +116,7 @@ class ControlledGate:
             raise ValueError(f"{self.gate_id}: the base gate must be a gate name.")
         if type(self.wire_count) is not int or self.wire_count < 2:
             raise ValueError(f"{self.gate_id}: a controlled gate acts on at least 2 wires.")
+        object.__setattr__(self, "angle", checked_angle(self.angle, self.gate_id))
 
     def to_dict(self) -> dict:
         """Write this gate definition as a dictionary."""
@@ -102,10 +127,11 @@ class ControlledGate:
 
 @dataclass(frozen=True)
 class GateOperation:
-    """One step of a gate from a circuit: a gate and the local wires it acts on, in gate order."""
+    """One step of a gate from a circuit: a gate, the local wires it acts on in gate order, and a rotation's angle."""
 
     gate: str
     wires: tuple[int, ...]
+    angle: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.gate, str):
@@ -113,6 +139,7 @@ class GateOperation:
         if not isinstance(self.wires, (list, tuple)):
             raise ValueError(f"The wires of {self.gate} must be a list of wire indices.")
         object.__setattr__(self, "wires", tuple(self.wires))
+        object.__setattr__(self, "angle", checked_angle(self.angle, self.gate))
 
 
 @dataclass(frozen=True)
@@ -202,8 +229,13 @@ def renamed(definition: GateDefinition, names: Mapping[str, str]) -> GateDefinit
     if isinstance(definition, MatrixGate):
         return MatrixGate(new_name(definition.gate_id), definition.matrix)
     if isinstance(definition, ControlledGate):
-        return ControlledGate(new_name(definition.gate_id), new_name(definition.base), definition.wire_count)
-    operations = tuple(GateOperation(new_name(operation.gate), operation.wires) for operation in definition.operations)
+        return ControlledGate(
+            new_name(definition.gate_id), new_name(definition.base), definition.wire_count, definition.angle
+        )
+    operations = tuple(
+        GateOperation(new_name(operation.gate), operation.wires, operation.angle)
+        for operation in definition.operations
+    )
     return CircuitGate(new_name(definition.gate_id), definition.wire_count, operations)
 
 
@@ -342,10 +374,19 @@ class GateLibrary:
             description = "A custom gate defined by its matrix."
             return GateSpec(gate_id, definition.wire_count, description=description)
         if isinstance(definition, CircuitGate):
-            labels = [self._label(operation.gate) for operation in definition.operations]
+            labels = [self._label(operation.gate, operation.angle) for operation in definition.operations]
             description = f"Applies {', '.join(labels)} in order."
             return GateSpec(gate_id, definition.wire_count, description=description)
         return self._controlled_spec(definition)
+
+    def angle_problem(self, gate_id: str, angle: float | None) -> str | None:
+        """Explain why a use of the gate needs an angle or must not have one, or return None if it is right."""
+        takes_angle = self.spec(gate_id).takes_angle
+        if takes_angle and angle is None:
+            return f"{gate_id} needs an angle in radians."
+        if not takes_angle and angle is not None:
+            return f"{gate_id} does not take an angle."
+        return None
 
     def is_builtin(self, gate_id: str) -> bool:
         return gate_id in GATE_CATALOG
@@ -368,28 +409,32 @@ class GateLibrary:
             raise ValueError(f"{', '.join(dependents)} is built from {gate_id}.")
         del self._definitions[gate_id]
 
-    def matrix_operations(self, gate_id: str, wires: Sequence[int]) -> Iterator[MatrixOperation]:
-        """Break the gate, placed on these register wires, into matrices on at most 3 wires each.
+    def matrix_operations(
+        self, gate_id: str, wires: Sequence[int], angle: float | None = None
+    ) -> Iterator[MatrixOperation]:
+        """Break the gate, placed on these register wires with a rotation's angle, into matrices on at most 3 wires each.
 
         Controls and gates from circuits are applied one matrix at a time, so a wide gate never needs
         its full matrix.
         """
         wires = tuple(wires)
         if gate_id in GATE_CATALOG:
-            yield MatrixOperation(gate_matrix(gate_id, len(wires)), wires)
+            yield MatrixOperation(gate_matrix(gate_id, len(wires), angle), wires)
             return
+        if angle is not None:
+            raise ValueError(f"{gate_id} does not take an angle.")
         definition = self._definition(gate_id)
         if isinstance(definition, MatrixGate):
             yield MatrixOperation(definition.matrix, wires)
         elif isinstance(definition, ControlledGate):
             control, *base_wires = wires
-            for operation in self.matrix_operations(definition.base, base_wires):
+            for operation in self.matrix_operations(definition.base, base_wires, definition.angle):
                 yield MatrixOperation(operation.matrix, operation.targets, (control, *operation.controls))
         else:
             for operation in definition.operations:
                 # Local wire i of a gate from a circuit is the i-th wire it is placed on.
                 register_wires = tuple(wires[local_wire] for local_wire in operation.wires)
-                yield from self.matrix_operations(operation.gate, register_wires)
+                yield from self.matrix_operations(operation.gate, register_wires, operation.angle)
 
     def matrix(self, gate_id: str) -> NDArray[np.complex128]:
         """Return the gate's full matrix. It has 4^wires entries, so use it only for small gates."""
@@ -481,9 +526,10 @@ class GateLibrary:
         needed[gate_id] = definition
 
     @staticmethod
-    def _label(gate_id: str) -> str:
+    def _label(gate_id: str, angle: float | None = None) -> str:
         # A custom gate is labelled with its ID.
-        return GATE_CATALOG[gate_id].label if gate_id in GATE_CATALOG else gate_id
+        label = GATE_CATALOG[gate_id].label if gate_id in GATE_CATALOG else gate_id
+        return label if angle is None else angle_label(label, angle)
 
     def _definition(self, gate_id: str) -> GateDefinition:
         try:
@@ -496,12 +542,14 @@ class GateLibrary:
         gate_id = definition.gate_id
         wire_count = base.wire_count + 1
         base_wires = "the last wire" if base.wire_count == 1 else f"the last {base.wire_count} wires"
-        description = f"Applies {base.label} to {base_wires} when the control is 1."
+        base_label = self._label(definition.base, definition.angle)
+        description = f"Applies {base_label} to {base_wires} when the control is 1."
 
         if base.symbols is not None:
             return GateSpec(gate_id, wire_count, (WireMark.CONTROL, *base.symbols), description)
         if base.wire_count == 1:
-            return GateSpec(gate_id, wire_count, (WireMark.CONTROL, base.label), description)
+            symbol = box_text(base.label, definition.angle)
+            return GateSpec(gate_id, wire_count, (WireMark.CONTROL, symbol), description)
         # A multi-wire base keeps its box, and the new control adds a dot before it.
         return GateSpec(
             gate_id, wire_count, description=description,
@@ -523,6 +571,9 @@ class GateLibrary:
             expected_wires = self.spec(definition.base).wire_count + 1
             if definition.wire_count != expected_wires:
                 raise ValueError(f"{gate_id} acts on {expected_wires} wires: one control plus {definition.base}.")
+            angle_problem = self.angle_problem(definition.base, definition.angle)
+            if angle_problem is not None:
+                raise ValueError(f"{gate_id}: {angle_problem}")
         elif isinstance(definition, CircuitGate):
             self._check_operations(definition)
         self._definitions[gate_id] = definition
@@ -537,6 +588,9 @@ class GateLibrary:
                 raise ValueError(
                     f"{location}: {operation.gate} acts on {expected_wires} wire(s), not {len(operation.wires)}."
                 )
+            angle_problem = self.angle_problem(operation.gate, operation.angle)
+            if angle_problem is not None:
+                raise ValueError(f"{location}: {angle_problem}")
 
     def _find_ignoring_case(self, gate_id: str) -> GateDefinition | None:
         for definition in self._definitions.values():

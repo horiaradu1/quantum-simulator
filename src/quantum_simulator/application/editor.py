@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from copy import deepcopy
+from dataclasses import replace
 from enum import Enum, auto
 from pathlib import Path
 
@@ -31,6 +32,7 @@ class Placement(Enum):
     PLACED = auto()
     REPEATED_WIRE = auto()
     BLOCKED = auto()
+    NEEDS_ANGLE = auto()
 
 
 class EditorSession:
@@ -105,8 +107,8 @@ class EditorSession:
         self.pending_step = None
         self.pending_wires = ()
 
-    def place(self, step: int, wire: int) -> Placement:
-        """Add a wire to the selected gate, and place the gate once it has all its wires."""
+    def place(self, step: int, wire: int, angle: float | None = None) -> Placement:
+        """Add a wire to the selected gate, and place the gate once it has all its wires and, for a rotation, its angle."""
         validate_cell(step, wire, self.qubits)
         # Choosing another column starts a new gate at its first wire.
         if self.pending_step is not None and self.pending_step != step:
@@ -115,15 +117,20 @@ class EditorSession:
         if wire in self.pending_wires:
             return Placement.REPEATED_WIRE
 
+        spec = self.library.spec(self.selected_gate)
+        if angle is not None and not spec.takes_angle:
+            raise ValueError(f"{self.selected_gate} does not take an angle.")
         chosen_wires = self.pending_wires + (wire,)
-        gate = PlacedGate(step, self.selected_gate, chosen_wires)
+        gate = PlacedGate(step, self.selected_gate, chosen_wires, angle)
         if any(gate.overlaps(placed_gate) for placed_gate in self.gates):
             return Placement.BLOCKED
 
-        if len(chosen_wires) < self.library.spec(gate.name).wire_count:
+        if len(chosen_wires) < spec.wire_count:
             self.pending_step = step
             self.pending_wires = chosen_wires
             return Placement.WAITING
+        if spec.takes_angle and angle is None:
+            return Placement.NEEDS_ANGLE
 
         self.gates.append(gate)
         self.modified = True
@@ -131,16 +138,33 @@ class EditorSession:
         self.invalidate_result()
         return Placement.PLACED
 
+    def gate_at(self, step: int, wire: int) -> PlacedGate | None:
+        """Return the placed gate that crosses this cell, or None."""
+        for gate in self.gates:
+            if gate.step == step and wire in gate.wire_span:
+                return gate
+        return None
+
+    def set_angle(self, step: int, wire: int, angle: float) -> None:
+        """Change the angle of the rotation placed on this cell. Raise ValueError if no rotation is there."""
+        gate = self.gate_at(step, wire)
+        if gate is None or gate.angle is None:
+            raise ValueError("Only a placed rotation has an angle to change.")
+        self.gates[self.gates.index(gate)] = replace(gate, angle=angle)
+        self.modified = True
+        self.reset_placement()
+        self.invalidate_result()
+
     def remove_at(self, step: int, wire: int) -> bool:
         """Remove the gate that crosses this cell. Return whether a gate was removed."""
         self.reset_placement()
-        for gate in self.gates:
-            if gate.step == step and wire in gate.wire_span:
-                self.gates.remove(gate)
-                self.modified = True
-                self.invalidate_result()
-                return True
-        return False
+        gate = self.gate_at(step, wire)
+        if gate is None:
+            return False
+        self.gates.remove(gate)
+        self.modified = True
+        self.invalidate_result()
+        return True
 
     def clear(self) -> None:
         """Remove every gate from the open circuit or gate. Saving it again keeps the change."""
@@ -177,7 +201,7 @@ class EditorSession:
         self.apply_import(gate_import)
         self.open_gate = None
         self.qubits = circuit.qubits
-        self.gates = [PlacedGate(gate.step, gate_import.new_name(gate.name), gate.wires) for gate in circuit.gates]
+        self.gates = [replace(gate, name=gate_import.new_name(gate.name)) for gate in circuit.gates]
         self._column_count = circuit.column_count
         self.settings = settings
         self.modified = bool(gate_import.replaced_by_local)
@@ -278,7 +302,7 @@ class EditorSession:
         Initial bits, run settings and empty columns are not part of the gate. Raise ValueError
         if the name or the circuit cannot make a gate.
         """
-        operations = tuple(GateOperation(gate.name, gate.wires) for gate in execution_order(self.gates))
+        operations = tuple(GateOperation(gate.name, gate.wires, gate.angle) for gate in execution_order(self.gates))
         return CircuitGate(gate_id, self.qubits, operations)
 
     def edit_gate(self, gate_id: str) -> None:
@@ -291,7 +315,10 @@ class EditorSession:
             raise ValueError(f"{gate_id} is not a gate from a circuit.")
         self.open_gate = gate_id
         self.qubits = gate.wire_count
-        self.gates = [PlacedGate(step, operation.gate, operation.wires) for step, operation in enumerate(gate.operations)]
+        self.gates = [
+            PlacedGate(step, operation.gate, operation.wires, operation.angle)
+            for step, operation in enumerate(gate.operations)
+        ]
         self._column_count = 0
         self.settings = None
         self.modified = False

@@ -5,10 +5,13 @@ from .gate_document import definition_from_dict, definition_to_dict
 
 
 def circuit_to_dict(circuit: Circuit) -> dict:
-    """Write the circuit document. Empty columns stay as empty lists."""
+    """Write the circuit document. Empty columns stay as empty lists, and a rotation keeps its angle in radians."""
     columns = [[] for _ in range(circuit.column_count)]
     for gate in circuit.gates:
-        columns[gate.step].append({"gate": gate.name, "wires": list(gate.wires)})
+        placement = {"gate": gate.name, "wires": list(gate.wires)}
+        if gate.angle is not None:
+            placement["angle"] = gate.angle
+        columns[gate.step].append(placement)
     document = {
         "kind": "circuit",
         "qubits": circuit.qubits,
@@ -58,4 +61,4 @@ def _read_placement(placement: object, step: int) -> PlacedGate:
     wires = placement.get("wires")
     if not isinstance(wires, list):
         raise ValueError(f'{location}: "wires" of {gate_id} must be a list of wire indices.')
-    return PlacedGate(step, gate_id, tuple(wires))
+    return PlacedGate(step, gate_id, tuple(wires), placement.get("angle"))

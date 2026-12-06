@@ -3,14 +3,19 @@
 import unittest
 
 from quantum_simulator import Circuit, PlacedGate, RunSettings, run
-from quantum_simulator.gui.result_labels import describe_outcome, wire_result_labels
+from quantum_simulator.gui.result_labels import (
+    MIXED_STATE_TOOLTIP,
+    PURE_STATE_TOOLTIP,
+    describe_outcome,
+    wire_result_labels,
+)
 
 
 class TestResultLabels(unittest.TestCase):
     """Check that labels show the selected wires, bits and measurement basis."""
 
     def test_wire_state_labels(self):
-        """Reduced states distinguish plus, minus, other pure states and mixed wires with identical marginals."""
+        """Reduced states distinguish plus, minus, other pure states and mixed wires with identical marginals. Every pure state shares one explanation and mixed wires get another."""
         for density in (False, True):
             settings = RunSettings(density=density)
             for initial, names, expected in (
@@ -21,9 +26,11 @@ class TestResultLabels(unittest.TestCase):
                 with self.subTest(density=density, initial=initial, gates=names):
                     gates = tuple(PlacedGate(i, name, (0,)) for i, name in enumerate(names))
                     state = run(Circuit(1, initial, gates), settings)
-                    self.assertEqual(wire_result_labels(state)[0].state, expected)
+                    wire = wire_result_labels(state)[0]
+                    self.assertEqual((wire.state, wire.state_tooltip), (expected, PURE_STATE_TOOLTIP))
             bell = Circuit(2, "00", (PlacedGate(0, "H", (0,)), PlacedGate(1, "CNOT", (0, 1))))
-            self.assertEqual([wire.state for wire in wire_result_labels(run(bell, settings))], ["Mixed", "Mixed"])
+            wires = wire_result_labels(run(bell, settings))
+            self.assertEqual([(wire.state, wire.state_tooltip) for wire in wires], [("Mixed", MIXED_STATE_TOOLTIP)] * 2)
 
     def test_measurement_outcomes_are_described_briefly(self):
         """Every wire gives a ket. Up to four wires are named, and more become ranges. The +/- basis reads + and -."""

@@ -2,6 +2,10 @@
 
 ## 2026-12-06
 
+- Add Rx Ry and Rz gates
+
+## 2026-12-06
+
 - Build OpenQASM 3 export
 
 ## 2026-12-06

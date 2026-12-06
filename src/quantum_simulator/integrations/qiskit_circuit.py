@@ -22,6 +22,8 @@ _GATE_METHODS = {
     "TOFFOLI": "ccx",
 }
 _CONTROLLED_PHASES = {"CS": pi / 2, "CT": pi / 4}
+# Qiskit's rotations use the same matrices, including the phase of Rz.
+_ROTATION_METHODS = {"RX": "rx", "RY": "ry", "RZ": "rz"}
 
 
 def to_qiskit(circuit: Circuit) -> QuantumCircuit:
@@ -37,6 +39,8 @@ def to_qiskit(circuit: Circuit) -> QuantumCircuit:
             getattr(converted, _GATE_METHODS[gate.name])(*gate.wires)
         elif gate.name in _CONTROLLED_PHASES:
             converted.cp(_CONTROLLED_PHASES[gate.name], *gate.wires)
+        elif gate.name in _ROTATION_METHODS:
+            getattr(converted, _ROTATION_METHODS[gate.name])(gate.angle, *gate.wires)
         else:
             for operation in library.matrix_operations(gate.name, gate.wires):
                 instruction = UnitaryGate(operation.matrix)

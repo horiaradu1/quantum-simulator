@@ -25,6 +25,7 @@ uv run --locked python -m quantum_simulator
 ```
 
 - Set the qubit count (up to 100) and initial bits. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
+- **Rx**, **Ry** and **Rz** ask for an angle in radians before they are placed, such as `pi/2`, `-pi/4` or `0.5`, and show it under the gate. Cancel to place nothing. Double-click a placed rotation to change its angle. A controlled gate built on a rotation sets its angle when you create it.
 - **Run** shows joint outcomes, and each wire's 0/1 probabilities at its end. **Measure all** measures every wire. To measure only some wires, click their names, such as `q2`, at the left of the circuit, or Tab to the circuit and use Up, Down and Space. The button then names them top to bottom, whatever the click order, such as **Measure q0, q2**, or counts them when the names do not fit. Its tooltip lists them. Click a selected name again to remove it. The selection lasts through Run and repeated measurements and resets on New or Open.
 - After measurement the summary shows the outcome: `q0 = 1 | q2 = 0` for up to four selected wires, `q0-q3, q5 = 10010` for more, or the collapsed state, such as `|1000>` or `|+->`, when every wire is measured. Each wire measured in the latest shot also shows its outcome and basis below its 0/1 probabilities, for example `Measured - (+/-)`. The table shows the full collapsed register in computational basis order. Measure again to use that state.
 - Changes to the initial state, simulation mode, noise, or seed keep the previous output visible as **Last run**. Adding or removing wires or gates clears the displayed output. **Run** shows the new output and enables **Measure**.
@@ -73,6 +74,8 @@ With either state representation, `state.measure(2, 0)` returns two bits ordered
 
 Pass `MatrixGate`, `ControlledGate` or `CircuitGate` objects to `Circuit` through its `definitions` argument.
 
+`RX`, `RY` and `RZ` take an angle in radians after the wires, such as `PlacedGate(0, "RX", (0,), pi / 2)`. `GateOperation` takes one the same way, and `ControlledGate("CRX", "RX", 2, pi / 2)` fixes the angle of a controlled rotation.
+
 ## HTTP server
 
 ```sh
@@ -93,7 +96,7 @@ POST a circuit document to `/simulate` with a `Content-Length` header. The serve
 }
 ```
 
-List custom gates in `definitions`. Matrix entries use `[real, imaginary]`. Gates from circuits use `"kind": "circuit_gate"` and list their operations in order, e.g. `{"gate": "H", "wires": [0]}` for H on the first local wire.
+List custom gates in `definitions`. Matrix entries use `[real, imaginary]`. Gates from circuits use `"kind": "circuit_gate"` and list their operations in order, e.g. `{"gate": "H", "wires": [0]}` for H on the first local wire. A rotation placement or operation adds its angle in radians, e.g. `{"gate": "RX", "wires": [0], "angle": 1.5707963267948966}`. A controlled gate built on a rotation stores `"angle"` beside `"base"`.
 
 The response lists every basis state with its amplitude as `[real, imaginary]` and its probability. With `"density": true`, it has `"kind": "density"`, lists each basis state with its probability only, and adds the `matrix` as rows of `[real, imaginary]` entries. An invalid circuit, or one too large for the chosen simulation, returns status 400 with an `error` message. The server listens on `127.0.0.1` and allows requests from any browser origin.
 

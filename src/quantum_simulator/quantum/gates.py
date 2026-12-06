@@ -1,6 +1,7 @@
 """Gate matrices in computational basis order, with input states as columns.
 
 gate_matrix looks up a built-in gate or validates a user-supplied matrix.
+rotation_matrix builds Rx, Ry or Rz for an angle.
 unitary_matrix checks a matrix and returns it as an exact unitary.
 controlled adds a control wire to a gate matrix.
 """
@@ -84,7 +85,10 @@ _GATES = _SINGLE_QUBIT_GATES | _MULTI_QUBIT_GATES | _CONTROLLED_GATES
 for _matrix in _GATES.values():
     _matrix.setflags(write=False)
 
-BUILTIN_GATE_IDS = frozenset(_GATES)
+# Each rotation turns the state about the axis of its Pauli matrix.
+_ROTATION_AXES = {"RX": "X", "RY": "Y", "RZ": "Z"}
+
+BUILTIN_GATE_IDS = frozenset(_GATES) | frozenset(_ROTATION_AXES)
 
 # Decides whether a matrix is accepted at all. It allows values rounded to 4 decimals, like 0.7071 in a Hadamard
 UNITARY_TOLERANCE = 1e-4
@@ -131,16 +135,37 @@ def unitary_matrix(matrix: ArrayLike, wire_count: int) -> NDArray[np.complex128]
     return matrix
 
 
-def gate_matrix(gate: str | ArrayLike, wire_count: int) -> NDArray[np.complex128]:
-    """Resolve a built-in gate name or check a custom matrix for the selected wires."""
+def rotation_matrix(gate_id: str, angle: float) -> NDArray[np.complex128]:
+    """Return R(angle) = cos(angle/2) I - i sin(angle/2) P for RX, RY or RZ, where P is X, Y or Z.
+
+    The angle is not reduced: R(2*pi) is -I, which a control turns into a relative phase.
+    """
+    pauli = _SINGLE_QUBIT_GATES[_ROTATION_AXES[gate_id]]
+    matrix = np.cos(angle / 2) * np.eye(2) - 1j * np.sin(angle / 2) * pauli
+    matrix.setflags(write=False)
+    return matrix
+
+
+def gate_matrix(gate: str | ArrayLike, wire_count: int, angle: float | None = None) -> NDArray[np.complex128]:
+    """Resolve a built-in gate name or check a custom matrix for the selected wires.
+
+    RX, RY and RZ need an angle in radians, and the other gates take none.
+    """
     if not isinstance(gate, str):
         return unitary_matrix(gate, wire_count)
 
-    try:
-        matrix = _GATES[gate.upper()]
-    except KeyError:
-        raise ValueError(f"Unknown gate {gate!r}.") from None
+    gate_id = gate.upper()
+    if gate_id in _ROTATION_AXES:
+        if angle is None:
+            raise ValueError(f"{gate_id} needs an angle.")
+        matrix = rotation_matrix(gate_id, angle)
+    elif gate_id in _GATES:
+        if angle is not None:
+            raise ValueError(f"{gate_id} does not take an angle.")
+        matrix = _GATES[gate_id]
+    else:
+        raise ValueError(f"Unknown gate {gate!r}.")
     gate_wires = matrix.shape[0].bit_length() - 1
     if gate_wires != wire_count:
-        raise ValueError(f"{gate.upper()} acts on {gate_wires} wire(s), not {wire_count}.")
+        raise ValueError(f"{gate_id} acts on {gate_wires} wire(s), not {wire_count}.")
     return matrix

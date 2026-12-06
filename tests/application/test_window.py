@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import weakref
+from math import pi
 from pathlib import Path
 from threading import Event
 from time import perf_counter
@@ -14,7 +15,7 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt
-from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QHelpEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QMessageBox,
     QTableWidget,
+    QToolTip,
 )
 from qiskit import qasm3
 from qiskit.quantum_info import Statevector
@@ -53,9 +55,11 @@ from quantum_simulator.gui.gate_dialogs import (
     MatrixGateDialog,
 )
 from quantum_simulator.gui.gate_manager import GateManagerDialog
+from quantum_simulator.gui.result_labels import MIXED_STATE_TOOLTIP, PURE_STATE_TOOLTIP
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.gui.window import SimulatorWindow
+from quantum_simulator.integrations.qiskit_circuit import to_qiskit
 from quantum_simulator.serialization.circuit_file import (
     load_circuit,
     save_circuit,
@@ -144,6 +148,19 @@ class WindowTestCase(unittest.TestCase):
         view = self.window.circuit_view
         position = view.mapFromScene(view.label_center(wire))
         QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
+
+    def hover_tooltips(self, text):
+        """Hover over each circuit label showing text and return the tooltips that appear."""
+        view = self.window.circuit_view
+        viewport = view.viewport()
+        tooltips = []
+        for item in view.scene().items():
+            if isinstance(item, QGraphicsSimpleTextItem) and item.text() == text:
+                position = view.mapFromScene(item.sceneBoundingRect().center())
+                QApplication.sendEvent(viewport, QHelpEvent(QEvent.Type.ToolTip, position, viewport.mapToGlobal(position)))
+                tooltips.append(QToolTip.text())
+                QToolTip.hideText()
+        return tooltips
 
     def wire_shots(self):
         """Return the single-shot labels actually drawn beside each wire."""
@@ -276,6 +293,71 @@ class TestGatePlacement(WindowTestCase):
         window.run_button.click()
         self.wait_for_editor()
         self.assertEqual(window.results_table.item(0, 0).text(), "111")
+
+
+class TestRotations(WindowTestCase):
+    """Place rotations with their own angles, change one, and keep the angles through saving and export."""
+
+    def test_rotation_angles_are_edited_saved_and_exported(self):
+        """Two Rx angles, one changed by double-click, with Ry, Rz and a controlled Ry(2pi), reopen from a file and run like the exported QASM and the Qiskit conversion. A cancelled angle places nothing."""
+        window = self.window
+        view = window.circuit_view
+        answers = [("pi/2", True), ("2*pi", True), ("", False)]
+        with patch.object(QInputDialog, "getText", side_effect=answers):
+            self.drop_gate("RX", 0, 0)
+            view.cell_clicked.emit(0, 1)
+            view.cell_clicked.emit(1, 0)
+        self.assertEqual(window.session.gates, [PlacedGate(0, "RX", (0,), pi / 2), PlacedGate(0, "RX", (1,), 2 * pi)])
+
+        # The press before the double-click finds the cell taken, so only the angle editor asks.
+        with (
+            patch.object(QInputDialog, "getText", side_effect=[("2i", True), ("-0.00001", True)]) as ask,
+            patch.object(QMessageBox, "warning") as warning,
+        ):
+            position = view.mapFromScene(view.cell_center(0, 1))
+            QTest.mouseDClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
+        self.assertEqual(ask.call_args_list[0].args[4], "2*pi")
+        warning.assert_called_once()
+        self.assertEqual(window.session.gates[1], PlacedGate(0, "RX", (1,), -1e-5))
+
+        with patch.object(QInputDialog, "getText", side_effect=[("pi/3", True), ("-1.25", True)]):
+            self.drop_gate("RY", 1, 0)
+            self.drop_gate("RZ", 1, 1)
+        self.drop_gate("CNOT", 2, 1)
+        self.drop_gate("CNOT", 2, 0)
+
+        def control_ry(dialog):
+            dialog.base_choice.setCurrentText("RY")
+            dialog.angle_edit.setText("2*pi")
+            return QDialog.DialogCode.Accepted.value
+
+        with patch.object(ControlledGateDialog, "exec", control_ry):
+            window.new_controlled_gate_action.trigger()
+        self.drop_gate("CRY", 3, 0)
+        self.drop_gate("CRY", 3, 1)
+        texts = {item.text() for item in view.scene().items() if isinstance(item, QGraphicsSimpleTextItem)}
+        self.assertLessEqual({"pi/2", "-1e-5", "Ry", "2pi"}, texts)
+
+        placed = list(window.session.gates)
+        path = self.data_directory / "circuits" / "turns.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            window.save_action.trigger()
+        window.new_circuit_action.trigger()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            window.open_action.trigger()
+        self.assertEqual(window.session.gates, placed)
+
+        window.run_button.click()
+        self.wait_for_editor()
+        with patch.object(QFileDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            window.export_qasm_action.trigger()
+        exported = qasm3.load(self.data_directory / "integration" / "turns.qasm")
+        converted = to_qiskit(window.session.circuit(window.initial_state.text()))
+        # Reverse the basis axes to compare with the simulator's q0-left labels. The global phase must match too.
+        expected = window.session.result.amplitudes.reshape(2, 2).T.ravel()
+        for source, qiskit_circuit in (("QASM", exported), ("Qiskit", converted)):
+            with self.subTest(source=source):
+                assert_allclose(Statevector.from_instruction(qiskit_circuit).data, expected, atol=1e-10)
 
 
 class TestCircuitFiles(WindowTestCase):
@@ -1452,7 +1534,7 @@ class TestDebugMode(WindowTestCase):
         self.assertTrue(window.measure_button.isVisible())
 
     def test_debug_seed_and_bell_wires(self):
-        """Bell wire readouts track each gate, and a seeded noisy run reproduces its state after Back."""
+        """Bell wire readouts and their hover explanations track each gate, and a seeded noisy run reproduces its state after Back."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("Z", 0, 1)
@@ -1463,10 +1545,10 @@ class TestDebugMode(WindowTestCase):
         self.assertTrue(window.last_seed_label.text().isdigit())
         self.step(window.next_button)
         self.assertEqual(self.wire_results(), ["50% 0 | 50% 1", "0"])
+        self.assertEqual(self.hover_tooltips("State |+>"), [PURE_STATE_TOOLTIP])
         self.step(window.next_button)
         self.assertEqual(self.wire_results(), ["50% 0 | 50% 1"] * 2)
-        texts = [item.text() for item in window.circuit_view.scene().items() if isinstance(item, QGraphicsSimpleTextItem)]
-        self.assertEqual(texts.count("Mixed"), 2)
+        self.assertEqual(self.hover_tooltips("Mixed"), [MIXED_STATE_TOOLTIP] * 2)
         self.assertEqual(window.results_table.horizontalHeaderItem(0).text(), "0/1 basis state")
         window.seed.setText("123")
         self.assertFalse(window.next_button.isEnabled())

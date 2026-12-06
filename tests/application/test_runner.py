@@ -177,6 +177,7 @@ class TestHttpServer(unittest.TestCase):
             "missing wire": {"columns": [[{"gate": "CNOT", "wires": [0]}]]},
             "wire outside register": {"columns": [[{"gate": "H", "wires": [2]}]]},
             "boolean wire": {"columns": [[{"gate": "X", "wires": [True]}]]},
+            "oversized angle": {"columns": [[{"gate": "RX", "wires": [0], "angle": 10**400}]]},
             "negative seed": {"settings": {"seed": -1, "p": 0}},
             "noise above 1": {"settings": {"p": 1.5}},
             "density not a boolean": {"settings": {"density": "yes"}},

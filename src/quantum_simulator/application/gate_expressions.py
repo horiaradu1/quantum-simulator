@@ -1,5 +1,6 @@
 """Evaluate what users type into a matrix cell, such as 0.5-0.5i, 1/sqrt(2), exp(i*pi/4) or cos(pi/8).
 
+parse_angle reads a rotation angle with the same expressions.
 format_complex writes a value back as short text for display.
 """
 
@@ -43,6 +44,18 @@ def parse_complex(text: str) -> complex:
         raise ValueError(f"Cannot read {text!r}. {_HELP}") from None
     except (ZeroDivisionError, OverflowError) as error:
         raise ValueError(f"Cannot evaluate {text!r}: {error}.") from None
+
+
+def parse_angle(text: str) -> float:
+    """Evaluate an angle in radians, such as pi/2, -pi/4 or 0.5. Raise ValueError unless it is a finite real number."""
+    if not text.strip():
+        raise ValueError("Enter an angle in radians, such as pi/2.")
+    value = parse_complex(text)
+    if value.imag != 0:
+        raise ValueError(f"{text.strip()!r} is not a real number. An angle is a real number of radians.")
+    if not math.isfinite(value.real):
+        raise ValueError(f"{text.strip()!r} is not a finite number.")
+    return value.real
 
 
 def format_complex(value: complex) -> str:

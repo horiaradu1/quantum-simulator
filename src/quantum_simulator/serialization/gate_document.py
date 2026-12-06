@@ -10,7 +10,7 @@ from ..circuits.gate_library import (
 
 
 def definition_to_dict(definition: GateDefinition) -> dict:
-    """Encode one gate and the names of the gates it uses."""
+    """Encode one gate, the names of the gates it uses, and each rotation's angle in radians."""
     document = {"id": definition.gate_id, "kind": definition.kind, "wire_count": definition.wire_count}
     if isinstance(definition, MatrixGate):
         document["matrix"] = [
@@ -19,11 +19,17 @@ def definition_to_dict(definition: GateDefinition) -> dict:
         ]
     elif isinstance(definition, ControlledGate):
         document["base"] = definition.base
+        if definition.angle is not None:
+            document["angle"] = definition.angle
     else:
-        document["operations"] = [
-            {"gate": operation.gate, "wires": list(operation.wires)}
-            for operation in definition.operations
-        ]
+        document["operations"] = [_operation_to_dict(operation) for operation in definition.operations]
+    return document
+
+
+def _operation_to_dict(operation: GateOperation) -> dict:
+    document = {"gate": operation.gate, "wires": list(operation.wires)}
+    if operation.angle is not None:
+        document["angle"] = operation.angle
     return document
 
 
@@ -36,7 +42,7 @@ def definition_from_dict(document: object) -> GateDefinition:
     if kind == "matrix":
         definition = MatrixGate(gate_id, _read_matrix(gate_id, document.get("matrix")))
     elif kind == "controlled":
-        definition = ControlledGate(gate_id, document.get("base"), document.get("wire_count"))
+        definition = ControlledGate(gate_id, document.get("base"), document.get("wire_count"), document.get("angle"))
     elif kind == "circuit_gate":
         operations = _read_operations(gate_id, document.get("operations"))
         definition = CircuitGate(gate_id, document.get("wire_count"), operations)
@@ -72,5 +78,5 @@ def _read_operations(gate_id: object, operations: object) -> tuple[GateOperation
     for number, operation in enumerate(operations, start=1):
         if not isinstance(operation, dict) or not isinstance(operation.get("wires"), list):
             raise ValueError(f'{gate_id}: operation {number} must be an object with "gate" and "wires".')
-        read.append(GateOperation(operation.get("gate"), tuple(operation["wires"])))
+        read.append(GateOperation(operation.get("gate"), tuple(operation["wires"]), operation.get("angle")))
     return tuple(read)

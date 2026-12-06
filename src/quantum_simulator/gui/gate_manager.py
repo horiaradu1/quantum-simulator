@@ -180,12 +180,16 @@ class GateManagerDialog(QDialog):
     def _show_matrix(self, gate_id: str, wire_count: int) -> None:
         size = 2**wire_count
         too_large = wire_count > _MAX_SHOWN_MATRIX_WIRES
-        self.matrix_note.setVisible(too_large)
-        self.matrix.setHidden(too_large)
+        takes_angle = self._session.library.spec(gate_id).takes_angle
+        self.matrix_note.setVisible(too_large or takes_angle)
+        self.matrix.setHidden(too_large or takes_angle)
         self.matrix.clear()
-        if too_large:
+        if too_large or takes_angle:
             # The matrix is never built, so a large gate cannot exhaust memory.
-            self.matrix_note.setText(f"The {size}x{size} matrix is too large to show.")
+            if too_large:
+                self.matrix_note.setText(f"The {size}x{size} matrix is too large to show.")
+            else:
+                self.matrix_note.setText("The matrix depends on the angle each placement sets.")
             self.matrix.setRowCount(0)
             self.matrix.setColumnCount(0)
             return

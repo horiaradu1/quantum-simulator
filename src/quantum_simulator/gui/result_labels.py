@@ -12,13 +12,18 @@ from ..quantum.state import Basis
 # More selected wires than this are listed as ranges, so outcome descriptions stay short.
 MAX_NAMED_WIRES = 4
 _KET_SYMBOLS: dict[Basis, str] = {"computational": "01", "hadamard": "+-"}
+PURE_STATE_TOOLTIP = "A single state vector describes this qubit. Measurement probabilities depend on the basis."
+MIXED_STATE_TOOLTIP = (
+    "This qubit has a mixed reduced state. Entanglement or averaging over noise can produce a mixed state."
+)
 
 
 @dataclass(frozen=True)
 class WireResult:
-    """The reduced state description and computational-basis probabilities for one wire."""
+    """The reduced state description, what it means, and the computational-basis probabilities for one wire."""
 
     state: str
+    state_tooltip: str
     probabilities: str
 
 
@@ -45,6 +50,8 @@ def wire_result_labels(state: SimulatedState) -> list[WireResult]:
             name = "State |+>" if x > 0 else "State |->"
         else:
             name = "Pure"
+        # The four named states are pure too, so they share the Pure explanation.
+        tooltip = MIXED_STATE_TOOLTIP if name == "Mixed" else PURE_STATE_TOOLTIP
 
         if one < tolerance:
             probabilities = "0"
@@ -52,7 +59,7 @@ def wire_result_labels(state: SimulatedState) -> list[WireResult]:
             probabilities = "1"
         else:
             probabilities = f"{_percent(zero)} 0 | {_percent(one)} 1"
-        labels.append(WireResult(name, probabilities))
+        labels.append(WireResult(name, tooltip, probabilities))
     return labels
 
 

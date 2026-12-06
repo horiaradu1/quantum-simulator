@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..application.gate_expressions import format_complex, parse_complex
+from ..application.gate_expressions import format_complex, parse_angle, parse_complex
+from ..circuits.gate_catalog import angle_label
 from ..circuits.gate_library import (
     MAX_MATRIX_WIRES,
     CircuitGate,
@@ -373,15 +374,17 @@ class MatrixGateDialog(_DefinitionDialog):
 
 
 class ControlledGateDialog(_DefinitionDialog):
-    """Let the user add one control wire before the wires of an existing gate."""
+    """Let the user add one control wire before the wires of an existing gate, with the angle of a rotation."""
 
     def __init__(
         self, library: GateLibrary, parent: QWidget | None = None, save_gate: SaveGate | None = None
     ):
-        super().__init__("New controlled gate", library, ("Name", "Wires"), parent, save_gate)
+        super().__init__("New controlled gate", library, ("Name", "Wires", "Angle"), parent, save_gate)
         self.base_choice = QComboBox()
         self.base_choice.addItems(library.gate_ids())
         self.form.insertRow(0, "&Control", self.base_choice)
+        self.angle_edit = QLineEdit("pi/2")
+        self.form.insertRow(1, "&Angle", self.angle_edit)
 
         layout = QVBoxLayout(self)
         layout.addLayout(self.form)
@@ -391,6 +394,7 @@ class ControlledGateDialog(_DefinitionDialog):
 
         self.base_choice.currentTextChanged.connect(self._suggest_name)
         self.name_edit.textChanged.connect(self._check)
+        self.angle_edit.textChanged.connect(self._check)
         self._suggest_name(self.base_choice.currentText())
 
     def _suggest_name(self, base: str) -> None:
@@ -406,10 +410,27 @@ class ControlledGateDialog(_DefinitionDialog):
             f"{base_wires + 1} wires in total: one control, then the {base_wires_text} of {base}.",
         )
 
+        name_is_valid = self._check_name()
+        angle_is_valid, angle = self._check_angle(base)
         definition = None
-        if self._check_name():
-            definition = ControlledGate(self.name_edit.text(), base, base_wires + 1)
+        if name_is_valid and angle_is_valid:
+            definition = ControlledGate(self.name_edit.text(), base, base_wires + 1, angle)
         self._set_definition(definition)
+
+    def _check_angle(self, base: str) -> tuple[bool, float | None]:
+        """Show the angle field only for a rotation, and return whether the input is usable and its angle."""
+        spec = self._library.spec(base)
+        self.form.setRowVisible(self.angle_edit, spec.takes_angle)
+        if not spec.takes_angle:
+            self.checks.set_result("Angle", None, f"{base} has no angle to set.")
+            return True, None
+        try:
+            angle = parse_angle(self.angle_edit.text())
+        except ValueError as error:
+            self.checks.set_result("Angle", False, str(error))
+            return False, None
+        self.checks.set_result("Angle", True, f"Every use applies {angle_label(spec.label, angle)}.")
+        return True, angle
 
 
 class CircuitGateDialog(_DefinitionDialog):

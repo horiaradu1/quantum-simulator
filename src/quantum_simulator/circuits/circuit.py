@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .gate_library import MAX_QUBITS, GateDefinition, GateLibrary
+from .gate_library import MAX_QUBITS, GateDefinition, GateLibrary, checked_angle
 
 
 def validate_cell(step: int, wire: int, qubits: int) -> None:
@@ -16,11 +16,15 @@ def validate_cell(step: int, wire: int, qubits: int) -> None:
 
 @dataclass(frozen=True)
 class PlacedGate:
-    """A gate's circuit column, catalog ID, and wires in gate order."""
+    """A gate's circuit column, catalog ID, wires in gate order, and a rotation's angle in radians."""
 
     step: int
     name: str
     wires: tuple[int, ...]
+    angle: float | None = None
+
+    def __post_init__(self):
+        object.__setattr__(self, "angle", checked_angle(self.angle, f"columns[{self.step}]: {self.name}"))
 
     @property
     def wire_span(self) -> range:
@@ -102,6 +106,9 @@ class Circuit:
             validate_cell(gate.step, wire, self.qubits)
         if len(set(gate.wires)) != len(gate.wires):
             raise ValueError(f"{location}: gate wires must be distinct.")
+        angle_problem = library.angle_problem(gate.name, gate.angle)
+        if angle_problem is not None:
+            raise ValueError(f"{location}: {angle_problem}")
 
     def _check_overlaps(self) -> None:
         for index, gate in enumerate(self.gates):

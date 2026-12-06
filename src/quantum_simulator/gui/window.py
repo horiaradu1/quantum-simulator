@@ -44,8 +44,10 @@ from PySide6.QtWidgets import (
 
 from ..application.debugger import DebugSession
 from ..application.editor import EditorSession, Placement
+from ..application.gate_expressions import parse_angle
 from ..application.result_history import RecordedMeasurement
 from ..circuits.circuit import MAX_QUBITS
+from ..circuits.gate_catalog import format_angle
 from ..circuits.gate_library import (
     MAX_CIRCUIT_GATE_WIRES,
     ClashChoice,
@@ -104,6 +106,17 @@ def _section_title(text: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName("sectionTitle")
     return label
+
+
+def _angle_text(angle: float) -> str:
+    """Text for an angle."""
+    text = format_angle(angle, explicit_product=True)
+    try:
+        if parse_angle(text) == angle:
+            return text
+    except ValueError:
+        pass
+    return repr(angle)
 
 
 def _existing_folder(folder: Path) -> str:
@@ -428,6 +441,7 @@ class SimulatorWindow(QMainWindow):
         self.circuit_view = CircuitView(library=self.session.library)
         self.circuit_view.gate_dropped.connect(self._drop_gate)
         self.circuit_view.cell_clicked.connect(self._place_gate)
+        self.circuit_view.cell_double_clicked.connect(self._edit_angle)
         self.circuit_view.cell_removed.connect(self._remove_gate)
         self.circuit_view.wire_selection_changed.connect(self._show_measure_target)
         layout.addWidget(self.circuit_view, 1)
@@ -944,11 +958,15 @@ class SimulatorWindow(QMainWindow):
         self.clear_button.setEnabled(bool(session.gates or session.pending_wires))
         self.circuit_hint.setText(
             "Drag a gate onto a wire and click its other wires in that column. Right-click a gate to remove it. "
-            "Click wire names to choose the wires to measure."
+            "Double-click a rotation to change its angle. Click wire names to choose the wires to measure."
         )
 
     def _place_gate(self, step: int, wire: int) -> None:
         placement = self.session.place(step, wire)
+        if placement is Placement.NEEDS_ANGLE:
+            angle = self._ask_angle(self.session.selected_gate)
+            if angle is not None:
+                placement = self.session.place(step, wire, angle)
         self._refresh_circuit()
         if placement is Placement.REPEATED_WIRE:
             self.circuit_hint.setText("Choose a different wire.")
@@ -956,6 +974,33 @@ class SimulatorWindow(QMainWindow):
             self.circuit_hint.setText("A gate already crosses these wires.")
         elif placement is Placement.PLACED:
             self._invalidate_results()
+
+    def _edit_angle(self, step: int, wire: int) -> None:
+        """Ask for a new angle for the rotation placed on this cell. Other gates have no angle to edit."""
+        gate = self.session.gate_at(step, wire)
+        if gate is None or gate.angle is None:
+            return
+        angle = self._ask_angle(gate.name, gate.angle)
+        if angle is None or angle == gate.angle:
+            return
+        self.session.set_angle(step, wire, angle)
+        self._refresh_circuit()
+        self._invalidate_results()
+
+    def _ask_angle(self, gate_id: str, angle: float | None = None) -> float | None:
+        """Ask for a rotation angle, starting from angle, until the answer can be read. Return None if the user cancels."""
+        title = f"{self.session.library.spec(gate_id).label} angle"
+        text = "pi/2" if angle is None else _angle_text(angle)
+        while True:
+            text, accepted = QInputDialog.getText(
+                self, title, "Angle in radians, such as pi/2, -pi/4 or 0.5:", QLineEdit.EchoMode.Normal, text,
+            )
+            if not accepted:
+                return None
+            try:
+                return parse_angle(text)
+            except ValueError as error:
+                QMessageBox.warning(self, title, str(error))
 
     def _remove_gate(self, step: int, wire: int) -> None:
         removed = self.session.remove_at(step, wire)

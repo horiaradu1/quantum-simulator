@@ -36,7 +36,7 @@ def apply_gates(
     """
     library = circuit.gate_library()
     for gate in circuit.execution_order():
-        for operation in library.matrix_operations(gate.name, gate.wires):
+        for operation in library.matrix_operations(gate.name, gate.wires, gate.angle):
             state.apply_gate(operation.matrix, *operation.targets, controls=operation.controls)
         # Skipping p = 0 keeps an ideal run fast and its seeded measurements unchanged.
         noisy_wires = range(state.n_qubits) if idle_noise else gate.wires

@@ -12,8 +12,8 @@ from scipy.linalg import cossin
 type Controls = tuple[tuple[ast.Identifier, int], ...]
 
 
-def _real(value: float) -> ast.Expression:
-    # The OpenQASM parser reads a leading minus as negation, so build the same node.
+def real_expression(value: float) -> ast.Expression:
+    """Write a real number the way the OpenQASM parser reads it, with a leading minus as negation."""
     if value < 0:
         return ast.UnaryExpression(ast.UnaryOperator["-"], ast.FloatLiteral(-float(value)))
     return ast.FloatLiteral(float(value))
@@ -26,14 +26,14 @@ def _control_modifiers(controls: Controls) -> list[ast.QuantumGateModifier]:
 
 def _controlled_phase(phase: float, controls: Controls) -> ast.QuantumPhase:
     control_wires = [wire for wire, _ in controls]
-    return ast.QuantumPhase(_control_modifiers(controls), _real(phase), control_wires)
+    return ast.QuantumPhase(_control_modifiers(controls), real_expression(phase), control_wires)
 
 
 def _controlled_gate(
     name: str, angles: Sequence[float], target: ast.Identifier, controls: Controls
 ) -> ast.QuantumGate:
     qubits = [wire for wire, _ in controls] + [target]
-    arguments = [_real(angle) for angle in angles]
+    arguments = [real_expression(angle) for angle in angles]
     return ast.QuantumGate(_control_modifiers(controls), ast.Identifier(name), arguments, qubits)
 
 

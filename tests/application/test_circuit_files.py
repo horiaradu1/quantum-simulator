@@ -1,8 +1,8 @@
 """Save, reopen and validate circuit files without Qt."""
 
-import json
 import tempfile
 import unittest
+from math import inf, pi
 from pathlib import Path
 
 import numpy as np
@@ -16,18 +16,18 @@ from quantum_simulator import (
     RunSettings,
     run,
 )
-from quantum_simulator.serialization.circuit_file import (
-    load_circuit,
-    save_circuit,
-    shared_circuits,
-)
 from quantum_simulator.application.editor import EditorSession
-from quantum_simulator.serialization.gate_file import export_gates, load_gates
 from quantum_simulator.circuits.gate_library import (
     ControlledGate,
     GateLibrary,
     MatrixGate,
 )
+from quantum_simulator.serialization.circuit_file import (
+    load_circuit,
+    save_circuit,
+    shared_circuits,
+)
+from quantum_simulator.serialization.gate_file import export_gates, load_gates
 
 
 class TestCircuitFiles(unittest.TestCase):
@@ -81,6 +81,33 @@ class TestCircuitFiles(unittest.TestCase):
         # Column j of a gate's matrix is the state it makes from basis input j.
         assert_allclose(session.library.matrix("COuter"), library.matrix("COuter"), atol=1e-12)
 
+    def test_rotation_angles_follow_custom_gates_through_gate_files(self):
+        """Each rotation keeps its angle in a gate from the circuit, when that gate reopens for editing, and in a gate file imported under a new name."""
+        angles = [pi / 2, -pi / 4, 2 * pi]
+        session = EditorSession(qubits=2)
+        for (gate_id, step, wire), angle in zip((("RX", 0, 0), ("RX", 0, 1), ("RZ", 1, 1)), angles):
+            session.select_gate(gate_id)
+            session.place(step, wire, angle)
+        session.add_gate(session.gate_from_circuit("Turns"))
+        session.add_gate(ControlledGate("CTurns", "Turns", 3))
+        session.add_gate(ControlledGate("CRY", "RY", 2, -pi / 3))
+        session.edit_gate("Turns")
+        self.assertEqual([gate.angle for gate in session.gates], angles)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "turns.json"
+            export_gates(path, session.library, ["CTurns", "CRY"])
+            definitions = load_gates(path)
+
+        # Another session already has a different Turns, so the incoming one is renamed and CTurns follows it.
+        other = EditorSession(qubits=3)
+        other.add_gate(MatrixGate("Turns", np.eye(2)))
+        gate_import = other.import_gates(definitions, choose_name=lambda clash: clash.suggestion)
+        self.assertEqual(gate_import.new_name("Turns"), "Turns2")
+        for gate_id in ("CTurns", "CRY"):
+            with self.subTest(gate=gate_id):
+                assert_allclose(other.library.matrix(gate_id), session.library.matrix(gate_id), atol=1e-12)
+
     def test_circuits_a_file_would_reject_cannot_be_built(self):
         """Every rule checked when opening a file is checked when building a circuit, so it cannot be saved."""
         invalid = {
@@ -89,6 +116,14 @@ class TestCircuitFiles(unittest.TestCase):
             "bad initial bits": lambda: Circuit(2, "2x"),
             "too many qubits": lambda: Circuit(101, "0" * 101),
             "undefined base gate": lambda: Circuit(2, "00", definitions=(ControlledGate("CFoo", "Foo", 2),)),
+            "rotation without an angle": lambda: Circuit(1, "0", (PlacedGate(0, "RX", (0,)),)),
+            "angle on a fixed gate": lambda: Circuit(1, "0", (PlacedGate(0, "H", (0,), pi),)),
+            "infinite angle": lambda: Circuit(1, "0", (PlacedGate(0, "RY", (0,), inf),)),
+            "controlled rotation without an angle": lambda: Circuit(2, "00", definitions=(ControlledGate("CRZ", "RZ", 2),)),
+            # Rotation IDs are reserved, so a file whose own Rx gate would now mean something else does not open.
+            "custom gate named Rx": lambda: Circuit(
+                1, "0", (PlacedGate(0, "Rx", (0,)),), definitions=(MatrixGate("Rx", np.eye(2)),)
+            ),
         }
         for case, build in invalid.items():
             with self.subTest(case=case), self.assertRaises(ValueError):

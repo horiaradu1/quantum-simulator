@@ -26,11 +26,11 @@ from PySide6.QtGui import (
     QResizeEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QWidget
+from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QWidget
 
 from ..application.result_history import RecordedMeasurement
 from ..circuits.circuit import PlacedGate, execution_order
-from ..circuits.gate_catalog import WireMark
+from ..circuits.gate_catalog import WireMark, box_text
 from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
 from .result_labels import WireResult, wire_measurement_labels
@@ -46,6 +46,9 @@ _RESULT_WIDTH = 190
 _STEP_WIDTH = 86
 _WIRE_HEIGHT = 64
 _BOX_SIZE = 34
+# A box with a second line, such as a rotation's angle, is taller but still leaves a gap between wires.
+_TWO_LINE_BOX_HEIGHT = 46
+_SECOND_LINE_SIZE = 9
 _NAMED_BOX_WIDTH = 62
 _LABEL_PADDING = 12
 _WIRE_NUMBER_MARGIN = 16
@@ -69,6 +72,7 @@ class CircuitView(QGraphicsView):
     """Display a scrollable circuit, signal edits to the main window, and keep the wires chosen for measurement."""
 
     cell_clicked = Signal(int, int)
+    cell_double_clicked = Signal(int, int)
     cell_removed = Signal(int, int)
     gate_dropped = Signal(str, int, int)
     wire_selection_changed = Signal()
@@ -302,7 +306,8 @@ class CircuitView(QGraphicsView):
             self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE, parent=self._output_header)
             for wire, label in enumerate(self._wire_results):
                 y = self.cell_center(0, wire).y()
-                self._add_label(label.state, QPointF(center_x, y - 20), 9, _INK, parent=self._output_column)
+                state = self._add_label(label.state, QPointF(center_x, y - 20), 9, _INK, parent=self._output_column)
+                state.setToolTip(label.state_tooltip)
                 self._add_label(label.probabilities, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
                 if wire in self._wire_measurements:
                     self._add_label(self._wire_measurements[wire], QPointF(center_x, y + 20),
@@ -410,6 +415,15 @@ class CircuitView(QGraphicsView):
                 event.accept()
                 return
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        # The press before a double-click has already sent cell_clicked.
+        cell = self._cell_at(event.position().toPoint())
+        if cell is not None and event.button() == Qt.MouseButton.LeftButton:
+            self.cell_double_clicked.emit(*cell)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         position = event.position().toPoint()
@@ -583,7 +597,7 @@ class CircuitView(QGraphicsView):
         if spec.symbols is not None:
             self._draw_symbols(gate, spec.symbols)
         elif len(gate.wires) == 1:
-            self._add_box(spec.label, self.cell_center(gate.step, gate.wires[0]))
+            self._add_box(box_text(spec.label, gate.angle), self.cell_center(gate.step, gate.wires[0]))
         else:
             self._draw_named_box(gate, spec.box_label or spec.label, spec.control_count)
 
@@ -675,17 +689,31 @@ class CircuitView(QGraphicsView):
         scene.addLine(x - 8, y - 8, x + 8, y + 8, pen)
         scene.addLine(x - 8, y + 8, x + 8, y - 8, pen)
 
-    def _add_box(self, label: str, center: QPointF) -> None:
+    def _add_box(self, text: str, center: QPointF) -> None:
+        """Draw a box with the text's first line as its label and any second line, such as an angle, smaller below it."""
+        label, _, second_line = text.partition("\n")
         width = self._box_width(label, minimum=_BOX_SIZE)
+        if not second_line:
+            box = self.scene().addRect(
+                center.x() - width / 2, center.y() - _BOX_SIZE / 2, width, _BOX_SIZE,
+                QPen(_ACCENT, 1.5), QBrush(_GATE_FILL),
+            )
+            box.setToolTip(label)
+            self._add_label(label, center, 12, _INK, max_width=width - _LABEL_PADDING)
+            return
+
+        width = max(width, self._box_width(second_line, minimum=_BOX_SIZE, size=_SECOND_LINE_SIZE))
         box = self.scene().addRect(
-            center.x() - width / 2, center.y() - _BOX_SIZE / 2, width, _BOX_SIZE,
+            center.x() - width / 2, center.y() - _TWO_LINE_BOX_HEIGHT / 2, width, _TWO_LINE_BOX_HEIGHT,
             QPen(_ACCENT, 1.5), QBrush(_GATE_FILL),
         )
-        box.setToolTip(label)
-        self._add_label(label, center, 12, _INK, max_width=width - _LABEL_PADDING)
+        box.setToolTip(f"{label}({second_line})")
+        max_width = width - _LABEL_PADDING
+        self._add_label(label, QPointF(center.x(), center.y() - 8), 12, _INK, max_width=max_width)
+        self._add_label(second_line, QPointF(center.x(), center.y() + 11), _SECOND_LINE_SIZE, _ACCENT, max_width=max_width)
 
-    def _box_width(self, label: str, minimum: float, extra: float = 0) -> float:
-        label_width = QFontMetricsF(self._label_font(12)).horizontalAdvance(label)
+    def _box_width(self, label: str, minimum: float, extra: float = 0, size: int = 12) -> float:
+        label_width = QFontMetricsF(self._label_font(size)).horizontalAdvance(label)
         return min(_MAX_BOX_WIDTH, max(minimum, label_width + _LABEL_PADDING + extra))
 
     def _add_wrapped_name(self, label: str, center: QPointF, width: float) -> None:
@@ -710,7 +738,8 @@ class CircuitView(QGraphicsView):
         return font
 
     def _add_label(
-        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None, *, parent=None) -> None:
+        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None, *, parent=None,
+    ) -> QGraphicsSimpleTextItem:
         font = self._label_font(size)
         if max_width is not None:
             label = QFontMetricsF(font).elidedText(label, Qt.TextElideMode.ElideRight, max_width)
@@ -721,3 +750,4 @@ class CircuitView(QGraphicsView):
         text.setBrush(QBrush(color))
         bounds = text.boundingRect()
         text.setPos(center.x() - bounds.width() / 2, center.y() - bounds.height() / 2)
+        return text

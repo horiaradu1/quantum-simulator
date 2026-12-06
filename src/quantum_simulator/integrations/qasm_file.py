@@ -9,10 +9,11 @@ from ..circuits.circuit import Circuit
 from ..circuits.gate_catalog import GATE_CATALOG
 from ..circuits.gate_library import CircuitGate, ControlledGate, GateDefinition
 from ..serialization.text_file import write_text
-from .qasm_matrix import matrix_statements
+from .qasm_matrix import matrix_statements, real_expression
 
 type Qubit = ast.Identifier | ast.IndexedIdentifier
 
+# Other built-in gates use their lowercase ID in stdgates.inc.
 _STANDARD_NAMES = {"CNOT": "cx", "TOFFOLI": "ccx"}
 # CS and CT are cp(pi / divisor) in stdgates.inc.
 _CONTROLLED_PHASE_DIVISORS = {"CS": 2, "CT": 4}
@@ -25,25 +26,31 @@ def _gate_name(gate_id: str) -> str:
 
 
 def _gate_call(
-    gate_id: str, qubits: Sequence[Qubit], modifiers: Sequence[ast.QuantumGateModifier] = ()
+    gate_id: str,
+    qubits: Sequence[Qubit],
+    modifiers: Sequence[ast.QuantumGateModifier] = (),
+    angle: float | None = None,
 ) -> ast.QuantumGate:
     if gate_id in _CONTROLLED_PHASE_DIVISORS:
         divisor = ast.IntegerLiteral(_CONTROLLED_PHASE_DIVISORS[gate_id])
-        angle = ast.BinaryExpression(ast.BinaryOperator["/"], ast.Identifier("pi"), divisor)
-        return ast.QuantumGate(list(modifiers), ast.Identifier("cp"), [angle], list(qubits))
-    return ast.QuantumGate(list(modifiers), ast.Identifier(_gate_name(gate_id)), [], list(qubits))
+        arguments = [ast.BinaryExpression(ast.BinaryOperator["/"], ast.Identifier("pi"), divisor)]
+        name = "cp"
+    else:
+        arguments = [] if angle is None else [real_expression(angle)]
+        name = _gate_name(gate_id)
+    return ast.QuantumGate(list(modifiers), ast.Identifier(name), arguments, list(qubits))
 
 
 def _gate_definition(definition: GateDefinition) -> ast.QuantumGateDefinition:
     wires = [ast.Identifier(f"w{index}") for index in range(definition.wire_count)]
     if isinstance(definition, CircuitGate):
         body = [
-            _gate_call(operation.gate, [wires[index] for index in operation.wires])
+            _gate_call(operation.gate, [wires[index] for index in operation.wires], angle=operation.angle)
             for operation in definition.operations
         ]
     elif isinstance(definition, ControlledGate):
         control = ast.QuantumGateModifier(ast.GateModifierName.ctrl)
-        body = [_gate_call(definition.base, wires, [control])]
+        body = [_gate_call(definition.base, wires, [control], definition.angle)]
     else:
         body = list(matrix_statements(definition.matrix, wires))
     return ast.QuantumGateDefinition(ast.Identifier(_gate_name(definition.gate_id)), [], wires, body)
@@ -64,7 +71,8 @@ def circuit_program(circuit: Circuit) -> ast.Program:
         if bit == "1":
             statements.append(_gate_call("X", [_register_qubit(index)]))
     for gate in circuit.execution_order():
-        statements.append(_gate_call(gate.name, [_register_qubit(wire) for wire in gate.wires]))
+        qubits = [_register_qubit(wire) for wire in gate.wires]
+        statements.append(_gate_call(gate.name, qubits, angle=gate.angle))
     return ast.Program(statements, version="3.0")
 
 
