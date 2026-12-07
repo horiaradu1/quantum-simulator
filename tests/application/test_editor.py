@@ -51,7 +51,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertIs(session.result, latest)
 
     def test_older_qiskit_run_cannot_replace_a_newer_one(self):
-        """A Qiskit step returns while its worker holds the SDK call. After an edit and newer runs, the older run's result is discarded, and an abandoned run still waiting for the worker never starts."""
+        """An obsolete SDK run cannot replace a newer result, and a cancelled queued run never starts."""
         held = Event()
         release = Event()
         run_statevector = Statevector.from_instruction

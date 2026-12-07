@@ -28,7 +28,7 @@ class TestGates(unittest.TestCase):
         self.assert_gate_matrix(gate, qubit_count, matrix)
 
     def test_1_qubit_h(self):
-        """H gate."""
+        """H maps |0> to |+> and |1> to |->."""
         matrix = np.array([
             [1,  1],
             [1, -1],
@@ -36,42 +36,42 @@ class TestGates(unittest.TestCase):
         self.assert_gate_matrix("H", 1, matrix)
 
     def test_1_qubit_s(self):
-        """S gate."""
+        """S multiplies the |1> amplitude by i."""
         self.assert_gate_matrix("S", 1, [
             [1,  0],
             [0, 1j],
         ])
 
     def test_1_qubit_t(self):
-        """T gate."""
+        """T adds a phase of pi/4 to |1>."""
         self.assert_gate_matrix("T", 1, [
             [1, 0],
             [0, (1 + 1j) / sqrt(2)],
         ])
 
     def test_1_qubit_x(self):
-        """X gate."""
+        """X exchanges |0> and |1>."""
         self.assert_gate_matrix("X", 1, [
             [0, 1],
             [1, 0],
         ])
 
     def test_1_qubit_y(self):
-        """Y gate."""
+        """Y maps |0> to i|1> and |1> to -i|0>."""
         self.assert_gate_matrix("Y", 1, [
             [ 0, -1j],
             [1j,   0],
         ])
 
     def test_1_qubit_z(self):
-        """Z gate."""
+        """Z leaves |0> fixed and negates |1>."""
         self.assert_gate_matrix("Z", 1, [
             [1,  0],
             [0, -1],
         ])
 
     def test_1_qubit_x_and_y_on_superposition(self):
-        """X and Y on a superposition."""
+        """X exchanges the amplitudes, and Y also gives them opposite imaginary phases."""
         # The first column prepares amplitudes [0.6, 0.8] from |0>.
         preparation = [
             [0.6, -0.8],
@@ -85,7 +85,7 @@ class TestGates(unittest.TestCase):
                 assert_allclose(state.amplitudes, expected)
 
     def test_2_qubit_ch(self):
-        """Controlled-H gate."""
+        """CH applies H to the second wire only when the first bit is 1."""
         matrix = [
             [1, 0,           0,            0],
             [0, 1,           0,            0],
@@ -147,19 +147,19 @@ class TestGates(unittest.TestCase):
                 assert_allclose(state.amplitudes, expected, atol=1e-12)
 
     def test_2_qubit_cnot(self):
-        """CNOT truth table."""
+        """CNOT flips the second bit when the first bit is 1."""
         self.assert_gate_permutation("CNOT", 2, (0, 1, 3, 2))
 
     def test_2_qubit_cnot10(self):
-        """Reverse CNOT truth table."""
+        """CNOT10 flips the first bit when the second bit is 1."""
         self.assert_gate_permutation("CNOT10", 2, (0, 3, 2, 1))
 
     def test_2_qubit_swap(self):
-        """SWAP truth table."""
+        """SWAP exchanges |01> and |10> and preserves |00> and |11>."""
         self.assert_gate_permutation("SWAP", 2, (0, 2, 1, 3))
 
     def test_3_qubit_toffoli(self):
-        """Toffoli truth table."""
+        """Toffoli flips the third bit only when both controls are 1."""
         self.assert_gate_permutation("TOFFOLI", 3, (0, 1, 2, 3, 4, 5, 7, 6))
 
     def test_control_wires(self):
@@ -182,7 +182,7 @@ class TestGates(unittest.TestCase):
                 assert_array_equal(state.amplitudes, expected)
 
     def test_wire_order(self):
-        """Reversed and nonadjacent wires."""
+        """Gates on separated wires use the supplied wire order for controls and targets."""
         cases = (
             ("CNOT", (3, 0), "0001", "1001"),
             ("CNOT", (3, 0), "1000", "1000"),

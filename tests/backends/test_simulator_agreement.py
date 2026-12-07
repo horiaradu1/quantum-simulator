@@ -51,13 +51,13 @@ class TestSimulatorAgreement(unittest.TestCase):
                 self.assertEqual(nonzero, ["10"])
 
     def test_named_circuits_match(self):
-        """An asymmetric wire pattern, relative phases, a non-adjacent controlled custom gate, nested controls with an idle wire, and every built-in gate."""
+        """Backend states agree on wire order, relative phases and supported gate definitions."""
         for name, circuit in CIRCUITS.items():
             with self.subTest(circuit=name):
                 self.assert_all_simulators_match(circuit)
 
     def test_random_circuits_match(self):
-        """Ten random circuits of built-in gates and nested custom gates on random wires and initial bits."""
+        """Backends reproduce the reference amplitudes on ten seeded random circuits with supported gates."""
         for seed in range(10):
             with self.subTest(seed=seed):
                 self.assert_all_simulators_match(random_circuit(seed))

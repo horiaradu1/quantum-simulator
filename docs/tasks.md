@@ -8,7 +8,7 @@ You may use AI to develop the simulator if you understand the code. The team mus
 
 The register starts in `|00...0>`. Basis labels put `q0` on the left. Gate calls list wires in matrix order. Controlled gates such as CNOT, CH and CY take the control first, CNOT10 takes it second, and Toffoli takes both controls before the target.
 
-The simulator returns fixed-width basis labels from `sample()` and `measure()`. Sampling preserves the state. Measurement collapses the full register. `outcomes()` supplies basis labels, complex amplitudes, and probabilities for display.
+The simulator returns fixed-width basis labels from `sample()` and `measure()`. Sampling preserves the state. Measurement projects the measured wires onto the outcome and leaves the other wires in their conditional state. `outcomes()` supplies basis labels, complex amplitudes, and probabilities for display.
 
 Measurement uses the computational (0/1) or Hadamard (+/-) basis.
 
@@ -39,29 +39,29 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 ✅ Complete · ⚪ To do
 
-### A. Minimal implementation (mandatory - from lab)
+### A. Minimal implementation (mandatory)
 
-- ✅ Support for N-qubit states · `QuantumState` in [state.py](../src/quantum_simulator/quantum/state.py)
-- ✅ Support for state initialization (by attributing a 0/1 value to each qubit) · `QuantumState.initialize()` in [state.py](../src/quantum_simulator/quantum/state.py)
-- ✅ Single-qubit gates implementation: H, X, S · `_SINGLE_QUBIT_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py)
-- ✅ Multi-qubit gates implementation: CNOT, CH, SWAP, TOFFOLI · `_MULTI_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py)
-- ✅ State amplitudes calculation and display · `QuantumState.apply_gate()` in [state.py](../src/quantum_simulator/quantum/state.py) and `SimulatorWindow._display_results()` in [window.py](../src/quantum_simulator/gui/window.py)
-- ✅ Measurement · `QuantumState.sample()` and `QuantumState.measure()` in [state.py](../src/quantum_simulator/quantum/state.py)
+- ✅ Support for N-qubit states · `QuantumState` in [state.py](../src/quantum_simulator/quantum/state.py) · [register tests](../tests/quantum/test_state.py)
+- ✅ Support for state initialization (by attributing a 0/1 value to each qubit) · `QuantumState.initialize()` in [state.py](../src/quantum_simulator/quantum/state.py) · [initialization test](../tests/test_results.md#test_initialization_bit_order)
+- ✅ Single-qubit gates implementation: H, X, S · `_SINGLE_QUBIT_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py)
+- ✅ Multi-qubit gates implementation: CNOT, CH, SWAP, TOFFOLI · `_MULTI_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [controlled gates and SWAP](../tests/quantum/test_gates.py)
+- ✅ State amplitudes calculation and display · `QuantumState.apply_gate()` in [state.py](../src/quantum_simulator/quantum/state.py) and `SimulatorWindow._display_results()` in [window.py](../src/quantum_simulator/gui/window.py) · [amplitude tests](../tests/quantum/test_circuit_results.py)
+- ✅ Measurement · `QuantumState.sample()` and `QuantumState.measure()` in [state.py](../src/quantum_simulator/quantum/state.py) · [measurement tests](../tests/quantum/test_measurement.py)
 
 ### B. Minor tasks (0.5p)
 
-- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py)
-- ✅ Support for user-defined gates given in matrix form · `MatrixGate` and `GateLibrary` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py), dialog in [gate_dialogs.py](../src/quantum_simulator/gui/gate_dialogs.py)
-- ✅ Support for user-defined gates given as series of other defined gates · `CircuitGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py)
-- ✅ Support for Controlled-U gate (where U is any already defined gate) · `ControlledGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py)
-- ✅ Support for user-defined gates export and import · [gate_file.py](../src/quantum_simulator/serialization/gate_file.py)
-- ✅ Allow controlled gates to have the control and the target on any of the N qubit (not necessarily adjacent) · `QuantumState.apply_gate()` in [state.py](../src/quantum_simulator/quantum/state.py)
-- ✅ Allow measurement to be applied to any of the N qubits (not necessarily on the entire state) · `measure(*qubits)` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), wire labels in [circuit_view.py](../src/quantum_simulator/gui/circuit_view.py), `POST /measure` in [server.py](../src/quantum_simulator/server.py)
-- ✅ Support for circuit export and import · [circuit_file.py](../src/quantum_simulator/serialization/circuit_file.py)
-- ✅ Support for computing the density matrix of a given state · `DensityMatrixState` in [density_state.py](../src/quantum_simulator/quantum/density_state.py), `RunSettings.density` in [settings.py](../src/quantum_simulator/simulation/settings.py), `MatrixViewer` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py)
-- ✅ Add ability to measure in +/- basis · `measure(basis="hadamard")` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), Measure basis in [window.py](../src/quantum_simulator/gui/window.py)
-- ✅ Add ability to simulate quantum noise: random bit-flip (X gate) and random phase-flip (Z gate) for each qubit after each gate applied, with probability p (configurable) · `apply_flip_noise()` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), `apply_gates()` in [runner.py](../src/quantum_simulator/simulation/runner.py), Noise p in [window.py](../src/quantum_simulator/gui/window.py)
-- ✅ Add ability to compute the quantum fidelity between two states · `fidelity()` in [fidelity.py](../src/quantum_simulator/quantum/fidelity.py), `CompareStatesDialog` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py)
+- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py), [unitarity and adjoints](../tests/quantum/test_gate_properties.py), [gate equivalences](../tests/quantum/test_circuit_equivalences.py)
+- ✅ Support for user-defined gates given in matrix form · `MatrixGate` and `GateLibrary` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py), dialog in [gate_dialogs.py](../src/quantum_simulator/gui/gate_dialogs.py) · [matrix entry and validation tests](../tests/application/test_gate_library.py), [invalid inputs](../tests/application/test_validation.py)
+- ✅ Support for user-defined gates given as series of other defined gates · `CircuitGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [composite gate tests](../tests/quantum/test_circuit_gates.py)
+- ✅ Support for Controlled-U gate (where U is any already defined gate) · `ControlledGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [controlled gate tests](../tests/quantum/test_circuit_gates.py)
+- ✅ Support for user-defined gates export and import · [gate_file.py](../src/quantum_simulator/serialization/gate_file.py) · [file round trips](../tests/application/test_circuit_files.py), [gate-file workflows](../tests/application/window/test_custom_gates.py)
+- ✅ Allow controlled gates to have the control and the target on any of the N qubit (not necessarily adjacent) · `QuantumState.apply_gate()` in [state.py](../src/quantum_simulator/quantum/state.py) · [wire order](../tests/test_results.md#test_wire_order), [controlled Y](../tests/test_results.md#test_controlled_gate_matches_kronecker_product)
+- ✅ Allow measurement to be applied to any of the N qubits (not necessarily on the entire state) · `measure(*qubits)` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), wire labels in [circuit_view.py](../src/quantum_simulator/gui/circuit_view.py), `POST /measure` in [server.py](../src/quantum_simulator/server.py) · [partial measurement](../tests/quantum/test_measurement.py), [wire selection](../tests/test_results.md#test_measure_one_bell_wire_chosen_on_the_circuit), [HTTP measurement](../tests/test_results.md#test_measure_returned_state_twice)
+- ✅ Support for circuit export and import · [circuit_file.py](../src/quantum_simulator/serialization/circuit_file.py) · [circuit-file tests](../tests/application/test_circuit_files.py)
+- ✅ Support for computing the density matrix of a given state · `DensityMatrixState` in [density_state.py](../src/quantum_simulator/quantum/density_state.py), `RunSettings.density` in [settings.py](../src/quantum_simulator/simulation/settings.py), `MatrixViewer` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py) · [density matrix tests](../tests/quantum/test_density_state.py), [reduced states](../tests/quantum/test_bloch.py)
+- ✅ Add ability to measure in +/- basis · `measure(basis="hadamard")` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), Measure basis in [window.py](../src/quantum_simulator/gui/window.py) · [basis and collapse tests](../tests/quantum/test_measurement.py)
+- ✅ Add ability to simulate quantum noise: random bit-flip (X gate) and random phase-flip (Z gate) for each qubit after each gate applied, with probability p (configurable) · `apply_flip_noise()` in [state.py](../src/quantum_simulator/quantum/state.py) and [density_state.py](../src/quantum_simulator/quantum/density_state.py), `apply_gates()` in [runner.py](../src/quantum_simulator/simulation/runner.py), Noise p in [window.py](../src/quantum_simulator/gui/window.py) · [flip noise tests](../tests/quantum/test_noise.py), [Aer noise agreement](../tests/backends/test_aer.py)
+- ✅ Add ability to compute the quantum fidelity between two states · `fidelity()` in [fidelity.py](../src/quantum_simulator/quantum/fidelity.py), `CompareStatesDialog` in [result_tools.py](../src/quantum_simulator/gui/result_tools.py) · [pure and mixed fidelity](../tests/test_results.md#test_fidelity), [mixed-state fidelity](../tests/test_results.md#test_fidelity_of_noncommuting_mixed_states), [comparison dialog](../tests/test_results.md#test_compare_with_imported_circuits), [measurement and comparison workflows](../tests/application/window/test_results.py)
 
 #### Check your own code with the following:
 
@@ -79,18 +79,18 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 #### 1. Interactive circuit GUI and debugger
 
-- ✅ Package the simulator as a desktop or web application with a graphical user interface · [Python desktop app](../README.md#desktop-app)
-- ✅ Allow the user to create and edit circuits, configure operations and run simulations using buttons and drag-and-drop interactions · [drag-and-drop Bell circuit test](../tests/test_results.md#test_drag_bell_pair_after_removing_a_gate)
-- ✅ Represent circuits, state amplitudes, qubit states and measurement results visually
-- ✅ Implement a circuit debugger that allows the user to step through operations and inspect intermediate states · [debug mode](../README.md#circuit-debugger)
-- ⚪ Allow the debugger to record measurement outcomes, reproduce runs and evaluate user-defined assertions
+- ✅ Package the simulator as a desktop or web application with a graphical user interface · [Python desktop app](../README.md#desktop-app) · [desktop entry point](../src/quantum_simulator/__main__.py), [desktop workflows](../tests/application/window/test_window.py)
+- ✅ Allow the user to create and edit circuits, configure operations and run simulations using buttons and drag-and-drop interactions · [drag-and-drop Bell circuit test](../tests/test_results.md#test_drag_bell_pair_after_removing_a_gate) · [EditorSession](../src/quantum_simulator/application/editor.py), [CircuitView](../src/quantum_simulator/gui/circuit_view.py), [editing workflows](../tests/application/window/test_editing.py), [editor state](../tests/application/test_editor.py), [custom gates](../tests/application/window/test_custom_gates.py)
+- ✅ Represent circuits, state amplitudes, qubit states and measurement results visually · [OutcomesTable](../src/quantum_simulator/gui/outcomes_table.py), [wire results](../src/quantum_simulator/gui/circuit_view.py), [BlochSphere](../src/quantum_simulator/gui/bloch_sphere.py), [canvas tests](../tests/application/test_circuit_view.py), [measurement labels](../tests/application/test_result_labels.py), [results workflows](../tests/application/window/test_results.py)
+- ✅ Implement a circuit debugger that allows the user to step through operations and inspect intermediate states · [debug mode](../README.md#circuit-debugger) · [DebugSession](../src/quantum_simulator/application/debugger.py), [DebugDialog](../src/quantum_simulator/gui/debug_dialog.py), [debugger workflows](../tests/application/window/test_debugger.py)
+- ⚪ Allow the debugger to record measurement outcomes, reproduce runs and evaluate user-defined assertions · Measurement replay is implemented in [DebugSession](../src/quantum_simulator/application/debugger.py) and checked by [paused measurement replay](../tests/test_results.md#test_measure_paused_editor_state). User-defined assertions are pending.
 
 #### 2. Integrations
 
-- ✅ Implement circuit export to at least three of the following: Qiskit, TKET, Cirq, Q#, PyQuil · [script test](../tests/test_results.md#test_scripts_build_each_circuit)
-- ✅ Allow circuits to be executed using each of the integrated tools and display the returned results · [agreement test](../tests/test_results.md#test_named_circuits_match)
-- ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware · `IbmAccount` and `remember_account()` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), account fields in [ibm_dialog.py](../src/quantum_simulator/gui/ibm_dialog.py), [Run on Real Quantum Devices > IBM Quantum](../README.md#ibm-quantum-hardware), live check pending
-- ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results · `IbmConnection` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), [mock workflow test](../tests/application/test_window.py), live check pending
+- ✅ Implement circuit export to at least three of the following: Qiskit, TKET, Cirq, Q#, PyQuil · [script test](../tests/test_results.md#test_scripts_build_each_circuit) · [script generation](../src/quantum_simulator/integrations/adapters/python_source.py), [SDK export tests](../tests/backends/test_python_export.py)
+- ✅ Allow circuits to be executed using each of the integrated tools and display the returned results · [agreement test](../tests/test_results.md#test_named_circuits_match) · [run_on](../src/quantum_simulator/simulation/simulators.py), [compare_backends](../src/quantum_simulator/application/backend_comparison.py), [SDK agreement](../tests/backends/test_simulator_agreement.py), [comparison results](../tests/backends/test_backend_comparison.py), [backend workflows](../tests/application/window/test_backends.py), [SDK adapters](../src/quantum_simulator/integrations/adapters/)
+- ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware · `IbmAccount` and `remember_account()` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), account fields in [ibm_dialog.py](../src/quantum_simulator/gui/ibm_dialog.py), [Run on Real Quantum Devices > IBM Quantum](../README.md#ibm-quantum-hardware), live check pending · [credential-store test](../tests/test_results.md#test_api_key_stays_in_the_credential_store)
+- ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results · `IbmConnection` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), [mock workflow test](../tests/application/window/test_ibm.py), live check pending
 
 OpenQASM: https://arxiv.org/abs/1707.03429
 

@@ -27,12 +27,8 @@ def prepare_state(circuit: Circuit, settings: RunSettings | None = None) -> Simu
 def apply_gates(
     state: SimulatedState, circuit: Circuit, p: float = 0, idle_noise: bool = False
 ) -> Iterator[tuple[PlacedGate, dict[int, str]]]:
-    """Apply the circuit's gates in execution order, yielding each placed gate after it runs with the flips after it.
-
-    A gate from a circuit or a controlled gate runs as its smaller matrices, but still counts as one
-    gate, so flip noise with probability p follows it once. The noise reaches every qubit, or only
-    the gate's wires when idle_noise is off. The flips map each flipped wire to X, Z or XZ. A density
-    matrix applies the average of every flip instead, so it reports none.
+    """Yield each placed gate and its drawn flips. Noise follows the complete placement,
+    including all operations inside a custom gate. Density evolution reports no drawn flips.
     """
     library = circuit.gate_library()
     for gate in circuit.execution_order():

@@ -16,6 +16,7 @@ def bloch_vector(state: "SimulatedState", wire: int) -> tuple[float, float, floa
 
 def coordinates(matrix: NDArray[np.complex128]) -> tuple[float, float, float]:
     """Return the X, Y and Z expectation values of a single-qubit density matrix."""
+    # rho = (I + xX + yY + zZ)/2 gives rho[0,1] = (x - iy)/2.
     coherence = matrix[0, 1]
     return (
         float(2 * coherence.real),

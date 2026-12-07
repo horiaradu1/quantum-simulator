@@ -17,7 +17,7 @@ from .shots import ShotResult
 
 
 class Action(Enum):
-    """Something done with a circuit or its result besides running it."""
+    """Optional operations a backend can provide in addition to circuit execution."""
 
     MEASURE = auto()
     SHOTS = auto()
@@ -33,10 +33,8 @@ _UNSUPPORTED_NOTES = {
 
 @dataclass(frozen=True)
 class Simulator:
-    """A simulator's name, the run options and actions it supports, and the adapter and package it needs.
-
-    description tells the user what a run supports once the settings fit. With noise_needs_density,
-    a noisy Run needs a density matrix, while noisy shots work in either simulation.
+    """Backend capabilities and SDK requirements. noise_needs_density restricts noisy state inspection.
+    Shot batches can still use state-vector trajectories.
     """
 
     name: str
@@ -50,7 +48,7 @@ class Simulator:
 
     @property
     def available(self) -> bool:
-        """Whether the package it needs is installed. Finding a package does not import it, so this stays fast."""
+        """Whether the required SDK package can be found."""
         try:
             return self.package is None or find_spec(self.package) is not None
         except ModuleNotFoundError:
@@ -105,15 +103,14 @@ PYTHON_EXPORT_SIMULATORS = tuple(simulator for simulator in EXTERNAL_SIMULATORS 
 
 @dataclass(frozen=True)
 class RunCheck:
-    """Whether a simulator can run with the chosen settings, and a message that says so or how to fix it."""
+    """Run availability and the message shown for the selected settings."""
 
     can_run: bool
     message: str
 
 
 def check_run(simulator: Simulator, settings: RunSettings, debug: bool = False) -> RunCheck:
-    """Check a run before it starts. Displays required actions for it to work.
-    """
+    """Return the backend's capabilities or the changes needed to run this circuit configuration."""
     if not simulator.available:
         return RunCheck(
             False,
@@ -135,7 +132,6 @@ def check_run(simulator: Simulator, settings: RunSettings, debug: bool = False) 
 
 
 def _join(changes: list[str]) -> str:
-    """Join changes as a list, such as "a, b and c"."""
     if len(changes) == 1:
         return changes[0]
     return f"{', '.join(changes[:-1])} and {changes[-1]}"

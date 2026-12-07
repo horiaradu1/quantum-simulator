@@ -11,7 +11,7 @@ DATA_DIRECTORY = Path("data")
 
 
 def read_json(path: Traversable) -> object:
-    """Read a JSON file. Raise ValueError with a readable message if it cannot be read."""
+    """Decode a UTF-8 JSON file, reporting read and syntax errors as ValueError."""
     text = read_text(path)
     try:
         return json.loads(text)

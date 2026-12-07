@@ -11,13 +11,7 @@ _DRAWN_SEED_LIMIT = 1_000_000
 
 @dataclass(frozen=True)
 class RunSettings:
-    """Options for circuit execution and measurement. The defaults give an ideal state-vector run.
-
-    With p above 0, after each placed gate its participating qubits get a bit flip and then a phase flip, each
-    with probability p. With idle_noise on, idle qubits get them too. A state-vector run
-    draws one random outcome of that noise, and a density-matrix run gives the exact average.
-    Measuring the result uses basis.
-    """
+    """Circuit noise, state representation and measurement defaults for a run."""
 
     seed: int | None = None
     p: float = 0
@@ -37,20 +31,18 @@ class RunSettings:
 
     @classmethod
     def from_dict(cls, settings: object) -> "RunSettings":
-        """Read optional run settings from a document."""
         from ..serialization.settings_document import settings_from_dict
 
         return settings_from_dict(settings, settings_class=cls)
 
     def to_dict(self) -> dict:
-        """Write these run settings as a dictionary."""
         from ..serialization.settings_document import settings_to_dict
 
         return settings_to_dict(self)
 
 
 def with_drawn_seed(settings: RunSettings) -> RunSettings:
-    """Return settings with a seed, drawing one if none is set, so the run they start can be replayed."""
+    """Supply a replayable seed when the caller leaves it empty."""
     if settings.seed is not None:
         return settings
     return replace(settings, seed=random.randrange(_DRAWN_SEED_LIMIT))

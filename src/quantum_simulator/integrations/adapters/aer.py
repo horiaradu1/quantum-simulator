@@ -15,10 +15,8 @@ from .qiskit import append_instruction, to_qiskit
 
 
 def noisy_circuit(circuit: Circuit, p: float, idle_noise: bool) -> QuantumCircuit:
-    """Convert the circuit as the Qiskit adapter does, adding a bit flip and then a phase flip after each placed gate.
-
-    Each flip happens with probability p on the gate's wires, or on every wire with idle_noise.
-    A custom or controlled gate becomes several instructions but still gets the noise once.
+    """Append independent X and Z errors once per placement, including composite gates.
+    Use the placement's wires unless idle_noise selects the whole register.
     """
     converted = QuantumCircuit(circuit.qubits)
     flips = [pauli_error([(pauli, p), ("I", 1 - p)]) for pauli in ("X", "Z")] if p > 0 else []

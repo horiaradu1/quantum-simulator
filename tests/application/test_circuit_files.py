@@ -109,7 +109,7 @@ class TestCircuitFiles(unittest.TestCase):
                 assert_allclose(other.library.matrix(gate_id), session.library.matrix(gate_id), atol=1e-12)
 
     def test_circuits_a_file_would_reject_cannot_be_built(self):
-        """Every rule checked when opening a file is checked when building a circuit, so it cannot be saved."""
+        """Circuit construction rejects invalid wires, gate references and rotation angles before saving."""
         invalid = {
             "unknown gate": lambda: Circuit(1, "0", (PlacedGate(0, "FOO", (0,)),)),
             "CNOT on one wire": lambda: Circuit(2, "00", (PlacedGate(0, "CNOT", (0,)),)),

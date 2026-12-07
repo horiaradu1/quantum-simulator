@@ -76,11 +76,8 @@ def wire_measurement_labels(measurement: RecordedMeasurement | None) -> dict[int
 
 
 def describe_outcome(wires: Sequence[int], bits: str, basis: Basis, n_qubits: int) -> str:
-    """Describe a measurement outcome briefly. No wires means every wire, in order.
-
-    Measuring every wire leaves a basis state, shown as a ket such as |10>, or |+-> in the +/- basis.
-    A few wires are named, such as q0 = 1 | q2 = 0. More are listed as ranges, such as q0-q3, q5 = 10010.
-    In the +/- basis each outcome reads + or -, so the description keeps the basis.
+    """Display a full-register outcome as a ket and a partial outcome with its wire labels.
+    Empty wires select the whole register. Hadamard outcomes use + and -.
     """
     every_wire = tuple(range(n_qubits))
     wires = tuple(wires) or every_wire

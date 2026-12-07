@@ -13,7 +13,7 @@ class TestCircuitResults(unittest.TestCase):
     """Verify Bell-state output and a phase-sensitive four-qubit circuit."""
 
     def test_results_for_bell_state(self):
-        """Bell-state results."""
+        """The Bell circuit gives |00> and |11> equal positive amplitudes and probability 1/2 each."""
         state = QuantumState(2)
         state.apply_gate("H", 0)
         state.apply_gate("CNOT", 0, 1)
@@ -27,7 +27,7 @@ class TestCircuitResults(unittest.TestCase):
         assert_allclose([row.probability for row in outcomes], [0.5, 0, 0, 0.5])
 
     def test_results_for_four_qubit_circuit(self):
-        """Four-qubit circuit results."""
+        """The four-qubit circuit reproduces the expected complex amplitudes and joint probabilities."""
         state = QuantumState(4)
         state.initialize("0110")
         operations = (

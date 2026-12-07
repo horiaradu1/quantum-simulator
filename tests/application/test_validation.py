@@ -44,7 +44,7 @@ class TestInputValidation(unittest.TestCase):
                 assert_array_equal(state.amplitudes, [0, 1, 0, 0])
 
     def test_invalid_initialization(self):
-        """Invalid qubit counts and bits."""
+        """Invalid register sizes are rejected, and invalid input bits preserve the previous state."""
         for count in (0, -1, 2.5):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 QuantumState(count)

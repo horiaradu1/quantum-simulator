@@ -9,10 +9,8 @@ from ..simulation.settings import RunSettings
 
 
 def state_to_dict(state: SimulatedState) -> dict:
-    """List every basis state with its probability, plus its amplitude as [real, imaginary] for a state vector.
-
-    A density matrix has no amplitudes, so its document gives the full matrix instead, with each entry
-    as [real, imaginary].
+    """Encode joint probabilities and either the state vector's amplitudes or the full density matrix.
+    Each complex entry is stored as a [real, imaginary] pair.
     """
     header = {"qubits": state.n_qubits}
     if state.measurement_basis != "computational":

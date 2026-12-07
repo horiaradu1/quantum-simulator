@@ -10,6 +10,7 @@ SURFACE = "#ffffff"
 WINDOW_STYLE = f"""
 QMainWindow {{ background: #f2eff9; }}
 QWidget {{ color: {INK}; }}
+QToolTip {{ font-size: 15pt; color: #201b2d; background: #fffdf5; border: 1px solid #574bad; padding: 5px; }}
 QMenuBar {{ background: #f2eff9; padding: 2px 6px; }}
 QMenuBar::item {{ background: transparent; padding: 4px 10px; border-radius: 4px; }}
 QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {LAVENDER}; color: #382967; }}
@@ -19,6 +20,7 @@ QMenu::item:selected {{ background: {LAVENDER}; color: #382967; }}
 QFrame#panel {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QLabel#sectionTitle {{ color: #382967; font-size: 17px; font-weight: 700; }}
 QLabel#hint {{ color: #60576f; }}
+QLabel#resultSummary {{ color: #382967; font-size: 22px; font-weight: 700; }}
 QPushButton {{
     background: {SURFACE}; border: 1px solid #c8bedf; border-radius: 5px;
     min-height: 28px; padding: 0 10px; font-weight: 600;

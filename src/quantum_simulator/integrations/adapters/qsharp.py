@@ -14,7 +14,7 @@ from . import python_source
 from .instructions import Instruction, circuit_steps
 
 OPERATION_NAME = "QuikQuakCircuit"
-# Editor gate ID: the Q# operation, and how many of the editor gate's wires are its controls.
+# The count gives the leading wires supplied as extra controls around the SDK's named gate.
 _OPERATIONS = {
     "H": ("H", 0),
     "X": ("X", 0),
@@ -71,7 +71,7 @@ def final_state(circuit: Circuit) -> NDArray[np.complex128]:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a Python script that compiles the Q# operation, keeps its circuit diagram, then runs it from editable zero bits."""
+    """Export the Q# operation with Python code to draw it and run it from editable initial bits."""
     new_interpreter = ["qsharp.init()"]
     compile_operation = ['qsharp.eval("""', *program(circuit).splitlines(), '""")']
     diagram = [f'diagram = qsharp.circuit("{{ use qs = Qubit[{circuit.qubits}]; {OPERATION_NAME}(qs); }}")']

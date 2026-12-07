@@ -14,7 +14,7 @@ _SHARED_CIRCUITS = files("quantum_simulator") / "resources" / "circuits"
 
 
 def save_circuit(path: Path, circuit: Circuit, settings: RunSettings | None = None) -> None:
-    """Write a circuit file with every custom gate it uses, and any run settings apart from the columns."""
+    """Save the circuit with its gate definitions and optional run settings."""
     document = circuit_to_dict(circuit)
     if settings is not None:
         document["settings"] = settings_to_dict(settings)

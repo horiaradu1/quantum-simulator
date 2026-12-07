@@ -34,7 +34,7 @@ def _operation_to_dict(operation: GateOperation) -> dict:
 
 
 def definition_from_dict(document: object) -> GateDefinition:
-    """Read one gate definition. Raise ValueError with a readable message if it is invalid."""
+    """Decode a custom gate and check its declared wire count against the definition."""
     if not isinstance(document, dict):
         raise ValueError("Each gate definition must be an object.")
     gate_id = document.get("id")

@@ -1,4 +1,4 @@
-"""Circuits that expose wire-order, phase and custom-gate mistakes when a simulator runs them, and a state check."""
+"""Reference circuits and amplitude comparisons for backend agreement tests."""
 
 import random
 from math import pi
@@ -31,7 +31,7 @@ ASYMMETRIC_WIRES = Circuit(3, "100", (
     PlacedGate(2, "T", (2,)),
 ))
 
-# Rotations and controlled phases whose relative phases equal probabilities would not reveal.
+# Comparing complex amplitudes catches relative phase errors that leave the probabilities unchanged.
 RELATIVE_PHASE = Circuit(2, "01", (
     PlacedGate(0, "RY", (0,), pi / 3),
     PlacedGate(0, "RX", (1,), -3 * pi / 4),

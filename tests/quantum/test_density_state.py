@@ -19,6 +19,59 @@ def bell_pair(seed=None):
 class TestDensityState(unittest.TestCase):
     """Check density matrices against the state vectors they describe."""
 
+    def test_controlled_gate_matches_kronecker_product(self):
+        """A Y on q0 controlled by q2 acts on both amplitudes and off-diagonal coherences."""
+        identity = np.eye(2)
+        pauli_y = np.array([
+            [0, -1j],
+            [1j, 0],
+        ])
+        control_zero = np.kron(np.kron(identity, identity), np.diag([1, 0]))
+        control_one = np.kron(np.kron(pauli_y, identity), np.diag([0, 1]))
+        full_gate = control_zero + control_one
+
+        amplitudes = np.arange(1, 9) + 1j * np.arange(8, 0, -1)
+        amplitudes /= np.linalg.norm(amplitudes)
+        vector = QuantumState.from_amplitudes(amplitudes)
+        vector.apply_gate("Y", 0, controls=(2,))
+        assert_allclose(vector.amplitudes, full_gate @ amplitudes)
+
+        rho = 0.6 * np.outer(amplitudes, amplitudes.conj()) + 0.4 * np.eye(8) / 8
+        density = DensityMatrixState.from_matrix(rho)
+        density.apply_gate("Y", 0, controls=(2,))
+        assert_allclose(density.density_matrix(), full_gate @ rho @ full_gate.conj().T)
+
+    def test_partial_trace_with_reordered_wires(self):
+        """Tracing out q1 sums its two diagonal blocks in the requested q2, q0 order."""
+        amplitudes = np.array([1, 2j, 3j, 4, 5j, 6, 7, 8j])
+        amplitudes /= np.linalg.norm(amplitudes)
+        rho = np.outer(amplitudes, amplitudes.conj())
+        # In q2,q0 order (00, 01, 10, 11), these are the register indices for each q1.
+        q1_zero = [0, 4, 1, 5]
+        q1_one = [2, 6, 3, 7]
+        expected = rho[np.ix_(q1_zero, q1_zero)] + rho[np.ix_(q1_one, q1_one)]
+        density = DensityMatrixState.from_matrix(rho)
+        assert_allclose(density.density_matrix(2, 0), expected)
+        assert_allclose(density.probabilities_of(2, 0), expected.diagonal().real)
+
+    def test_kraus_channel_on_one_bell_wire(self):
+        """Damping q1 transfers population from |11> to |10> and reduces Bell coherence."""
+        p = 0.36
+        no_decay = np.diag([1, sqrt(1 - p)])
+        decay = np.array([
+            [0, sqrt(p)],
+            [0,       0],
+        ])
+        state = bell_pair()
+        state.apply_channel([no_decay, decay], 1)
+        expected = np.array([
+            [1,           0, 0, sqrt(1 - p)],
+            [0,           0, 0,           0],
+            [0,           0, p,           0],
+            [sqrt(1 - p), 0, 0,       1 - p],
+        ]) / 2
+        assert_allclose(state.density_matrix(), expected, atol=1e-12)
+
     def test_gates_match_the_state_vector(self):
         """Gates on reversed, non-adjacent and controlled wires give |psi><psi| of the same state vector."""
         operations = (
@@ -81,3 +134,16 @@ class TestDensityState(unittest.TestCase):
         self.assertAlmostEqual(zero.fidelity([0, 1]), 0)
         self.assertAlmostEqual(zero.fidelity(np.array([1, 1]) / sqrt(2)), 0.5)
         self.assertAlmostEqual(zero.fidelity(np.eye(2) / 2), 0.5)
+
+    def test_fidelity_of_noncommuting_mixed_states(self):
+        """Two mixed qubits obey F = Tr(rho sigma) + 2 sqrt(det(rho) det(sigma))."""
+        rho = np.array([
+            [0.5, 0.3],
+            [0.3, 0.5],
+        ])
+        sigma = np.array([
+            [0.5, -0.3j],
+            [0.3j,  0.5],
+        ])
+        # Tr(rho sigma) = 0.5 and both determinants are 0.16.
+        self.assertAlmostEqual(DensityMatrixState.from_matrix(rho).fidelity(sigma), 0.82)

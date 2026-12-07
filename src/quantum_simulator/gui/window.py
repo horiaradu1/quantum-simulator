@@ -1,7 +1,7 @@
-"""Connect the desktop circuit editor to the simulator. Run main() to open the window."""
+"""Connect the desktop circuit editor to simulation, file handling and result inspection."""
 
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import replace
 from functools import partial
 from importlib.resources import files
@@ -55,7 +55,6 @@ from ..circuits.gate_library import (
     NameClash,
     outermost_gates,
 )
-from ..integrations.qasm_file import export_qasm
 from ..integrations.qasm_import import import_qasm
 from ..quantum import SimulatedState
 from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
@@ -63,16 +62,13 @@ from ..quantum.state import MAX_STATE_QUBITS
 from ..serialization.circuit_file import load_circuit, save_circuit, shared_circuits
 from ..serialization.gate_file import export_gates, load_gates, save_gates
 from ..serialization.json_file import DATA_DIRECTORY
-from ..serialization.text_file import write_text
 from ..simulation.simulators import (
     PYTHON_EXPORT_SIMULATORS,
     QUIKQUAK,
     SIMULATORS,
     Action,
     Simulator,
-    adapter,
     check_run,
-    check_size,
 )
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .backend_comparison_dialog import BackendComparisonDialog
@@ -80,6 +76,7 @@ from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .circuit_view import CircuitView
 from .debug_dialog import DebugDialog
+from .export_dialogs import save_ibm_script, save_qasm, save_sdk_script
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
 from .gate_button import GateButton
@@ -123,7 +120,7 @@ def _section_title(text: str) -> QLabel:
 
 
 def _angle_text(angle: float) -> str:
-    """Text for an angle."""
+    """Prefill the angle editor with an expression that parses back to the stored radians."""
     text = format_angle(angle, explicit_product=True)
     try:
         if parse_angle(text) == angle:
@@ -134,7 +131,6 @@ def _angle_text(angle: float) -> str:
 
 
 def _existing_folder(folder: Path) -> str:
-    """Where a file dialog starts: the folder if it exists."""
     return str(folder) if folder.is_dir() else ""
 
 
@@ -382,7 +378,6 @@ class SimulatorWindow(QMainWindow):
         return controls
 
     def _build_run_settings_row(self) -> QHBoxLayout:
-        """Choose how Run simulates. These choices and the measure basis are saved with the circuit."""
         controls = QHBoxLayout()
         controls.setSpacing(10)
 
@@ -433,30 +428,20 @@ class SimulatorWindow(QMainWindow):
 
     def _build_gate_palette(self) -> QHBoxLayout:
         palette = QHBoxLayout()
-        palette.setSpacing(6)
-        title = _section_title("Gates")
-        palette.addWidget(title, 0, Qt.AlignmentFlag.AlignTop)
-        palette.addSpacing(6)
-
-        self._gate_button_layout = FlowLayout()
-        self._gate_button_layout.setSpacing(6)
+        self._gate_layouts = {}
+        for group in ("Single-qubit", "Multi-qubit", "Custom"):
+            column = QVBoxLayout()
+            column.addWidget(_section_title(group))
+            buttons = FlowLayout()
+            buttons.setSpacing(6)
+            column.addLayout(buttons)
+            column.addStretch()
+            palette.addLayout(column, 1)
+            self._gate_layouts[group] = buttons
         self._gate_button_group = QButtonGroup(self)
         self.gate_buttons: dict[str, GateButton] = {}
-        self._add_missing_gate_buttons()
-        self.gate_buttons[self.session.selected_gate].setChecked(True)
-        palette.addLayout(self._gate_button_layout, 1)
+        self._update_gate_buttons()
         return palette
-
-    def _add_missing_gate_buttons(self) -> None:
-        for gate_id in self.session.library.gate_ids():
-            if gate_id in self.gate_buttons:
-                continue
-            button = GateButton(gate_id, self.session.library.spec(gate_id).label)
-            button.setCheckable(True)
-            button.clicked.connect(partial(self._select_gate, gate_id))
-            self._gate_button_group.addButton(button)
-            self._gate_button_layout.addWidget(button)
-            self.gate_buttons[gate_id] = button
 
     def _build_circuit(self) -> QFrame:
         frame, layout = _panel()
@@ -503,10 +488,6 @@ class SimulatorWindow(QMainWindow):
         self.result_source.setAccessibleName("Result source")
         heading.addWidget(self.result_source)
         heading.addStretch()
-        self.result_summary = QLabel()
-        self.result_summary.setObjectName("hint")
-        heading.addWidget(self.result_summary)
-        layout.addLayout(heading)
 
         tools = QHBoxLayout()
         self.matrix_button = QPushButton("Density matrix")
@@ -519,7 +500,18 @@ class SimulatorWindow(QMainWindow):
         for button in (self.matrix_button, self.compare_button, self.shot_plots_button):
             tools.addWidget(button)
         tools.addStretch()
-        layout.addLayout(tools)
+
+        heading_and_tools = QVBoxLayout()
+        heading_and_tools.addLayout(heading)
+        heading_and_tools.addLayout(tools)
+        self.result_summary = QLabel()
+        self.result_summary.setObjectName("resultSummary")
+        self.result_summary.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.result_summary.setWordWrap(True)
+        top = QHBoxLayout()
+        top.addLayout(heading_and_tools)
+        top.addWidget(self.result_summary, 1)
+        layout.addLayout(top)
         self.results_table = OutcomesTable()
         self.bloch_sphere = BlochSphere()
         self.result_tabs = QTabWidget()
@@ -641,7 +633,19 @@ class SimulatorWindow(QMainWindow):
             self.measure_basis.setCurrentIndex(self.measure_basis.findData(settings.basis))
 
     def _update_gate_buttons(self) -> None:
-        for gate_id, button in self.gate_buttons.items():
+        for gate_id in self.session.library.gate_ids():
+            button = self.gate_buttons.get(gate_id)
+            if button is None:
+                spec = self.session.library.spec(gate_id)
+                button = GateButton(gate_id, spec.label)
+                button.setCheckable(True)
+                button.clicked.connect(partial(self._select_gate, gate_id))
+                self._gate_button_group.addButton(button)
+                group = "Custom"
+                if self.session.library.is_builtin(gate_id):
+                    group = "Single-qubit" if spec.wire_count == 1 else "Multi-qubit"
+                self._gate_layouts[group].addWidget(button)
+                self.gate_buttons[gate_id] = button
             button.setEnabled(self.session.can_place(gate_id))
         self.gate_buttons[self.session.selected_gate].setChecked(True)
 
@@ -697,83 +701,23 @@ class SimulatorWindow(QMainWindow):
             return None
         return self.session.circuit(self.initial_state.text())
 
-    def _choose_export_path(self, title: str, file_filter: str, suffix: str, file_name: str, folder: Path) -> Path | None:
-        """Ask where to save an export, starting in folder."""
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-            directory = str(folder)
-        except OSError:
-            directory = ""
-
-        dialog = QFileDialog(self, title, directory, file_filter)
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix(suffix)
-        dialog.selectFile(file_name)
-        filename = dialog.selectedFiles()[0] if dialog.exec() else ""
-        dialog.deleteLater()
-        return Path(filename) if filename else None
-
     def _export_qasm(self) -> None:
         title = "Export OpenQASM 3"
         circuit = self._editor_circuit(title, "exporting")
-        if circuit is None:
-            return
-        file_name = f"{self._circuit_name}.qasm"
-        path = self._choose_export_path(title, "OpenQASM files (*.qasm)", "qasm", file_name, self.saved_exports)
-        if path is None:
-            return
-        try:
-            export_qasm(path, circuit)
-        except (OSError, ValueError) as error:
-            QMessageBox.warning(self, title, str(error))
+        if circuit is not None:
+            save_qasm(self, circuit, self.saved_exports / f"{self._circuit_name}.qasm")
 
     def _export_python(self, simulator: Simulator) -> None:
-        """Write a script that builds the circuit gate by gate with the simulator's SDK."""
         title = f"Export Python for {simulator.name}"
         circuit = self._editor_circuit(title, "exporting")
-        if circuit is None:
-            return
-        try:
-            check_size(circuit)
-        except ValueError as error:
-            QMessageBox.warning(self, title, str(error))
-            return
-        file_name = f"{self._circuit_name}_{simulator.adapter}.py"
-        path = self._choose_export_path(title, "Python files (*.py)", "py", file_name, self.saved_exports)
-        if path is not None:
-            self._write_script(title, path, lambda: adapter(simulator).script(circuit, self._circuit_name))
+        if circuit is not None:
+            save_sdk_script(self, circuit, self._circuit_name, simulator, self.saved_exports)
 
     def _export_ibm_python(self) -> None:
-        """Write a script that runs the measured circuit on local Aer, or on IBM hardware with RUN_ON_HARDWARE."""
         title = "Export Python for Qiskit Aer / IBM"
         circuit = self._editor_circuit(title, "exporting")
-        if circuit is None:
-            return
-        file_name = f"{self._circuit_name}_ibm.py"
-        path = self._choose_export_path(title, "Python files (*.py)", "py", file_name, self.saved_hardware_exports)
-        if path is None:
-            return
-
-        def source() -> str:
-            # Imported here, like the IBM dialog, so the window starts without the IBM SDK.
-            from ..integrations.hardware.ibm import DEFAULT_SHOTS, run_script
-
-            return run_script(circuit, None, DEFAULT_SHOTS)
-
-        self._write_script(title, path, source)
-
-    def _write_script(self, title: str, path: Path, source: Callable[[], str]) -> None:
-        failure = None
-        # The first export with an SDK imports it, which takes a few seconds.
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            write_text(path, source())
-        except (ImportError, OSError, ValueError) as error:
-            failure = str(error)
-        finally:
-            QApplication.restoreOverrideCursor()
-        if failure is not None:
-            QMessageBox.warning(self, title, failure)
+        if circuit is not None:
+            save_ibm_script(self, circuit, self.saved_hardware_exports / f"{self._circuit_name}_ibm.py")
 
     def _import_qasm(self) -> None:
         """Replace the open circuit with an OpenQASM 3 program, once the whole program has been read."""
@@ -873,19 +817,16 @@ class SimulatorWindow(QMainWindow):
         with QSignalBlocker(self.initial_state), QSignalBlocker(self.initial_state.lineEdit()):
             self.initial_state.set_qubit_count(self.session.qubits)
             self.initial_state.setValue(initial_value)
-        # An open gate keeps its wire count, so every use of it still fits.
         self.qubit_count.setEnabled(self.session.open_gate is None)
         self.circuit_view.clear_wire_selection()
         self._show_run_settings()
         self.last_seed_label.clear()
         self._show_title()
-        self._add_missing_gate_buttons()
         self._update_gate_buttons()
         self._refresh_circuit()
         self._invalidate_results()
 
     def _show_title(self) -> None:
-        """Name what is open in the heading, such as Circuit: test or Gate: Inner."""
         if self.session.open_gate is None:
             self.circuit_title.setText(f"Circuit: {self._circuit_name}")
         else:
@@ -928,10 +869,8 @@ class SimulatorWindow(QMainWindow):
             self._open_gate_file(Path(path))
 
     def _open_gate_file(self, path: Path) -> None:
-        """Add a gate file's gates to the palette, and open its gate from a circuit for editing if it has one.
-
-        Nothing changes until every name clash is settled and, when a gate will replace the open
-        document, the user agrees to leave it.
+        """Import the file's definitions and offer an outermost circuit gate for editing.
+        Resolve name clashes and any unsaved edits before replacing the document.
         """
         try:
             definitions = load_gates(path)
@@ -954,7 +893,6 @@ class SimulatorWindow(QMainWindow):
 
         self.session.apply_import(gate_import)
         self.session.record_file(path, definitions)
-        self._add_missing_gate_buttons()
         self._update_gate_buttons()
         if gate_id is None:
             QMessageBox.information(
@@ -1007,11 +945,7 @@ class SimulatorWindow(QMainWindow):
         return True
 
     def _save_gate_file(self, library: GateLibrary, gate_id: str) -> tuple[GateDefinition, ...] | None:
-        """Ask where to save a gate, then write it with every custom gate it uses.
-
-        Return the definitions written, or None if the user cancels or the write fails.
-        The file dialog asks before replacing an existing file.
-        """
+        """Save the gate and its dependencies. Return the written definitions, or None on cancellation or failure."""
         try:
             self.saved_gates.mkdir(parents=True, exist_ok=True)
         except OSError as error:
@@ -1081,7 +1015,7 @@ class SimulatorWindow(QMainWindow):
     def _remove_gate_button(self, gate_id: str) -> None:
         button = self.gate_buttons.pop(gate_id)
         self._gate_button_group.removeButton(button)
-        self._gate_button_layout.removeWidget(button)
+        self._gate_layouts["Custom"].removeWidget(button)
         button.hide()
         button.deleteLater()
         self._update_gate_buttons()
@@ -1089,7 +1023,6 @@ class SimulatorWindow(QMainWindow):
 
     def _add_definition(self, definition: GateDefinition) -> None:
         self.session.add_gate(definition)
-        self._add_missing_gate_buttons()
         self._update_gate_buttons()
         if self.session.can_place(definition.gate_id):
             self._select_gate(definition.gate_id)
@@ -1483,7 +1416,6 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(_APP_NAME)
     app.setWindowIcon(QIcon(str(_DUCK_PATH)))
-    # TODO Check whether the system is in dark mode and use that instead of forcing light mode. Or put a toggle, or choose another scheme
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     font = app.font()
     font.setPointSize(10)

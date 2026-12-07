@@ -2,6 +2,10 @@
 
 ## 2026-12-07
 
+- Code and comments improvements
+
+## 2026-12-07
+
 - Run circuits on IBM quantum devices and reopen jobs by ID.
 - Add Qiskit Aer, with noise.
 - Compare backends includes Aer's noisy density matrix.

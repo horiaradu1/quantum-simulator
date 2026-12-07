@@ -1,7 +1,4 @@
-"""Serve circuit simulations over HTTP.
-
-Start it with `python -m quantum_simulator.server`, then POST a circuit document to /simulate.
-"""
+"""HTTP endpoints for running circuits and measuring serialized results."""
 
 import argparse
 import json

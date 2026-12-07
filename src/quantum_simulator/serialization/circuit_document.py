@@ -24,7 +24,7 @@ def circuit_to_dict(circuit: Circuit) -> dict:
 
 
 def circuit_from_dict(document: object, *, circuit_class: type[Circuit] = Circuit) -> Circuit:
-    """Read a circuit document. Raise ValueError with a readable message if it is invalid."""
+    """Restore placements by column, including trailing empty columns."""
     if not isinstance(document, dict) or document.get("kind") != "circuit":
         raise ValueError('Expected a circuit document with "kind": "circuit".')
 

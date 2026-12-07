@@ -29,7 +29,7 @@ _SHOWN_PROBABILITY = 1e-24
 _PHASE_TOLERANCE = 1e-9
 _CHECK_INTERVAL_MS = 50
 _STATE_VECTOR_HINT = "Amplitudes use q0 as the leftmost bit. A global phase difference still counts as a match."
-_DENSITY_HINT = "Columns show probabilities. Matches means the full state agrees with QuikQuak’s density matrix."
+_DENSITY_HINT = "Columns show probabilities. Matches means the full state agrees with QuikQuak's density matrix."
 
 
 def _result_text(result: BackendResult) -> str:

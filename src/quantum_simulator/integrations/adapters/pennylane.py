@@ -9,7 +9,7 @@ from . import python_source
 from .instructions import Instruction, circuit_instructions, circuit_steps
 
 _DEVICE = "lightning.qubit"
-# Editor gate ID: the PennyLane operation, and how many of the editor gate's wires are its controls.
+# The count gives the leading wires supplied as extra controls around the SDK's named gate.
 _OPERATIONS = {
     "H": ("Hadamard", 0),
     "X": ("PauliX", 0),
@@ -74,10 +74,7 @@ def _wire_list(wires: tuple[int, ...]) -> str:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a script whose function circuit applies the gates line by line. The QNode run_circuit runs it from editable zero bits.
-
-    The start state stays out of circuit, so drawing circuit shows only the gates.
-    """
+    """Export a drawable gate sequence and a QNode that prepares the editable input and returns the state."""
     steps = circuit_steps(circuit)
     gates = python_source.gate_lines(steps, _operation_source, indent="    ")
     device = [f'device = qml.device("{_DEVICE}", wires={circuit.qubits})']

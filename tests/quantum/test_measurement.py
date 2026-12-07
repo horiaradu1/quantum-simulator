@@ -47,7 +47,7 @@ class TestMeasurement(unittest.TestCase):
         self.assertEqual(vector.measure("hadamard"), "001")
 
     def test_computational_basis(self):
-        """Computational-basis measurement."""
+        """A computational-basis measurement collapses the state to the reported bit."""
         for bits in ("0", "1"):
             with self.subTest(basis=bits):
                 state = QuantumState(1)
@@ -104,7 +104,7 @@ class TestMeasurement(unittest.TestCase):
         assert_allclose(state.amplitudes, [0.6, 0.8j, 0, 0])
 
     def test_sampling_then_measurement(self):
-        """Five-qubit measurement collapse."""
+        """Sampling preserves both five-qubit branches until measurement selects one."""
         state = QuantumState(5, rng=np.random.default_rng(2026))
         state.initialize("01100")
         state.apply_gate("H", 0)

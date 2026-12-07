@@ -3,7 +3,7 @@
 An Introduction to Quantum Computing team project to build a quantum circuit simulator.
 
 - [Assignment PDF](docs/assignment/IQC_QuantumSimulatorTasks.pdf)
-- [Lab 2 reference materials](docs/references/README.md)
+- [Course reference materials](docs/references/README.md)
 
 ## Setup
 
@@ -26,7 +26,7 @@ Configurable limits in [quikquak.toml](quikquak.toml). The desktop app, Python A
 uv run --locked python -m quantum_simulator
 ```
 
-- Set the qubit count (up to 100) and initial bits. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
+- Set the qubit count (up to 100) and initial bits. Choose from the **Single-qubit**, **Multi-qubit** and **Custom** gate groups. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
 - **Rx**, **Ry** and **Rz** ask for an angle in radians before they are placed, such as `pi/2`, `-pi/4` or `0.5`, and show it under the gate. Cancel to place nothing. Double-click a placed rotation to change its angle. A controlled gate built on a rotation sets its angle when you create it.
 - Pick a **Simulator** beside **Run**. QuikQuak supports noise, measurement, shots and debugging. Qiskit, Cirq, PennyLane and Amazon Braket run ideal state vectors. TKET and Q# are WIP. **Qiskit Aer** also runs noise, as a density matrix or in **Simulation plots...**.
 - **Run** shows joint outcomes, and each wire's 0/1 probabilities at its end. **Measure all** measures every wire. To measure only some wires, click their names, such as `q2`, at the left of the circuit, or Tab to the circuit and use Up, Down and Space. The button then names them top to bottom, whatever the click order, such as **Measure q0, q2**, or counts them when the names do not fit. Its tooltip lists them. Click a selected name again to remove it. The selection lasts through Run and repeated measurements and resets on New or Open.
@@ -34,8 +34,8 @@ uv run --locked python -m quantum_simulator
 - Changes to the initial state, simulator, simulation mode, noise, or seed keep the previous output visible as **Last run**. A run that fails keeps it too. Adding or removing wires or gates clears the displayed output. **Run** shows the new output and enables **Measure**.
 - **Density matrix** displays complex entries for up to five qubits. Row <i| and column |j> hold <i|rho|j>. **Compare states...** shows the fidelity of two results. Each side can be the current result, the previous result or an imported circuit. The previous result is the one just before the latest Run or Measure: the last run before an edit, or the state before a measurement. After an edit, the current result is listed as **Last run** until the next run. An imported circuit runs once with its own initial bits, gates and settings and leaves the editor unchanged. Both results must have the same width.
 - Open **Results > Bloch sphere** and choose a qubit. Run and Measure refresh its reduced state. Starting with `00`, run with no gates, then add H on q0 and run, then add CNOT from q0 to q1 and run. The dot for q0 moves from the north pole to +X and then to the center.
-- **Simulation plots...** compares shot counts with exact probabilities when available. Choose a basis and run 1–1,000,000 shots. Reuse the displayed seed to repeat a batch. Outcomes beyond the 12 largest are grouped under **Other**.
-- **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (probability table, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
+- **Simulation plots...** compares shot counts with exact probabilities when available. Choose a basis and run 1-1,000,000 shots. Reuse the displayed seed to repeat a batch. Outcomes beyond the 12 largest are grouped under **Other**.
+- **Simulation** runs a state vector (amplitudes, up to 20 qubits) or a density matrix (populations and coherences, up to 10 qubits). Run reports a circuit that is too large for the chosen simulation.
 - **Noise p** gives each wire acted on by a gate a bit flip and then a phase flip after each gate, each with probability p. Select **Apply noise to idle qubits** to include every wire. A state vector shows one random noisy run: the circuit marks each drawn flip (X, Z or XZ) on the column line where it happened, and the summary counts them. A flip drawn before a later gate in the same column is marked on that gate's left. A density matrix shows the exact average.
 - **Seed** replays a run. Leave it blank for a random seed.
 - **Basis**, beside Measure, chooses 0/1 or +/-. In Python and HTTP, a +/- outcome reads `0` for `|+>` and `1` for `|->`. These settings are saved with the circuit.
@@ -43,7 +43,7 @@ uv run --locked python -m quantum_simulator
 - **Integration > Import OpenQASM 3...** opens a `.qasm` circuit. Unsupported statements show their line number. Save as JSON to keep editing.
 - **Integration > Export OpenQASM 3...** writes a `.qasm` file.
 - **Integration > Export Python** writes a script that builds and runs the circuit with the selected SDK. Except in TKET and Braket, edit its zero bits to start from another state. Paste it into a notebook to work with the circuit. For Q# scripts, set `QDK_PYTHON_TELEMETRY=none` to disable QDK telemetry.
-- **Integration > Compare backends...** shows each backend’s outputs and whether its state matches QuikQuak’s up to global phase. [Density-matrix comparison](docs/known-issues.md#backend-comparison-in-density-matrix-mode)
+- **Integration > Compare backends...** shows each backend's outputs and whether its state matches QuikQuak's up to global phase. [Density-matrix comparison](docs/known-issues.md#backend-comparison-in-density-matrix-mode)
 - Under **Gates**, enter a matrix for 1-3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save...** also writes a gate file.
 - Use **Manage gates** to inspect gates, save a custom gate to its own file or delete an unused gate.
 - **File -> Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.

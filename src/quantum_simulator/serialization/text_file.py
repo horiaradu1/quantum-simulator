@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def read_text(path: Traversable) -> str:
-    """Read UTF-8 text. Raise ValueError with a readable message if it cannot be read."""
+    """Read UTF-8 text, reporting file and decoding errors as ValueError."""
     try:
         return path.read_text(encoding="utf-8")
     except OSError as error:

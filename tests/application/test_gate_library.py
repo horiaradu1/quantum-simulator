@@ -30,8 +30,8 @@ class TestMatrixGates(unittest.TestCase):
     """Check which matrices become gates and that a named matrix acts like the matrix itself."""
 
     def test_rounded_unitaries_are_accepted_and_others_rejected(self):
-        """Rounded unitaries become exact unitaries; wrong sizes, non-finite, nonunitary and taken names fail."""
-        # The lab's 8-digit H and the 4 digits shown in the results table are within the tolerance.
+        """Rounded H passes validation. Invalid matrices and conflicting gate names are rejected."""
+        # Both the eight-digit and four-digit Hadamard coefficients meet the tolerance.
         for entry in (0.70710678, 0.7071):
             with self.subTest(entry=entry):
                 matrix = MatrixGate("H2", _hadamard(entry)).matrix
@@ -54,7 +54,7 @@ class TestMatrixGates(unittest.TestCase):
                 define()
 
     def test_cells_accept_numbers_and_simple_expressions(self):
-        """Matrix cells accept complex numbers, powers, sqrt, exp, pi, e and i, and nothing else."""
+        """Matrix cells evaluate supported complex expressions and reject unknown names and invalid arithmetic."""
         values = {
             "0.5-0.5i": 0.5 - 0.5j,
             "-i": -1j,

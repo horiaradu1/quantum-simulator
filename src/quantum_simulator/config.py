@@ -9,31 +9,24 @@ from pathlib import Path
 class Limits:
     """Resource and display limits shared by the simulator and its frontends."""
 
-    #### GUI ####
-    max_qubits: int = 100  ## Maximum wires in the circuit editor and circuit files.
+    max_qubits: int = 100
 
-    #### State simulation ####
-    max_state_qubits: int = 20    ## Maximum qubits in a native or local Qiskit state-vector run.
-    max_density_qubits: int = 10  ## Maximum qubits in a density-matrix run.
+    max_state_qubits: int = 20
+    max_density_qubits: int = 10
 
-    #### Matrix display ####
-    max_matrix_view_qubits: int = 5  ## Maximum qubits in the density matrix viewer, capped by max_density_qubits.
-    max_gate_preview_wires: int = 5  ## Maximum wires in a Gate Manager matrix preview, capped by max_state_qubits.
+    max_matrix_view_qubits: int = 5
+    max_gate_preview_wires: int = 5
 
-    #### Custom gates ####
-    max_circuit_gate_wires: int = 20  ## Maximum wires in a gate built from a circuit. Defaults to max_state_qubits.
-    max_matrix_wires: int = 3         ## Maximum wires in a gate entered as a matrix (3 wires = 8 by 8).
+    max_circuit_gate_wires: int = 20
+    max_matrix_wires: int = 3
 
-    #### Simulation plots ####
-    max_plot_shots: int = 1_000_000  ## Maximum shots per plot.
-    default_plot_shots: int = 1000   ## Initial shots per plot. Defaults to the smaller of 1000 and max_plot_shots.
-    max_plotted_outcomes: int = 12   ## Maximum individual outcome bars. Remaining outcomes share the Other bar.
+    max_plot_shots: int = 1_000_000
+    default_plot_shots: int = 1000
+    max_plotted_outcomes: int = 12
 
-    #### Local Qiskit execution ####
-    qiskit_decomposition_threshold: int = 10  ## Split instructions wider than this many wires into smaller gates before running.
+    qiskit_decomposition_threshold: int = 10
 
-    #### HTTP server ####
-    max_request_bytes: int = 1_048_576  ## Maximum HTTP request body size in bytes.
+    max_request_bytes: int = 1_048_576
 
 
 def load_limits(path: Path) -> Limits:

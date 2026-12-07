@@ -102,7 +102,7 @@ class IbmDialog(QDialog):
         submit_row = QHBoxLayout()
         submit_row.addWidget(self.shots)
         submit_row.addWidget(self.submit_button)
-        self.export_button = QPushButton("Export Python…")
+        self.export_button = QPushButton("Export Python...")
         self.export_button.clicked.connect(self._export)
         submit_row.addWidget(self.export_button)
         submit_row.addStretch()
@@ -234,7 +234,7 @@ class IbmDialog(QDialog):
 
         def show(diagram):
             viewer = QDialog(self)
-            viewer.setWindowTitle(f"Submitted circuit · {job_id}")
+            viewer.setWindowTitle(f"Submitted circuit / {job_id}")
             display = QPlainTextEdit(diagram)
             display.setReadOnly(True)
             display.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))

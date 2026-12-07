@@ -33,7 +33,7 @@ class TestResultLabels(unittest.TestCase):
             self.assertEqual([(wire.state, wire.state_tooltip) for wire in wires], [("Mixed", MIXED_STATE_TOOLTIP)] * 2)
 
     def test_measurement_outcomes_are_described_briefly(self):
-        """Every wire gives a ket. Up to four wires are named, and more become ranges. The +/- basis reads + and -."""
+        """Full measurements show a ket. Partial measurements label the selected wires in their measurement basis."""
         self.assertEqual(describe_outcome((), "100000000000", "computational", 12), "|100000000000>")
         self.assertEqual(describe_outcome((0, 1, 2), "011", "hadamard", 3), "|+-->")
         self.assertEqual(describe_outcome((0, 2), "10", "computational", 3), "q0 = 1 | q2 = 0")

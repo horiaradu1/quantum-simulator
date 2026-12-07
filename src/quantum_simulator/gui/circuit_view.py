@@ -311,7 +311,7 @@ class CircuitView(QGraphicsView):
                 self._add_label(label.probabilities, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
                 if wire in self._wire_measurements:
                     self._add_label(self._wire_measurements[wire], QPointF(center_x, y + 20),
-                                    9, _INK, parent=self._output_column)
+                                    11, _INK, bold=True, parent=self._output_column)
             right += _RESULT_WIDTH
         scene.setSceneRect(0, 0, right + _GRID_PADDING, bottom + _GRID_PADDING)
         self._position_columns()
@@ -738,9 +738,12 @@ class CircuitView(QGraphicsView):
         return font
 
     def _add_label(
-        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None, *, parent=None,
+        self, label: str, center: QPointF, size: int, color: QColor, max_width: float | None = None,
+        *, bold: bool = False, parent=None,
     ) -> QGraphicsSimpleTextItem:
         font = self._label_font(size)
+        if bold:
+            font.setBold(True)
         if max_width is not None:
             label = QFontMetricsF(font).elidedText(label, Qt.TextElideMode.ElideRight, max_width)
         text = self.scene().addSimpleText(label, font)

@@ -1,10 +1,4 @@
-"""Define user gates and look up any gate's matrix, label and symbol in one place.
-
-A matrix gate is given by its unitary matrix. A controlled gate adds one control wire before
-the wires of an existing gate. A gate from a circuit applies a sequence of other gates to its own
-wires. A rotation such as RX gets its angle from each use: a placement, an operation of a gate
-from a circuit, or a controlled gate built on it.
-"""
+"""Validate, resolve and expand built-in and user-defined gates."""
 
 import math
 import re
@@ -21,9 +15,8 @@ from ..config import LIMITS
 from ..quantum.gates import BUILTIN_GATE_IDS, gate_matrix, unitary_matrix
 from ..quantum.state import QuantumState
 from .gate_catalog import GATE_CATALOG, GateSpec, WireMark, angle_label, box_text
+from .instruction import Instruction
 
-# A circuit can have at most this many qubits, so a manually edited file with more fails to open.
-# Each simulation mode checks its own, lower limit when the circuit runs.
 MAX_QUBITS = LIMITS.max_qubits
 MAX_CIRCUIT_GATE_WIRES = LIMITS.max_circuit_gate_wires
 MAX_MATRIX_WIRES = LIMITS.max_matrix_wires
@@ -40,7 +33,7 @@ def validate_gate_name(gate_id: object) -> None:
 
 
 def checked_angle(angle: object, owner: str) -> float | None:
-    """Return an angle in radians as a float, or None for no angle. Raise ValueError unless it is a finite real number."""
+    """Accept an omitted angle or a finite real angle in radians."""
     if angle is None:
         return None
     # JSON true and false would otherwise pass as the numbers 1 and 0.
@@ -91,7 +84,6 @@ class MatrixGate:
         return f"MatrixGate({self.gate_id!r}, wire_count={self.wire_count})"
 
     def to_dict(self) -> dict:
-        """Write this gate definition as a dictionary."""
         from ..serialization.gate_document import definition_to_dict
 
         return definition_to_dict(self)
@@ -120,7 +112,6 @@ class ControlledGate:
         object.__setattr__(self, "angle", checked_angle(self.angle, self.gate_id))
 
     def to_dict(self) -> dict:
-        """Write this gate definition as a dictionary."""
         from ..serialization.gate_document import definition_to_dict
 
         return definition_to_dict(self)
@@ -171,7 +162,6 @@ class CircuitGate:
                 raise ValueError(f"{self.gate_id}: operation {number} ({operation.gate}) repeats a wire.")
 
     def to_dict(self) -> dict:
-        """Write this gate definition as a dictionary."""
         from ..serialization.gate_document import definition_to_dict
 
         return definition_to_dict(self)
@@ -241,16 +231,12 @@ def renamed(definition: GateDefinition, names: Mapping[str, str]) -> GateDefinit
 
 
 def outermost_gates(definitions: Sequence[GateDefinition]) -> list[GateDefinition]:
-    """Return the definitions that no other definition in the list is built from.
-
-    In a gate file, that is the gate the file was saved for, after the gates it uses.
-    """
+    """Return the gates in this collection that no other gate in it references."""
     used_gates = {reference for definition in definitions for reference in _references(definition)}
     return [definition for definition in definitions if definition.gate_id not in used_gates]
 
 
 def _references(definition: GateDefinition) -> tuple[str, ...]:
-    """The gates a definition is built from."""
     if isinstance(definition, ControlledGate):
         return (definition.base,)
     if isinstance(definition, CircuitGate):
@@ -329,15 +315,17 @@ class GateLibrary:
 
     def check(self, *definitions: GateDefinition) -> None:
         """Raise ValueError if the definitions cannot be added together."""
-        staging = GateLibrary(self.user_definitions)
-        for definition in _in_dependency_order(definitions):
-            staging._register(definition)
+        self._with_added(definitions)
 
     def add(self, *definitions: GateDefinition) -> None:
         """Add the definitions together, in any order. If any is invalid, raise ValueError and add none."""
-        self.check(*definitions)
+        self._definitions = self._with_added(definitions)._definitions
+
+    def _with_added(self, definitions: Iterable[GateDefinition]) -> "GateLibrary":
+        staging = self.copy()
         for definition in _in_dependency_order(definitions):
-            self._register(definition)
+            staging._register(definition)
+        return staging
 
     def check_name(self, gate_id: object) -> None:
         """Raise ValueError unless the name is valid and no gate uses it, ignoring case."""
@@ -349,7 +337,7 @@ class GateLibrary:
             raise ValueError(f"A gate named {existing.gate_id} already exists.")
 
     def name_problem(self, gate_id: object) -> str | None:
-        """Explain why a new gate cannot use this name, or return None if it can."""
+        """Return a rejection message for a gate name, or None when it is available."""
         try:
             self.check_name(gate_id)
         except ValueError as error:
@@ -381,7 +369,7 @@ class GateLibrary:
         return self._controlled_spec(definition)
 
     def angle_problem(self, gate_id: str, angle: float | None) -> str | None:
-        """Explain why a use of the gate needs an angle or must not have one, or return None if it is right."""
+        """Return a validation message if this gate requires or forbids the supplied angle."""
         takes_angle = self.spec(gate_id).takes_angle
         if takes_angle and angle is None:
             return f"{gate_id} needs an angle in radians."
@@ -410,32 +398,37 @@ class GateLibrary:
             raise ValueError(f"{', '.join(dependents)} is built from {gate_id}.")
         del self._definitions[gate_id]
 
-    def matrix_operations(
-        self, gate_id: str, wires: Sequence[int], angle: float | None = None
-    ) -> Iterator[MatrixOperation]:
-        """Break a placed gate into its component matrices, binding any rotation angle.
-
-        Controls and gates from circuits are applied one matrix at a time, so a wide gate never needs
-        its full matrix.
-        """
+    def instructions(
+        self, gate_id: str, wires: Sequence[int], angle: float | None = None, controls: tuple[int, ...] = ()
+    ) -> Iterator[Instruction]:
+        """Expand a placement into named or matrix gates on register wires, in execution order."""
         wires = tuple(wires)
         if gate_id in GATE_CATALOG:
-            yield MatrixOperation(gate_matrix(gate_id, len(wires), angle), wires)
+            yield Instruction(gate_id, wires, controls, angle)
             return
         if angle is not None:
             raise ValueError(f"{gate_id} does not take an angle.")
         definition = self._definition(gate_id)
         if isinstance(definition, MatrixGate):
-            yield MatrixOperation(definition.matrix, wires)
+            yield Instruction(gate_id, wires, controls, matrix=definition.matrix)
         elif isinstance(definition, ControlledGate):
-            control, *base_wires = wires
-            for operation in self.matrix_operations(definition.base, base_wires, definition.angle):
-                yield MatrixOperation(operation.matrix, operation.targets, (control, *operation.controls))
+            control, *targets = wires
+            yield from self.instructions(definition.base, targets, definition.angle, (*controls, control))
         else:
             for operation in definition.operations:
-                # Local wire i of a gate from a circuit is the i-th wire it is placed on.
-                register_wires = tuple(wires[local_wire] for local_wire in operation.wires)
-                yield from self.matrix_operations(operation.gate, register_wires, operation.angle)
+                # Local wire i maps to the i-th wire in this placement, even inside another gate.
+                targets = tuple(wires[local] for local in operation.wires)
+                yield from self.instructions(operation.gate, targets, operation.angle, controls)
+
+    def matrix_operations(
+        self, gate_id: str, wires: Sequence[int], angle: float | None = None
+    ) -> Iterator[MatrixOperation]:
+        """Resolve the local matrices without building a full matrix for a composite gate."""
+        for instruction in self.instructions(gate_id, wires, angle):
+            matrix = instruction.matrix
+            if matrix is None:
+                matrix = gate_matrix(instruction.gate, len(instruction.wires), instruction.angle)
+            yield MatrixOperation(matrix, instruction.wires, instruction.controls)
 
     def matrix(self, gate_id: str) -> NDArray[np.complex128]:
         """Return the gate's full matrix. It has 4^wires entries, so use it only for small gates."""
@@ -469,13 +462,9 @@ class GateLibrary:
     def plan_import(
         self, definitions: Sequence[GateDefinition], choose_name: NameChooser | None = None
     ) -> GateImport | None:
-        """Work out how to add definitions from a file or circuit, without changing this library.
-
-        An incoming gate identical to a local one, including its dependencies, reuses the local
-        gate. When an incoming gate's name is taken, choose_name gives it a new name or, if the
-        local gate of that name has the same wire count, uses the local gate instead. Every
-        incoming reference follows either choice. Without choose_name, a taken name raises
-        ValueError. Return None if choose_name cancels.
+        """Plan an import, reusing identical definitions. For a conflict, choose_name may
+        rename the gate, reuse a local gate of matching width, or cancel the import.
+        References follow each choice. Without a chooser, conflicts raise ValueError.
         """
         GateLibrary(definitions)
         staging = GateLibrary(self.user_definitions)
@@ -528,7 +517,6 @@ class GateLibrary:
 
     @staticmethod
     def _label(gate_id: str, angle: float | None = None) -> str:
-        # A custom gate is labelled with its ID.
         label = GATE_CATALOG[gate_id].label if gate_id in GATE_CATALOG else gate_id
         return label if angle is None else angle_label(label, angle)
 

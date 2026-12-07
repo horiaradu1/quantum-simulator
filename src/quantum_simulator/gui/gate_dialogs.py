@@ -1,8 +1,4 @@
-"""Dialogs that define a gate from a matrix, by adding a control to an existing gate, or from the circuit.
-
-Each dialog keeps a fixed checklist below its inputs. Every check shows its result while the
-user types, and Create and Create and save... are enabled only when all of them pass.
-"""
+"""Validate matrix, controlled and circuit gate definitions as the user edits them."""
 
 import cmath
 from collections.abc import Callable, Iterable, Sequence
@@ -58,7 +54,6 @@ _CELL_INPUTS = (
     ("Constants", ("pi", "e")),
     ("Square root", ("sqrt(2)", "1/sqrt(2)", "sqrt(-1)")),
     ("Exponential", ("exp(i*pi/4)", "e^(i*pi)")),
-    # Rotation gates such as Rx(theta) are written with cos(theta/2) and -i*sin(theta/2).
     ("Cosine and sine", ("sin(pi/2)", "cos(pi/8)", "-i*sin(pi/8)")),
 )
 
@@ -136,12 +131,7 @@ class Checklist(QWidget):
 
 
 class _DefinitionDialog(QDialog):
-    """Shared parts: a name, a checklist, and Create, Create and save... and Cancel.
-
-    Both create buttons are enabled only for a valid definition. Create and save... calls save_gate,
-    which asks where to save and writes the file. It returns the definitions it wrote, or None if
-    the user cancels or the write fails, and then the dialog stays open with the user's input.
-    """
+    """Enable creation when the definition is valid. Cancelling or failing a save keeps the input available."""
 
     def __init__(
         self, title: str, library: GateLibrary, check_titles: Sequence[str], parent: QWidget | None,
@@ -268,7 +258,6 @@ class MatrixGateDialog(_DefinitionDialog):
         for position, label in enumerate(labels):
             self._grid.addWidget(QLabel(label), 0, position + 1, Qt.AlignmentFlag.AlignCenter)
 
-        # Each matrix row takes two grid rows: the cells, then the values of their expressions.
         # Start from the identity so a new gate begins as a valid matrix.
         self.cells = []
         self.cell_values = []

@@ -19,10 +19,7 @@ class RecordedMeasurement:
 
 @dataclass(frozen=True)
 class ResultSnapshot:
-    """A simulated state and what produced it: a run in the editor, with any later measurements, or an imported circuit.
-
-    simulator is the one that ran the circuit. Nothing changes a state once it is in a snapshot. Measuring works on a copy.
-    """
+    """A run or measurement with its source and settings. Later measurements collapse a copy of the state."""
 
     state: SimulatedState
     name: str

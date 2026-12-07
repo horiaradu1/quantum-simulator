@@ -1,8 +1,4 @@
-"""Evaluate what users type into a matrix cell, such as 0.5-0.5i, 1/sqrt(2), exp(i*pi/4) or cos(pi/8).
-
-parse_angle reads a rotation angle with the same expressions.
-format_complex writes a value back as short text for display.
-"""
+"""Parse matrix entries and rotation angles, and format complex values for display."""
 
 import ast
 import cmath

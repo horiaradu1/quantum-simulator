@@ -14,4 +14,6 @@ def fidelity(first: SimulatedState, second: SimulatedState) -> float:
         return first.fidelity(second)
     if isinstance(second, DensityMatrixState):
         return second.fidelity(first)
-    return float(min(1, abs(np.vdot(first.amplitudes, second.amplitudes)) ** 2))
+    # For pure states F = |<psi|phi>|^2, so a global phase cancels.
+    overlap = np.vdot(first.amplitudes, second.amplitudes)
+    return float(min(1, abs(overlap) ** 2))

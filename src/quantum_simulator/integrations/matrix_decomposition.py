@@ -1,10 +1,4 @@
-"""Decompose a unitary matrix into phases, U and Ry gates, each applied where other wires of the matrix have given bits.
-
-The cosine-sine decomposition splits the matrix on its leftmost wire into half-size blocks on the
-other wires and Ry rotations on the leftmost wire. Recursing reaches 2 x 2 blocks, each a phase
-times U(theta, phi, lambda). The gates keep the matrix's global phase, so a controlled use of them
-stays exact.
-"""
+"""Decompose custom unitaries into controlled phases, U gates and Y rotations for export."""
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -32,9 +26,12 @@ class DecomposedGate[Wire]:
 def decompose_matrix[Wire](
     matrix: NDArray[np.complex128], wires: Sequence[Wire], controls: tuple[tuple[Wire, int], ...] = ()
 ) -> Iterator[DecomposedGate[Wire]]:
-    """Yield the gates in order, with wires[0] as the matrix's most significant wire."""
+    """Split on the most significant wire until each block is a one-qubit unitary.
+    Retain its global phase because an enclosing control makes that phase relative.
+    """
     first, *rest = wires
     if not rest:
+        # det(U(theta, phi, lambda)) = exp(i(phi + lambda)). A global phase adds twice its angle to arg(det).
         a, c = matrix[:, 0]
         phase = np.angle(a) if abs(a) > 1e-15 else np.angle(c)
         theta = 2 * atan2(abs(c), abs(a))
@@ -47,6 +44,7 @@ def decompose_matrix[Wire](
 
     half = len(matrix) // 2
     left, angles, right = cossin(matrix, p=half, q=half, separate=True)
+    # Matrix products act right to left. The middle cosine-sine block gives Ry(2 * theta) on the first wire.
     for bit, block in enumerate(right):
         yield from decompose_matrix(block, rest, (*controls, (first, bit)))
     for bits, angle in zip(product((0, 1), repeat=len(rest)), angles, strict=True):

@@ -32,8 +32,11 @@ class PlacedGate:
         return range(min(self.wires), max(self.wires) + 1)
 
     def overlaps(self, other: "PlacedGate") -> bool:
-        other_wires = other.wire_span
-        return self.step == other.step and any(wire in other_wires for wire in self.wire_span)
+        if self.step != other.step:
+            return False
+        first = self.wire_span
+        second = other.wire_span
+        return first.start < second.stop and second.start < first.stop
 
 
 def execution_order(gates: Iterable[PlacedGate]) -> list[PlacedGate]:
@@ -43,10 +46,7 @@ def execution_order(gates: Iterable[PlacedGate]) -> list[PlacedGate]:
 
 @dataclass(frozen=True)
 class Circuit:
-    """A register size, its starting basis state, the gates placed on it, and any user gates they use.
-
-    Every rule is checked when a circuit is built, so anything that can be saved can be opened again.
-    """
+    """A validated register, starting bits and placed gates with their custom definitions."""
 
     qubits: int
     initial_bits: str
@@ -76,14 +76,12 @@ class Circuit:
         return execution_order(self.gates)
 
     def to_dict(self) -> dict:
-        """Write the circuit document."""
         from ..serialization.circuit_document import circuit_to_dict
 
         return circuit_to_dict(self)
 
     @classmethod
     def from_dict(cls, document: object) -> "Circuit":
-        """Read a circuit document."""
         from ..serialization.circuit_document import circuit_from_dict
 
         return circuit_from_dict(document, circuit_class=cls)
@@ -111,9 +109,12 @@ class Circuit:
             raise ValueError(f"{location}: {angle_problem}")
 
     def _check_overlaps(self) -> None:
-        for index, gate in enumerate(self.gates):
-            for earlier_gate in self.gates[:index]:
+        columns: dict[int, list[PlacedGate]] = {}
+        for gate in self.gates:
+            column = columns.setdefault(gate.step, [])
+            for earlier_gate in column:
                 if gate.overlaps(earlier_gate):
                     raise ValueError(
                         f"columns[{gate.step}]: {earlier_gate.name} and {gate.name} cross the same wires."
                     )
+            column.append(gate)

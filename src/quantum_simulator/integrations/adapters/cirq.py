@@ -8,7 +8,7 @@ from ...circuits.circuit import Circuit
 from . import python_source
 from .instructions import Instruction, circuit_instructions, circuit_steps
 
-# Editor gate ID: the Cirq gate, and how many of the editor gate's wires are its controls.
+# The count gives the leading wires supplied as extra controls around the SDK's named gate.
 _GATES = {
     "H": ("H", 0),
     "X": ("X", 0),

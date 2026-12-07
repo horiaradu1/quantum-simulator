@@ -37,10 +37,10 @@ class Status(Enum):
 
 @dataclass(frozen=True)
 class BackendResult:
-    """A simulator's final state, how it compares with QuikQuak's, and why it was skipped or failed.
+    """One backend's state and comparison status.
 
-    global_phase is the phase, in radians, that turns QuikQuak's amplitudes into this simulator's.
-    It is None against a density matrix, which has no global phase.
+    For two state vectors, global_phase is the angle of <reference|result> in radians.
+    When the states agree up to a phase, this angle gives their phase difference.
     """
 
     simulator: Simulator

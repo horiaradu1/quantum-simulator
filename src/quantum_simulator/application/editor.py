@@ -39,10 +39,7 @@ class Placement(Enum):
 
 
 class EditorSession:
-    """Hold the circuit being edited, the gate being placed, the simulator for the next run, and the results to compare.
-
-    The simulator choice is not part of the circuit, so it stays when another circuit opens.
-    """
+    """Manage circuit edits, pending placements and run history. The simulator choice persists across documents."""
 
     def __init__(self, qubits: int):
         self.qubits = qubits
@@ -91,7 +88,6 @@ class EditorSession:
             return False
         if self.open_gate is None:
             return True
-        # TODO Beware, keep this here, to prevent errors further down the line
         # Placing the open gate inside itself, even through another gate, would make a cycle.
         used_gates = {definition.gate_id for definition in self.library.definitions_for([gate_id])}
         return self.open_gate not in used_gates
@@ -196,12 +192,8 @@ class EditorSession:
     def load(
         self, circuit: Circuit, settings: RunSettings | None = None, choose_name: NameChooser | None = None
     ) -> bool:
-        """Replace the open circuit or gate with an opened circuit. Later runs use its settings.
-
-        The circuit's gates join the library as GateLibrary.plan_import describes: identical
-        local gates are reused, and a gate whose name is taken is renamed or replaced by the
-        local gate with choose_name, along with every placement and reference to it. Return
-        False, changing nothing, if choose_name cancels.
+        """Open a circuit with its saved settings and resolve its custom gates through GateLibrary.plan_import.
+        Return False if the user cancels, preserving the current document.
         """
         gate_import = self.library.plan_import(circuit.definitions, choose_name)
         if gate_import is None:
@@ -222,11 +214,7 @@ class EditorSession:
     def import_gates(
         self, definitions: Sequence[GateDefinition], choose_name: NameChooser | None = None
     ) -> GateImport | None:
-        """Add gates from a gate file, reusing, renaming and replacing as load does.
-
-        Return what the import changed, so callers can find each gate under its new name, or
-        None, changing nothing, if choose_name cancels.
-        """
+        """Resolve incoming gates and return the resulting name mappings, or None on cancellation."""
         gate_import = self.library.plan_import(definitions, choose_name)
         if gate_import is not None:
             self.apply_import(gate_import)
@@ -237,11 +225,7 @@ class EditorSession:
         self.library.add(*gate_import.definitions)
 
     def gates_to_edit(self, definitions: Sequence[GateDefinition], gate_import: GateImport) -> list[str]:
-        """Return the file's outermost gates, under their names after the import, that are gates from circuits.
-
-        The answer depends on the gate the user chose: an incoming gate from a circuit replaced by
-        a local matrix gate with Use mine cannot be edited.
-        """
+        """Return outermost circuit gates that are still editable after resolving import conflicts."""
         added_circuit_gates = {
             definition.gate_id for definition in gate_import.definitions if isinstance(definition, CircuitGate)
         }
@@ -305,19 +289,14 @@ class EditorSession:
         self.noise_flips = []
 
     def gate_from_circuit(self, gate_id: str) -> CircuitGate:
-        """Return a gate that applies the placed gates, in execution order, on every wire of the register.
-
-        Initial bits, run settings and empty columns are not part of the gate. Raise ValueError
-        if the name or the circuit cannot make a gate.
+        """Build a gate from completed placements in execution order. Initial bits and run settings belong to
+        the register.
         """
         operations = tuple(GateOperation(gate.name, gate.wires, gate.angle) for gate in execution_order(self.gates))
         return CircuitGate(gate_id, self.qubits, operations)
 
     def edit_gate(self, gate_id: str) -> None:
-        """Replace the open circuit or gate with a gate from a circuit, one operation per column.
-
-        save_gate applies the edits. Raise ValueError if the gate is not a gate from a circuit.
-        """
+        """Open a circuit gate for editing with one operation per column."""
         gate = self.library.circuit_gate(gate_id)
         if gate is None:
             raise ValueError(f"{gate_id} is not a gate from a circuit.")
@@ -338,12 +317,8 @@ class EditorSession:
     def save_gate(
         self, write: Callable[[GateLibrary], Iterable[GateDefinition]] = lambda library: ()
     ) -> CircuitGate:
-        """Apply the edits to the open gate, which every use of it then follows.
-
-        write receives a copy of the library holding the edited gate, stores it, and returns the
-        definitions it stored, which count as saved. The edits are applied only after write
-        succeeds. Raise ValueError if the placed gates cannot make the gate, and pass on an
-        OSError from write. Either way nothing changes, so the edits stay pending.
+        """Publish the edited gate after write succeeds. The callback receives a staged library
+        and returns the definitions it saved. A failed validation or write leaves the edits pending.
         """
         gate = self.gate_from_circuit(self.open_gate)
         edited_library = self.library.copy()
@@ -360,10 +335,8 @@ class EditorSession:
         return Circuit(self.qubits, initial_bits, tuple(self.gates), self.column_count, definitions)
 
     def run_steps(self, initial_bits: str, name: str = "Untitled") -> Iterator[None]:
-        """Run the circuit one gate per step, then keep its final state as the result.
-
-        A finished run becomes the current result in the history under this name. A failed or
-        cancelled run leaves the history unchanged.
+        """Capture the circuit and settings now. Yield between native gates or while an SDK runs.
+        Only a completed, current run enters the result history.
         """
         self.invalidate_result()
         circuit = self.circuit(initial_bits)
@@ -376,7 +349,6 @@ class EditorSession:
             return
         noise_flips = []
         if simulator is not QUIKQUAK:
-            # External simulators take no seed.
             external_run = self._worker.submit(run_on, simulator, circuit, settings)
             try:
                 while not external_run.done():
@@ -401,10 +373,8 @@ class EditorSession:
         self.results.record_run(state, name, settings, simulator)
 
     def measure(self, wires: Sequence[int], basis: Basis) -> str:
-        """Measure the result's wires in order, or every wire if none are given, and return the bits.
-
-        Measuring works on a copy, so the state from before stays intact as the previous result,
-        and a failure changes nothing. Raise ValueError if the result's simulator cannot measure it.
+        """Return outcome bits in wire order, measuring all wires by default.
+        Collapse a copy so the previous result remains available for comparison.
         """
         unsupported = self.results.current.simulator.unsupported_note(Action.MEASURE)
         if unsupported is not None:

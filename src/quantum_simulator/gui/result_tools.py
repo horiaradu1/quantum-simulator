@@ -93,11 +93,8 @@ class ComparisonSide:
 
 
 class CompareStatesDialog(QDialog):
-    """Compare two results by fidelity. Each side shows the current or previous result, or a circuit run here.
-
-    An imported circuit runs once on its own, without changing the editor, and its result is reused
-    until the dialog closes. Imports and fidelity run on a worker thread so the dialog stays
-    responsive. Closing stops an import between gates and releases the imported states.
+    """Compare editor results and imported circuits by fidelity on a worker thread.
+    Each imported circuit runs once and its result is available on either side until the dialog closes.
     """
 
     def __init__(self, history: ResultHistory, last_run: bool, import_folder: str, parent: QWidget | None = None):
@@ -287,7 +284,7 @@ class CompareStatesDialog(QDialog):
         self.status.setText(explanation)
 
     def _start(self, work: Callable, *arguments, then: Callable[[Future], None]) -> Future:
-        """Run work on the worker thread. then receives the finished task back on the Qt thread."""
+        """Run the computation on a worker and invoke its completion callback on the Qt thread."""
         task = self._worker.submit(work, *arguments)
         self._tasks.append((task, then))
         self._task_timer.start()

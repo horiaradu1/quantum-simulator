@@ -6,10 +6,7 @@ from PySide6.QtWidgets import QPushButton, QStyle, QStyleOptionButton, QWidget
 
 
 class FittingButton(QPushButton):
-    """Show the full caption, or the short one when the full one does not fit and the short one is narrower.
-
-    The button asks its layout for room for the full caption and accepts room for the narrower one.
-    """
+    """Request space for the full caption and switch to the shorter caption when space is limited."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -43,7 +40,6 @@ class FittingButton(QPushButton):
         self.setText(self._short_caption if use_short else self._full_caption)
 
     def _size_for(self, caption: str) -> QSize:
-        """The size a push button showing this caption asks for, as QPushButton.sizeHint computes it."""
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.text = caption

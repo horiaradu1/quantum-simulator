@@ -23,6 +23,7 @@ from ..circuits.gate_library import (
     GateOperation,
     MatrixGate,
 )
+from ..quantum.register import apply_to_axes, select_bits
 from ..serialization.text_file import read_text
 
 _STANDARD_GATES = {
@@ -101,7 +102,6 @@ def circuit_from_qasm(text: str) -> Circuit:
 def _parse_error_location(error: QASM3ParsingError) -> str:
     if error.line is not None:
         return f"Line {error.line}"
-    # A syntax error carries the token ANTLR stopped at.
     cause = error.__cause__
     recognition = cause.args[0] if cause is not None and cause.args else None
     token = getattr(recognition, "offendingToken", None)
@@ -325,10 +325,11 @@ class _Reader:
             if isinstance(statement, ast.QuantumPhase):
                 if targets:
                     raise _Problem(statement, "gphase takes only its control wires.")
-                _select(columns, controls)[...] *= cmath.exp(1j * _evaluate(statement.argument))
+                select_bits(columns, controls)[...] *= cmath.exp(1j * _evaluate(statement.argument))
                 continue
             for matrix, matrix_targets, matrix_controls in self._matrices(statement, targets):
-                _apply(columns, matrix, matrix_targets, [*controls, *((wire, 1) for wire in matrix_controls)])
+                conditions = controls + [(wire, 1) for wire in matrix_controls]
+                apply_to_axes(select_bits(columns, conditions), matrix, matrix_targets)
         return columns.reshape(2**wire_count, 2**wire_count)
 
     def _matrices(self, gate: ast.QuantumGate, targets: tuple[int, ...]):
@@ -387,27 +388,3 @@ def _u_matrix(theta: float, phi: float, lam: float) -> NDArray[np.complex128]:
         [cos, -cmath.exp(1j * lam) * sin],
         [cmath.exp(1j * phi) * sin, cmath.exp(1j * (phi + lam)) * cos],
     ])
-
-
-def _select(columns: NDArray[np.complex128], controls: list[tuple[int, int]]) -> NDArray[np.complex128]:
-    """A view of the basis states where every control wire has its bit. Control axes are removed."""
-    index = [slice(None)] * columns.ndim
-    for wire, bit in controls:
-        index[wire] = bit
-    return columns[tuple(index)]
-
-
-def _apply(
-    columns: NDArray[np.complex128], matrix: NDArray[np.complex128], targets: Sequence[int],
-    controls: list[tuple[int, int]],
-) -> None:
-    """Apply the matrix to the target wires of every column, where each control wire has its bit."""
-    control_wires = {wire for wire, _ in controls}
-    remaining = [wire for wire in range(columns.ndim - 1) if wire not in control_wires]
-    axes = [remaining.index(target) for target in targets]
-    count = len(targets)
-    tensor = matrix.reshape((2,) * 2 * count)
-    selected = _select(columns, controls)
-    # tensordot puts the matrix's output axes first, so move them back to the target axes.
-    product = np.tensordot(tensor, selected, axes=(list(range(count, 2 * count)), axes))
-    selected[...] = np.moveaxis(product, list(range(count)), axes)

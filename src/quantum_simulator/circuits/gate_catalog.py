@@ -1,7 +1,4 @@
-"""Describe how an editor lists, places, draws and explains each built-in gate.
-
-Gate IDs match the names that gate_matrix accepts. GATE_CATALOG lists them in palette order.
-"""
+"""Palette order, wire symbols and display labels for built-in gates."""
 
 from dataclasses import dataclass
 from enum import Enum, auto
@@ -21,13 +18,10 @@ class WireMark(Enum):
 
 @dataclass(frozen=True)
 class GateSpec:
-    """A gate's palette label, its number of wires, and its circuit symbol.
+    """Placement and drawing rules for a palette gate.
 
-    Each symbol is a mark or the text of a box drawn on that wire, in the gate's wire order.
-    A box's text may have a second line, such as a rotation angle, drawn below its label.
-    A gate without symbols is drawn as a control dot on each of its first control_count wires
-    and one box over the other wires, labelled box_label or, without one, the gate's label.
-    A gate that takes an angle gets it from each placement.
+    Symbols follow wire order. With no per-wire symbols, draw the leading control
+    dots and a single box across the remaining wires.
     """
 
     label: str
@@ -40,7 +34,7 @@ class GateSpec:
 
 
 def format_angle(angle: float, *, explicit_product: bool = False) -> str:
-    """Format radians."""
+    """Display common multiples of pi as fractions and other angles as rounded radians."""
     turns = angle / pi
     for denominator in _PI_DENOMINATORS:
         numerator = round(turns * denominator)

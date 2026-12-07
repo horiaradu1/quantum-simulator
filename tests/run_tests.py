@@ -1,7 +1,4 @@
-"""Run the test suite in topic order and write a Markdown checklist with links to each test.
-
-Tests that the tracker's "Check your own code" list links to are labelled TO CHECK YOUR OWN CODE.
-"""
+"""Run the suites in topic order and link the checklist results to their tests and assignment checks."""
 
 import re
 import sys
@@ -51,6 +48,23 @@ def _assignment_check_tests(tasks_path: Path) -> frozenset[str]:
     # The list ends at the next heading.
     checks = checks.split("\n#", 1)[0]
     return frozenset(re.findall(r"test_results\.md#(test_\w+)", checks))
+
+
+def _task_test_links(tasks_path: Path) -> dict[str, set[str]]:
+    """Collect test modules and individual report anchors cited by each assignment section."""
+    headings = {
+        "### B.": "B. Minor tasks",
+        "#### 1.": "C1. Interactive circuit GUI and debugger",
+        "#### 2.": "C2. Integrations",
+    }
+    links = {title: set() for title in headings.values()}
+    section = None
+    for line in tasks_path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(("### ", "#### ")) and not line.startswith("#### Check your own code"):
+            section = next((title for prefix, title in headings.items() if line.startswith(prefix)), None)
+        elif section and line.startswith("- "):
+            links[section].update(re.findall(r"\]\(\.\./tests/([^)]*)\)", line))
+    return links
 
 
 def _test_source_url(test, destination: Path) -> str | None:
@@ -197,6 +211,21 @@ class ChecklistResult(unittest.TextTestResult):
             summary += f", {counts['EXPECTED FAILURE']} expected failures"
         return summary
 
+    def _task_sections(self) -> list[str]:
+        lines = []
+        for title, links in _task_test_links(_TASKS_PATH).items():
+            lines.extend(("", f"## {title}", ""))
+            self.stream.writeln(f"\n{title}")
+            for entries in self._report_groups.values():
+                for test, entry in entries.items():
+                    module = type(test).__module__.replace(".", "/") + ".py"
+                    name = _method_name(test)
+                    if module in links or f"test_results.md#{name}" in links:
+                        status = _REPORT_ICONS[entry.status]
+                        self.stream.writeln(f"{status} {entry.description}")
+                        lines.append(f"- {status} [{entry.description}](#{name})")
+        return lines
+
     def write_markdown(self, destination: Path) -> None:
         outcome = "Passed" if self.wasSuccessful() else "Failed"
         count = f"{self.testsRun} {'test' if self.testsRun == 1 else 'tests'}"
@@ -215,6 +244,8 @@ class ChecklistResult(unittest.TextTestResult):
                 for status, description, detail in entry.subtests:
                     subtest_label = _link_label(f"`{description}`", source)
                     lines.append(f"  - {_REPORT_ICONS[status]} {subtest_label}{detail}")
+
+        lines.extend(self._task_sections())
 
         failures = [*self.failures, *self.errors]
         if failures:

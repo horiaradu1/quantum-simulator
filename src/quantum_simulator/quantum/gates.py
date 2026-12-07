@@ -1,10 +1,4 @@
-"""Gate matrices in computational basis order, with input states as columns.
-
-gate_matrix looks up a built-in gate or validates a user-supplied matrix.
-rotation_matrix builds Rx, Ry or Rz for an angle.
-unitary_matrix checks a matrix and returns it as an exact unitary.
-controlled adds a control wire to a gate matrix.
-"""
+"""Gate matrices in computational basis order. Column j is the image of |j>."""
 
 from math import sqrt
 
@@ -42,7 +36,6 @@ _SINGLE_QUBIT_GATES = {
 # Multi-qubit gates use the first listed wire as the leftmost basis bit.
 _MULTI_QUBIT_GATES = {
     # Reverse CNOT uses the second wire as the control.
-    # TODO: Remove CNOT10 and use CNOT on swapped wires.
     "CNOT10": np.array([
         [1, 0, 0, 0],
         [0, 0, 0, 1],
@@ -59,17 +52,13 @@ _MULTI_QUBIT_GATES = {
 
 
 def controlled(base: NDArray[np.complex128]) -> NDArray[np.complex128]:
-    """Add one control before the base gate's wires.
-
-    The control is the leftmost basis bit, so the base gate fills the block where it is 1.
-    """
+    """Use I for control bit 0 and the base matrix for control bit 1, with the control wire first."""
     size = base.shape[0]
     matrix = np.eye(2 * size, dtype=complex)
     matrix[size:, size:] = base
     return matrix
 
 
-# Controlled gates take the control first, followed by the base gate's wires.
 _CONTROLLED_GATES = {
     "CNOT": controlled(_SINGLE_QUBIT_GATES["X"]),
     "CH": controlled(_SINGLE_QUBIT_GATES["H"]),
@@ -85,19 +74,18 @@ _GATES = _SINGLE_QUBIT_GATES | _MULTI_QUBIT_GATES | _CONTROLLED_GATES
 for _matrix in _GATES.values():
     _matrix.setflags(write=False)
 
-# Each rotation turns the state about the axis of its Pauli matrix.
 _ROTATION_AXES = {"RX": "X", "RY": "Y", "RZ": "Z"}
 
 BUILTIN_GATE_IDS = frozenset(_GATES) | frozenset(_ROTATION_AXES)
 
-# Decides whether a matrix is accepted at all. It allows values rounded to 4 decimals, like 0.7071 in a Hadamard
+# Allow the four-decimal Hadamard coefficient 0.7071 in a custom gate.
 UNITARY_TOLERANCE = 1e-4
-# Decides whether an accepted matrix is stored as typed or replaced by the nearest exact unitary. A matrix that's already exact up to floating-point noise is left unchanged.
+# Preserve entries when the error is already at numerical precision.
 _ROUNDING_ERROR = 1e-12
 
 
 def unitarity_error(matrix: NDArray[np.complex128]) -> float:
-    """Return the largest entry of U^dagger U - I. A unitary preserves the state's norm, so this is 0."""
+    """Largest absolute entry of U.conj().T @ U - I."""
     identity = np.eye(matrix.shape[0])
     # Huge entries overflow U^dagger U, which makes the error inf or NaN. Callers reject both.
     with np.errstate(over="ignore", invalid="ignore"):
@@ -106,10 +94,8 @@ def unitarity_error(matrix: NDArray[np.complex128]) -> float:
 
 
 def unitary_matrix(matrix: ArrayLike, wire_count: int) -> NDArray[np.complex128]:
-    """Check a matrix for the given number of wires and return it as a read-only exact unitary.
-
-    A matrix within UNITARY_TOLERANCE of unitary is replaced by the nearest unitary,
-    so applying it many times keeps the state normalized.
+    """Validate the gate dimensions and unitarity, and return a read-only matrix.
+    Accepted rounding errors above _ROUNDING_ERROR are corrected to prevent norm drift.
     """
     try:
         matrix = np.array(matrix, dtype=np.complex128)
@@ -123,13 +109,12 @@ def unitary_matrix(matrix: ArrayLike, wire_count: int) -> NDArray[np.complex128]
         raise ValueError("Matrix entries must be finite numbers.")
 
     error = unitarity_error(matrix)
-    # A NaN error fails every comparison, so it is rejected explicitly.
     if not np.isfinite(error) or error > UNITARY_TOLERANCE:
         raise ValueError(f"The matrix must be unitary. U^dagger U differs from the identity by {error:.1e}.")
     if error > _ROUNDING_ERROR:
         # The nearest unitary keeps the singular vectors and sets every singular value to 1.
-        left_vectors, _, right_vectors = np.linalg.svd(matrix)
-        matrix = left_vectors @ right_vectors
+        left, _, right_adjoint = np.linalg.svd(matrix)
+        matrix = left @ right_adjoint
 
     matrix.setflags(write=False)
     return matrix

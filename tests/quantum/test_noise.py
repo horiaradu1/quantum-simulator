@@ -10,7 +10,7 @@ from quantum_simulator.simulation.runner import apply_gates, prepare_state
 
 
 class TestNoise(unittest.TestCase):
-    """After each placed gate, every qubit gets a bit flip and then a phase flip, each with probability p."""
+    """Check flip probabilities, the choice of noisy wires and replay of sampled flips."""
 
     def test_density_noise_reaches_every_qubit(self):
         """With p = 0.1, X on q0 reads 1 with probability 0.9, the idle q1 reads 1 with 0.1, and |+> reads - with 0.1."""

@@ -32,15 +32,15 @@ At zero noise, external state vectors can match QuikQuak's density matrix. Noise
 
 ## TKET runs at most 11 qubits
 
-TKET’s `get_statevector()` supports up to 11 qubits. For wider circuits, Run and Compare backends report the error from pytket.
+TKET's `get_statevector()` supports up to 11 qubits. For wider circuits, Run and Compare backends report the error from pytket.
 
 ## Amazon Braket runs controlled gates as matrices of up to 10 wires
 
-Braket’s local simulator (1.43) can apply control modifiers incorrectly on some wire layouts. QuikQuak uses a dense matrix for controlled gates without a named Braket operation and caps these at 10 wires.
+Braket's local simulator (1.43) can apply control modifiers incorrectly on some wire layouts. QuikQuak uses a dense matrix for controlled gates without a named Braket operation and caps these at 10 wires.
 
 ## Q# can return the state times -1
 
-QDK 1.34 can add a global phase of π when Y follows H. The states are equivalent, so **Compare backends** reports a match.
+QDK 1.34 can add a global phase of pi when Y follows H. The states are equivalent, so **Compare backends** reports a match.
 
 ## Retired issues
 
