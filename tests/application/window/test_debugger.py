@@ -22,7 +22,7 @@ class TestDebugMode(WindowTestCase):
             self.wait_for_editor()
 
     def test_debug_phase_and_matrix(self):
-        """Run and debug share amplitude and phase formatting, and an open matrix follows Back and Next."""
+        """The debugger shows amplitudes and phases like Run, and an open density matrix follows Back and Next."""
         window = self.window
         self.assertFalse(window.debug_mode.isChecked())
         window.qubit_count.setValue(1)
@@ -57,7 +57,7 @@ class TestDebugMode(WindowTestCase):
         self.assertTrue(window.measure_button.isVisible())
 
     def test_debug_seed_and_bell_wires(self):
-        """Bell wire readouts and their hover explanations track each gate, and a seeded noisy run reproduces its state after Back."""
+        """Per-wire Bell readouts update after each gate, and a seeded noisy run gives the same state after Back."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("Z", 0, 1)
@@ -85,7 +85,7 @@ class TestDebugMode(WindowTestCase):
         assert_array_equal(window.debug_session.state.amplitudes, expected.amplitudes)
 
     def test_measure_paused_editor_state(self):
-        """A paused measurement respects wire and basis selection and survives backward and forward stepping."""
+        """Measuring while paused uses the chosen wires and basis, and the result survives stepping back and forward."""
         window = self.window
         self.drop_gate("X", 0, 1)
         self.drop_gate("H", 1, 0)
@@ -115,7 +115,7 @@ class TestDebugMode(WindowTestCase):
         assert_array_equal(window.debug_session.state.amplitudes, final)
 
     def test_change_basis_after_measurement(self):
-        """Switching basis measures the collapsed Bell pair and preserves its spectator wire in both run modes."""
+        """Measuring a collapsed Bell pair in the other basis leaves the third wire unchanged, in both simulation modes."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("CNOT", 1, 0)
@@ -148,7 +148,7 @@ class TestDebugMode(WindowTestCase):
                     self.assertEqual(window.result_summary.text(), summary)
 
     def test_debug_menu_opens_independent_window(self):
-        """Both debuggers group gates in occupied columns and navigate their results independently."""
+        """The debugger window and the editor's debugger step through columns independently."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("X", 0, 1)

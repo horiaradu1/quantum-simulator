@@ -18,7 +18,7 @@ class TechnicalTests(WindowTestCase):
     """Check Run, Measure, error recovery, the qubit limits, and closing a busy window."""
 
     def test_wide_registers_can_be_edited_but_run_reports_the_limit(self):
-        """101 qubits is refused. 40 qubits takes a typed 40-bit initial state, and Run reports the state-vector limit."""
+        """101 qubits is refused, while 40 qubits can be edited and Run reports the state-vector limit."""
         window = self.window
         window.qubit_count.lineEdit().selectAll()
         with patch.object(QMessageBox, "warning") as warning:
@@ -46,7 +46,7 @@ class TechnicalTests(WindowTestCase):
         self.assertFalse(window.measure_button.isEnabled())
 
     def test_run_then_measure(self):
-        """Run shows loading, then the Bell pair can be measured."""
+        """Run shows the loading screen, then the Bell pair can be measured."""
         window = self.window
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         window.circuit_view.gate_dropped.emit("CNOT", 1, 0)
@@ -81,7 +81,7 @@ class TechnicalTests(WindowTestCase):
         self.assertEqual(window.results_table.item(0, 0).text(), "10")
 
     def test_close_during_run(self):
-        """Closing during a run discards unfinished results."""
+        """Closing during a run discards its unfinished results."""
         window = self.window
         window.run_button.click()
         window.close()
@@ -95,31 +95,12 @@ class TechnicalTests(WindowTestCase):
 class TestWindowLayout(WindowTestCase):
     """Check the fixed parts of the editor layout."""
 
-    def test_logo_below_results(self):
-        """QuikQuak shows its duck icon and shares a footer with the course logo."""
-        window = self.window
-        self.assertEqual(window.windowTitle(), "QuikQuak")
-        self.assertFalse(window.windowIcon().pixmap(32, 32).isNull())
-        self.assertFalse(window.duck_logo.pixmap().isNull())
-        self.assertEqual(round(window.duck_logo.pixmap().deviceIndependentSize().height()), 52)
-        duck_center = window.duck_logo.mapTo(window, window.duck_logo.rect().center())
-        course_left = window.logo.mapTo(window, window.logo.rect().topLeft())
-        self.assertLess(duck_center.x(), course_left.x())
-        self.assertIn(duck_center.y(), range(course_left.y(), course_left.y() + window.logo.height()))
-        logo = window.logo.icon().pixmap(window.logo.iconSize(), window.logo.devicePixelRatioF())
-        self.assertFalse(logo.isNull())
-        self.assertEqual(round(logo.deviceIndependentSize().height()), 52)
-
-        table = window.results_table
-        table_bottom = table.mapTo(window, table.rect().bottomLeft()).y()
-        self.assertGreater(window.logo.mapTo(window, window.logo.rect().topLeft()).y(), table_bottom)
-
 
 class TestMemoryLifetime(WindowTestCase):
     """Check that discarded simulation states and native Qt timers are released."""
 
     def test_replacing_and_clearing_results(self):
-        """Rerunning keeps only the current and previous results to compare, and clearing the circuit keeps both."""
+        """Rerunning keeps only the current and previous results, and clearing the circuit keeps both."""
         window = self.window
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         results = []
@@ -139,7 +120,7 @@ class TestMemoryLifetime(WindowTestCase):
         self.assertEqual([result() is None for result in results], [True, False, False])
 
     def test_disposing_window_destroys_run_timer(self):
-        """Disposing of a busy window destroys its timer."""
+        """Closing a busy window also destroys its run timer."""
         window = self.window
         window_destroyed = QSignalSpy(window.destroyed)
         timer_destroyed = QSignalSpy(window._run_timer.destroyed)

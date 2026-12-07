@@ -125,11 +125,11 @@ From the repository root, run the checklist runner:
 uv run --locked python -X utf8 tests/run_tests.py
 ```
 
-The terminal checklist and [test report](tests/test_results.md) group results by suite and then by file. The report links to each test and includes tracebacks for failures.
+The terminal checklist and [test report](tests/test_results.md) group results by suite and then by file. The report links to each test, shows the circuits of quantum tests that use `CircuitTestCase`, and includes tracebacks for failures.
 
 | Suite | What it checks | Run separately |
 |---|---|---|
-| [Quantum tests](tests/quantum/) | Gates, circuit equivalences, states and measurement | `uv run --locked python -m unittest discover -s tests/quantum -v` |
+| [Quantum tests](tests/quantum/) | Gates, circuit equivalences, states and measurement | `uv run --locked python -m unittest discover -s tests/quantum -t tests -v` |
 | [Application tests](tests/application/) | Validation, file handling, editor, HTTP API and GUI | `uv run --locked python -m unittest discover -s tests/application -v` |
 | [Backend tests](tests/backends/) | Local runs, Python exports and backend agreement | `uv run --locked python -m unittest discover -s tests/backends -t tests -v` |
 

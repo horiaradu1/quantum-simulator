@@ -26,7 +26,7 @@ class TestIntegrationMenu(WindowTestCase):
     """Import OpenQASM 3, export Python scripts and compare backends from the Integration menu."""
 
     def test_import_qasm_replaces_the_circuit_only_once_read(self):
-        """A failed QASM import preserves the editor. A valid import opens as an unsaved circuit."""
+        """A failed QASM import keeps the current circuit, and a valid one opens as a new unsaved circuit."""
         window = self.window
         self.drop_gate("H", 0, 0)
         folder = self.data_directory / "integration"
@@ -65,7 +65,7 @@ class TestIntegrationMenu(WindowTestCase):
         assert_allclose(window.session.result.amplitudes, run(circuit).amplitudes, atol=1e-10)
 
     def test_export_python_saves_a_script_for_each_simulator(self):
-        """The Integration menu holds both imports and exports and Compare backends. Each simulator's export saves a named script in the exports folder, and the Qiskit script builds qc and runs it."""
+        """The Integration menu exports a named Python script for each simulator, and the Qiskit script runs the circuit."""
         window = self.window
         integration = next(menu for menu in window.menuBar().actions() if menu.text() == "&Integration").menu()
         entries = [action.text() for action in integration.actions() if not action.isSeparator()]
@@ -81,7 +81,7 @@ class TestIntegrationMenu(WindowTestCase):
         self.assertEqual((folder / "Untitled_qiskit.py").read_text(), '"""Untitled circuit in Qiskit.\n\nQiskit writes basis states with q0 on the right.\n"""\n\nfrom qiskit import QuantumCircuit\nfrom qiskit.quantum_info import Statevector\n\nqc = QuantumCircuit(2)\n\nqc.x(0)\n\nstate = Statevector.from_label("00").evolve(qc)\nprint(state)\n')
 
     def test_compare_backends_shows_every_simulators_state(self):
-        """Backend comparison shows Bell amplitudes alongside the reference and explains skipped noisy runs."""
+        """Compare backends shows each simulator's Bell amplitudes next to QuikQuak's and says why noisy runs are skipped."""
         window = self.window
         choices = [window.simulator_choice.itemText(index) for index in range(window.simulator_choice.count())]
         self.assertEqual(
@@ -159,7 +159,7 @@ class TestSimulatorChoice(WindowTestCase):
             QTest.qWait(10)
 
     def test_held_qiskit_run_keeps_the_window_responsive(self):
-        """While Qiskit runs, the window handles events and blocks duplicate runs and circuit edits."""
+        """While Qiskit runs, the window stays responsive and blocks a second run and circuit edits."""
         window = self.window
         window.activateWindow()
         self.assertTrue(QTest.qWaitForWindowActive(window))
@@ -192,7 +192,7 @@ class TestSimulatorChoice(WindowTestCase):
         self.assertEqual(window.results_table.item(0, 0).text(), "10")
 
     def test_closing_during_a_qiskit_run_drops_its_result(self):
-        """Closing while a Qiskit call is held stops the run at once. The call returns later without publishing a result or touching the deleted window."""
+        """Closing the window during a Qiskit run stops it, and its late result is safely discarded."""
         window = self.window
         session = window.session
         self.drop_gate("X", 0, 0)
@@ -211,7 +211,7 @@ class TestSimulatorChoice(WindowTestCase):
         self.assertIsNone(session.results.current)
 
     def test_qiskit_explains_each_conflict_then_runs(self):
-        """Qiskit reports incompatible settings and shows results after a valid state-vector run."""
+        """Qiskit explains each setting it cannot run, then shows results after a valid run."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("X", 0, 1)
@@ -299,7 +299,7 @@ class TestSimulatorChoice(WindowTestCase):
             window.shot_plots_button.click()
 
     def test_result_keeps_its_simulator_until_another_run_succeeds(self):
-        """A QuikQuak result still says QuikQuak after choosing Qiskit and after a Qiskit run fails. A successful Qiskit run takes over, and Compare states names both simulators."""
+        """A result keeps the name of the simulator that made it until another simulator's run succeeds."""
         window = self.window
         window.initial_state.lineEdit().selectAll()
         QTest.keyClicks(window.initial_state, "01")
@@ -340,7 +340,7 @@ class TestSimulatorChoice(WindowTestCase):
         self.compare_states(both_simulators)
 
     def test_without_qiskit_the_app_explains_how_to_install_it(self):
-        """Without the qiskit package the app opens with QuikQuak selected and still lists Qiskit. Choosing it shows how to install the dependencies and disables Run, and QuikQuak still runs."""
+        """Without Qiskit installed, QuikQuak still runs, and choosing Qiskit explains how to install it."""
         missing = {name: None for name in [*sys.modules, "qiskit"] if name.partition(".")[0] == "qiskit"}
         with patch.dict(sys.modules, missing):
             sys.modules.pop("quantum_simulator.integrations.adapters.qiskit", None)

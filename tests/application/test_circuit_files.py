@@ -34,7 +34,7 @@ class TestCircuitFiles(unittest.TestCase):
     """Write circuits and gate libraries to a temporary folder and read them back."""
 
     def test_saved_circuit_reopens_unchanged(self):
-        """A circuit with nested custom gates reopens in a fresh session with the same columns, gates, settings and amplitudes."""
+        """A saved circuit with nested custom gates reopens with the same gates, settings and amplitudes."""
         # A 4-digit rotation is stored as its nearest unitary, which must survive the round trip.
         rotation = MatrixGate("Rot", [[0.7071, -0.7071], [0.7071, 0.7071]])
         pair = CircuitGate("Pair", 2, (GateOperation("Rot", (1,)), GateOperation("CNOT", (1, 0))))
@@ -64,7 +64,7 @@ class TestCircuitFiles(unittest.TestCase):
                     self.assertEqual(session.circuit(reopened.initial_bits), circuit)
 
     def test_exported_gate_imports_into_empty_library(self):
-        """An exported gate carries each custom gate it needs once, and acts the same on every basis input."""
+        """An exported gate file holds each custom gate it needs once, and the imported gate gives the same output for every input."""
         quarter_turn = MatrixGate("QTurn", [[1, 0], [0, 1j]])
         inner = CircuitGate("Inner", 2, (GateOperation("QTurn", (1,)), GateOperation("H", (0,))))
         outer = CircuitGate("Outer", 3, (GateOperation("Inner", (2, 0)), GateOperation("Inner", (0, 1))))
@@ -82,7 +82,7 @@ class TestCircuitFiles(unittest.TestCase):
         assert_allclose(session.library.matrix("COuter"), library.matrix("COuter"), atol=1e-12)
 
     def test_rotation_angles_follow_custom_gates_through_gate_files(self):
-        """Each rotation keeps its angle in a gate from the circuit, when that gate reopens for editing, and in a gate file imported under a new name."""
+        """Rotation angles inside a custom gate survive editing the gate and importing it under a new name."""
         angles = [pi / 2, -pi / 4, 2 * pi]
         session = EditorSession(qubits=2)
         for (gate_id, step, wire), angle in zip((("RX", 0, 0), ("RX", 0, 1), ("RZ", 1, 1)), angles):
@@ -109,7 +109,7 @@ class TestCircuitFiles(unittest.TestCase):
                 assert_allclose(other.library.matrix(gate_id), session.library.matrix(gate_id), atol=1e-12)
 
     def test_circuits_a_file_would_reject_cannot_be_built(self):
-        """Circuit construction rejects invalid wires, gate references and rotation angles before saving."""
+        """Building a circuit with an invalid wire, unknown gate or bad angle fails before it can be saved."""
         invalid = {
             "unknown gate": lambda: Circuit(1, "0", (PlacedGate(0, "FOO", (0,)),)),
             "CNOT on one wire": lambda: Circuit(2, "00", (PlacedGate(0, "CNOT", (0,)),)),
@@ -130,6 +130,6 @@ class TestCircuitFiles(unittest.TestCase):
                 build()
 
     def test_shared_bell_circuit_still_opens(self):
-        """The shared Bell circuit opens in the current format and gives 50% for 00 and 11."""
+        """The shared Bell circuit file still opens and gives 50% for 00 and 11."""
         circuit, settings = load_circuit(shared_circuits()["bell"])
         assert_allclose(run(circuit, settings).probabilities, [0.5, 0, 0, 0.5])

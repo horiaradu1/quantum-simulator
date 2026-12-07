@@ -11,7 +11,7 @@ class TestBlochVector(unittest.TestCase):
     """Check selected-wire reductions in both state representations."""
 
     def test_pure_states_and_bell_pair(self):
-        """Zero, plus and positive Y lie on the surface, and both Bell wires lie at the center."""
+        """The Bloch vector of |0> points up, |+> along x and S|+> along y, and each Bell qubit sits at the center."""
         for state_class in (QuantumState, DensityMatrixState):
             with self.subTest(state=state_class.__name__):
                 state = state_class(3)

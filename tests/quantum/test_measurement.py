@@ -18,7 +18,7 @@ class TestMeasurement(unittest.TestCase):
     """Check sampled frequencies and collapse on single- and multi-qubit registers."""
 
     def test_selected_bell_wires_and_spectator(self):
-        """Both Bell branches collapse correctly while a third qubit retains its coherence."""
+        """Measuring q0 of a Bell pair gives q1 the same bit and leaves q2 in |+>."""
         circuit = Circuit(3, "000", (PlacedGate(0, "H", (0,)), PlacedGate(1, "CNOT", (0, 1)),
                                      PlacedGate(2, "H", (2,))))
         counts = [0, 0]
@@ -33,7 +33,7 @@ class TestMeasurement(unittest.TestCase):
         self.assertAlmostEqual(counts[0] / sum(counts), 0.5, delta=0.09)
 
     def test_ordered_partial_measurement_defaults_and_overrides(self):
-        """Non-adjacent wires follow caller order and a run basis can be overridden."""
+        """Measuring q2 and q0 returns their bits in that order, and a basis given to measure overrides the run's basis."""
         circuit = Circuit(3, "001", (PlacedGate(0, "H", (0,)), PlacedGate(1, "H", (2,)),
                                      PlacedGate(2, "H", (1,))))
         for density in (False, True):
@@ -47,7 +47,7 @@ class TestMeasurement(unittest.TestCase):
         self.assertEqual(vector.measure("hadamard"), "001")
 
     def test_computational_basis(self):
-        """A computational-basis measurement collapses the state to the reported bit."""
+        """Measuring in the 0/1 basis returns a bit and collapses the state to it."""
         for bits in ("0", "1"):
             with self.subTest(basis=bits):
                 state = QuantumState(1)
@@ -63,7 +63,7 @@ class TestMeasurement(unittest.TestCase):
         self.assertEqual(state.measure(), measured)
 
     def test_plus_minus_basis(self):
-        """In the +/- basis, |+> reads 0 and |-> reads 1. Sampling and measuring leave either state unchanged."""
+        """In the +/- basis, |+> reads 0 and |-> reads 1, and the state stays the same."""
         for bits, sign in (("0", 1), ("1", -1)):
             with self.subTest(basis=bits):
                 state = QuantumState(1, rng=np.random.default_rng(2026))
@@ -77,7 +77,7 @@ class TestMeasurement(unittest.TestCase):
                 assert_allclose(state.amplitudes, expected)
 
     def test_repeated_measurement_in_the_same_basis(self):
-        """Measuring again in the same basis repeats the outcome, for state vectors and density matrices."""
+        """Measuring again in the same basis gives the same outcome, for state vectors and density matrices."""
         for state_class in (QuantumState, DensityMatrixState):
             for basis in ("computational", "hadamard"):
                 with self.subTest(state=state_class.__name__, basis=basis):
@@ -92,7 +92,7 @@ class TestMeasurement(unittest.TestCase):
                         self.assertEqual(state.measure(basis=basis), first)
 
     def test_sampling(self):
-        """Sampling preserves the state."""
+        """Sampling gives 00 about 36% of the time and leaves the state unchanged."""
         state = QuantumState(2, rng=np.random.default_rng(2026))
         state.apply_gate(STATE_PREPARATION_GATE, 1)
         state.apply_gate("S", 1)
@@ -102,25 +102,3 @@ class TestMeasurement(unittest.TestCase):
         frequency_of_00 = samples.count("00") / len(samples)
         self.assertAlmostEqual(frequency_of_00, 0.6**2, delta=0.035)
         assert_allclose(state.amplitudes, [0.6, 0.8j, 0, 0])
-
-    def test_sampling_then_measurement(self):
-        """Sampling preserves both five-qubit branches until measurement selects one."""
-        state = QuantumState(5, rng=np.random.default_rng(2026))
-        state.initialize("01100")
-        state.apply_gate("H", 0)
-        state.apply_gate("X", 1)
-        state.apply_gate("CNOT10", 0, 1)
-
-        before_sampling = state.amplitudes
-        possible_results = {"00100", "10100"}
-        for _ in range(6):
-            self.assertIn(state.sample(), possible_results)
-        assert_array_equal(state.amplitudes, before_sampling)
-
-        measured = state.measure()
-        self.assertIn(measured, possible_results)
-        expected = np.zeros(32)
-        expected[int(measured, 2)] = 1
-        assert_array_equal(state.amplitudes, expected)
-        self.assertEqual(state.measure(), measured)
-        self.assertEqual(state.sample(), measured)

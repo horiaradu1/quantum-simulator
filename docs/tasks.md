@@ -50,7 +50,7 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 ### B. Minor tasks (0.5p)
 
-- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py), [unitarity and adjoints](../tests/quantum/test_gate_properties.py), [gate equivalences](../tests/quantum/test_circuit_equivalences.py)
+- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py), [unitarity](../tests/quantum/test_gate_properties.py), [gate equivalences](../tests/quantum/test_circuit_equivalences.py)
 - ✅ Support for user-defined gates given in matrix form · `MatrixGate` and `GateLibrary` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py), dialog in [gate_dialogs.py](../src/quantum_simulator/gui/gate_dialogs.py) · [matrix entry and validation tests](../tests/application/test_gate_library.py), [invalid inputs](../tests/application/test_validation.py)
 - ✅ Support for user-defined gates given as series of other defined gates · `CircuitGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [composite gate tests](../tests/quantum/test_circuit_gates.py)
 - ✅ Support for Controlled-U gate (where U is any already defined gate) · `ControlledGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [controlled gate tests](../tests/quantum/test_circuit_gates.py)

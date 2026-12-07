@@ -1,4 +1,4 @@
-"""Draw the circuit grid and translate clicks and gate drops into wire and step positions.
+"""Draw the circuit grid, on screen or as an image, and translate clicks and gate drops into wire and step positions.
 
 The wire labels on the left choose which wires Measure acts on.
 """
@@ -18,6 +18,7 @@ from PySide6.QtGui import (
     QFocusEvent,
     QFont,
     QFontMetricsF,
+    QImage,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -26,10 +27,16 @@ from PySide6.QtGui import (
     QResizeEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsScene,
+    QGraphicsSimpleTextItem,
+    QGraphicsView,
+    QWidget,
+)
 
 from ..application.result_history import RecordedMeasurement
-from ..circuits.circuit import PlacedGate, execution_order
+from ..circuits.circuit import Circuit, PlacedGate, execution_order
 from ..circuits.gate_catalog import WireMark, box_text
 from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
@@ -754,3 +761,21 @@ class CircuitView(QGraphicsView):
         bounds = text.boundingRect()
         text.setPos(center.x() - bounds.width() / 2, center.y() - bounds.height() / 2)
         return text
+
+
+def circuit_image(circuit: Circuit, scale: int = 2) -> QImage:
+    """Draw a circuit's starting bits and gates as the editor shows them, scale times larger. Needs a QApplication."""
+    view = CircuitView(library=circuit.gate_library(), editable=False)
+    view.render_circuit(n_qubits=circuit.qubits, gates=circuit.gates, column_count=circuit.column_count)
+    view.set_initial_state(circuit.initial_bits)
+
+    # The view always adds empty columns. The image ends just after the circuit's last column.
+    width = _GRID_LEFT + circuit.column_count * _STEP_WIDTH + _GRID_PADDING
+    height = _GRID_TOP + circuit.qubits * _WIRE_HEIGHT + _GRID_PADDING
+    image = QImage(width * scale, height * scale, QImage.Format.Format_ARGB32)
+    image.fill(_CANVAS)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    view.scene().render(painter, QRectF(0, 0, width * scale, height * scale), QRectF(0, 0, width, height))
+    painter.end()
+    return image

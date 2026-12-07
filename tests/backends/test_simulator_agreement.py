@@ -42,7 +42,7 @@ class TestSimulatorAgreement(unittest.TestCase):
                 assert_same_state(actual, expected, simulator.name)
 
     def test_x_on_q0_gives_10_on_every_simulator(self):
-        """X on q0 of two qubits gives |10> on every simulator, with q0 as the left bit."""
+        """X on q0 of two qubits gives |10> on every simulator."""
         circuit = Circuit(2, "00", (PlacedGate(0, "X", (0,)),))
         for simulator in EXTERNAL_SIMULATORS:
             with self.subTest(simulator=simulator.name):
@@ -51,19 +51,19 @@ class TestSimulatorAgreement(unittest.TestCase):
                 self.assertEqual(nonzero, ["10"])
 
     def test_named_circuits_match(self):
-        """Backend states agree on wire order, relative phases and supported gate definitions."""
+        """Every simulator gives the same state as QuikQuak on the reference circuits."""
         for name, circuit in CIRCUITS.items():
             with self.subTest(circuit=name):
                 self.assert_all_simulators_match(circuit)
 
     def test_random_circuits_match(self):
-        """Backends reproduce the reference amplitudes on ten seeded random circuits with supported gates."""
+        """Every simulator gives the same state as QuikQuak on ten random circuits."""
         for seed in range(10):
             with self.subTest(seed=seed):
                 self.assert_all_simulators_match(random_circuit(seed))
 
     def test_wide_controlled_gate_matches_or_is_refused(self):
-        """W under ten nested controls spans 12 wires. Simulators that apply controls run it; TKET and Braket explain their limits."""
+        """A gate with ten controls on 12 wires runs on the simulators that support it, and TKET and Braket explain their limits."""
         circuit = _wide_controlled_circuit(12)
         limited = {TKET: (RuntimeError, "too many qubits"), BRAKET: (ValueError, "limited to 10 wires")}
         self.assert_all_simulators_match(circuit, [s for s in EXTERNAL_SIMULATORS if s not in limited])
@@ -72,7 +72,7 @@ class TestSimulatorAgreement(unittest.TestCase):
                 run_on(simulator, circuit, RunSettings())
 
     def test_qiskit_runs_a_wide_controlled_gate_without_its_full_matrix(self):
-        """Qiskit runs the 12-wire controlled W in less than 16 MiB, though the gate's full matrix needs 256 MiB."""
+        """Qiskit runs the 12-wire controlled gate in under 16 MiB, though its full matrix needs 256 MiB."""
         circuit = _wide_controlled_circuit(12)
         # The first run imports Qiskit's transpiler, which would count toward the peak.
         run_on(QISKIT, circuit, RunSettings())

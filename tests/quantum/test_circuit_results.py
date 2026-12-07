@@ -1,22 +1,21 @@
 """Check complete circuits against known complex amplitudes and probabilities."""
 
-import unittest
 from math import sqrt
 
 import numpy as np
 from numpy.testing import assert_allclose
 
-from quantum_simulator import Outcome, QuantumState
+from quantum_simulator import Outcome
+
+from .case import CircuitTestCase
 
 
-class TestCircuitResults(unittest.TestCase):
+class TestCircuitResults(CircuitTestCase):
     """Verify Bell-state output and a phase-sensitive four-qubit circuit."""
 
     def test_results_for_bell_state(self):
-        """The Bell circuit gives |00> and |11> equal positive amplitudes and probability 1/2 each."""
-        state = QuantumState(2)
-        state.apply_gate("H", 0)
-        state.apply_gate("CNOT", 0, 1)
+        """H then CNOT gives |00> and |11>, each with amplitude 1/sqrt(2) and probability 1/2."""
+        state = self.run_operations("00", (("H", 0), ("CNOT", 0, 1)))
 
         outcomes = list(state.outcomes())
         self.assertEqual([row.basis for row in outcomes], ["00", "01", "10", "11"])
@@ -27,9 +26,7 @@ class TestCircuitResults(unittest.TestCase):
         assert_allclose([row.probability for row in outcomes], [0.5, 0, 0, 0.5])
 
     def test_results_for_four_qubit_circuit(self):
-        """The four-qubit circuit reproduces the expected complex amplitudes and joint probabilities."""
-        state = QuantumState(4)
-        state.initialize("0110")
+        """A 12-gate circuit with phase gates gives the expected complex amplitudes and probabilities."""
         operations = (
             ("H", 0),
             ("X", 2),
@@ -44,8 +41,7 @@ class TestCircuitResults(unittest.TestCase):
             ("CH", 2, 3),
             ("H", 2),
         )
-        for gate, *wires in operations:
-            state.apply_gate(gate, *wires)
+        state = self.run_operations("0110", operations)
 
         real_part = sqrt(1 / 8)
         expected_amplitudes = [0] * 8 + [

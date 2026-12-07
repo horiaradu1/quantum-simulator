@@ -15,7 +15,7 @@ class TestResultLabels(unittest.TestCase):
     """Check that labels show the selected wires, bits and measurement basis."""
 
     def test_wire_state_labels(self):
-        """Reduced states distinguish plus, minus, other pure states and mixed wires with identical marginals. Every pure state shares one explanation and mixed wires get another."""
+        """Each wire is labelled |+>, |->, pure or mixed, even when the 0/1 probabilities match, with one explanation for pure wires and another for mixed ones."""
         for density in (False, True):
             settings = RunSettings(density=density)
             for initial, names, expected in (
@@ -33,7 +33,7 @@ class TestResultLabels(unittest.TestCase):
             self.assertEqual([(wire.state, wire.state_tooltip) for wire in wires], [("Mixed", MIXED_STATE_TOOLTIP)] * 2)
 
     def test_measurement_outcomes_are_described_briefly(self):
-        """Full measurements show a ket. Partial measurements label the selected wires in their measurement basis."""
+        """A full measurement is shown as a ket, and a partial one names the measured wires and the basis."""
         self.assertEqual(describe_outcome((), "100000000000", "computational", 12), "|100000000000>")
         self.assertEqual(describe_outcome((0, 1, 2), "011", "hadamard", 3), "|+-->")
         self.assertEqual(describe_outcome((0, 2), "10", "computational", 3), "q0 = 1 | q2 = 0")

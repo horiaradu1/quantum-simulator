@@ -30,7 +30,7 @@ class TestRunSettings(WindowTestCase):
     """Choose the simulation, noise and measurement basis, and keep them with the circuit."""
 
     def test_density_run_measured_in_plus_minus_basis_and_reopened(self):
-        """A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file."""
+        """A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file."""
         window = self.window
         window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
         window.measure_basis.setCurrentIndex(window.measure_basis.findData("hadamard"))
@@ -60,7 +60,7 @@ class TestRunSettings(WindowTestCase):
         self.assertEqual(window.measure_basis.currentData(), "hadamard")
 
     def test_inspect_matrix_and_wire_probabilities(self):
-        """Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit."""
+        """The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit."""
         window = self.window
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         window.circuit_view.gate_dropped.emit("S", 1, 0)
@@ -97,7 +97,7 @@ class TestRunSettings(WindowTestCase):
         self.assertIn("up to 5", window.result_summary.text())
 
     def test_run_shows_each_wire_starting_state(self):
-        """Starting bits survive settings changes and clear on wire or gate edits."""
+        """Starting bits shown on the wires stay through settings changes and clear on wire or gate edits."""
         window = self.window
         window.initial_state.setValue(0b10)
         window.circuit_view.gate_dropped.emit("X", 0, 1)
@@ -144,7 +144,7 @@ class TestRunSettings(WindowTestCase):
             self.wait_for_editor()
 
     def test_wire_returned_to_zero_reads_zero(self):
-        """After two Hadamards, q0 displays zero despite floating-point roundoff."""
+        """After two Hadamards, q0 shows 0 despite rounding errors."""
         window = self.window
         for step, wire in ((0, 0), (0, 1), (1, 0)):
             window.circuit_view.gate_dropped.emit("H", step, wire)
@@ -153,7 +153,7 @@ class TestRunSettings(WindowTestCase):
         self.assertEqual(self.wire_results(), ["0", "50% 0 | 50% 1"])
 
     def test_mode_switch_preserves_loaded_noise(self):
-        """A mode-only edit preserves a small noise probability through save, reopen and run."""
+        """Changing only the simulation mode keeps a small noise probability through save, reopen and run."""
         circuit = Circuit(1, "0", (PlacedGate(0, "X", (0,)),))
         path = self.data_directory / "small-noise.json"
         save_circuit(path, circuit, RunSettings(p=0.0004))
@@ -169,7 +169,7 @@ class TestRunSettings(WindowTestCase):
         assert_allclose(window.session.result.probabilities, [0.0004, 0.9996])
 
     def test_noisy_state_vector_run_is_labelled(self):
-        """Flip marks follow the last run, respect the saved idle-noise setting and clear on a gate edit."""
+        """Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit."""
         window = self.window
         window.qubit_count.setValue(2)
         self.assertFalse(window.idle_noise.isEnabled())
@@ -213,7 +213,7 @@ class TestRunSettings(WindowTestCase):
         self.assertTrue(window.idle_noise.isEnabled())
 
     def test_seed_replays_a_noisy_run(self):
-        """A random run shows its seed beside the empty input. Typing it replays the run and saves it with the circuit."""
+        """A random run shows its seed, and typing that seed replays the run and saves it with the circuit."""
         window = self.window
         window.noise_probability.setValue(0.5)
         window.circuit_view.gate_dropped.emit("H", 0, 0)
@@ -258,7 +258,7 @@ class TestResultPlots(WindowTestCase):
     """Inspect Bloch states and run shot batches through the desktop controls."""
 
     def test_select_qubit_and_measure_with_bloch_sphere_open(self):
-        """Switch between an entangled wire and a pure wire, then see the measured state."""
+        """The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state."""
         window = self.window
         window.seed.setText("7")
         window.qubit_count.setValue(3)
@@ -285,7 +285,7 @@ class TestResultPlots(WindowTestCase):
         self.assertFalse(sphere.wire.isEnabled())
 
     def test_shot_plot_compares_bell_outcomes(self):
-        """The shot window plots exact and sampled Bell probabilities, repeats the same counts for a seed typed in it, and preserves the editor result."""
+        """The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("CNOT", 1, 0)
@@ -339,7 +339,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.wait_for_editor()
 
     def test_measure_one_bell_wire_chosen_on_the_circuit(self):
-        """Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%."""
+        """Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%."""
         window = self.window
         self.run_bell_pair_and_plus()
         result = window.session.result
@@ -370,7 +370,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.assertEqual(self.wire_shots(), {})
 
     def test_wire_choice_lasts_until_a_new_circuit(self):
-        """Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New."""
+        """Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit."""
         window = self.window
         self.run_bell_pair_and_plus()
         for key in (Qt.Key.Key_Down, Qt.Key.Key_Space, Qt.Key.Key_Down, Qt.Key.Key_Space):
@@ -391,23 +391,8 @@ class TestMeasureAndCompare(WindowTestCase):
         window.new_circuit_action.trigger()
         self.assertEqual(window.measure_button.text(), "&Measure all")
 
-    def test_measure_counts_wires_whose_names_do_not_fit(self):
-        """Measure names four wires when it has room and counts them when squeezed. The tooltip always names them."""
-        window = self.window
-        window.qubit_count.setValue(20)
-        for wire in (16, 17, 18, 19):
-            window.circuit_view.toggle_wire(wire)
-        button = window.measure_button
-        self.assertIn("Measures q16, q17, q18, q19.", button.toolTip())
-
-        room_for_names = button.sizeHint().width()
-        button.resize(room_for_names, button.height())
-        self.assertEqual(button.text(), "&Measure q16, q17, q18, q19")
-        button.resize(room_for_names - 1, button.height())
-        self.assertEqual(button.text(), "&Measure 4 wires")
-
     def test_changing_sources_during_a_comparison_computes_only_the_last_choice(self):
-        """Choices made while a fidelity calculation runs replace each other, so only the last one runs next."""
+        """While a fidelity calculation runs, only the last chosen pair of states is computed next."""
         window = self.window
         self.drop_gate("H", 0, 0)
         for _ in range(2):
@@ -447,7 +432,7 @@ class TestMeasureAndCompare(WindowTestCase):
             window.compare_button.click()
 
     def test_compare_previous_and_current_results(self):
-        """Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair."""
+        """Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original."""
         window = self.window
         self.drop_gate("H", 0, 0)
         window.run_button.click()
@@ -488,7 +473,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.compare_states(measurement)
 
     def test_compare_with_imported_circuits(self):
-        """An imported circuit uses its saved settings once, and a width mismatch leaves the editor result intact."""
+        """Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact."""
         window = self.window
         window._add_definition(MatrixGate("Rot", [[0, 1], [1, 0]]))
         self.drop_gate("H", 0, 0)

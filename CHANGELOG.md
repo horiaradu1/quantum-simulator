@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08
+
+- Test report shows circuit images for the quantum circuit tests.
+
 ## 2026-12-07
 
 - Code and comments improvements

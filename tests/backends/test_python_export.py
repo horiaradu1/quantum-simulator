@@ -33,7 +33,7 @@ class TestPythonExport(unittest.TestCase):
     """Check Python exports from editor circuits and imported QASM."""
 
     def test_scripts_build_each_circuit(self):
-        """Each exported script starts from all zeros and its run reproduces QuikQuak's amplitudes."""
+        """Each exported Python script gives QuikQuak's amplitudes when run."""
         for name, circuit in CIRCUITS.items():
             expected = run(circuit).amplitudes
             for simulator in PYTHON_EXPORT_SIMULATORS:
@@ -46,7 +46,7 @@ class TestPythonExport(unittest.TestCase):
                     assert_same_state(_exported_state(simulator, source), expected, simulator.name)
 
     def test_imported_qasm_exports_to_python(self):
-        """A QASM round trip followed by Python export preserves the state."""
+        """A circuit exported to QASM, imported back and exported to Python keeps its state."""
         with TemporaryDirectory() as directory:
             path = Path(directory) / "circuit.qasm"
             for name, circuit in CIRCUITS.items():

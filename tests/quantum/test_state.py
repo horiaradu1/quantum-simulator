@@ -18,12 +18,12 @@ class TestState(unittest.TestCase):
     """Check the register before and after setting its basis bits."""
 
     def test_new_register(self):
-        """New registers start at zero."""
+        """A new register starts with every qubit at 0."""
         state = QuantumState(5)
         assert_array_equal(state.amplitudes, basis_vector("00000"))
 
     def test_initialization_bit_order(self):
-        """Initialization preserves bit order."""
+        """Initializing with bits such as 100 or 01100 gives that basis state, with q0 as the left bit."""
         for bits in ("100", "001", "01100"):
             with self.subTest(bits=bits):
                 state = QuantumState(len(bits))
@@ -32,7 +32,7 @@ class TestState(unittest.TestCase):
                 self.assertEqual(state.sample(), bits)
 
     def test_reinitialization(self):
-        """Reinitialization clears the previous state."""
+        """Initializing again replaces the previous state."""
         state = QuantumState(5)
         state.apply_gate("H", 0)
         state.initialize("00001")
