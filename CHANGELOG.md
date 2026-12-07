@@ -2,6 +2,13 @@
 
 ## 2026-12-07
 
+- Run circuits on IBM quantum devices and reopen jobs by ID.
+- Add Qiskit Aer, with noise.
+- Compare backends includes Aer's noisy density matrix.
+- Python exports run the circuit and print its state. Qiskit, Cirq, PennyLane and Q# take editable start bits.
+
+## 2026-12-07
+
 - Import OpenQASM 3 and export Python for all six simulators.
 - Add local TKET, Cirq, Q#, PennyLane and Braket runs.
 - Compare backend results against QuikQuak in the app and test suite.

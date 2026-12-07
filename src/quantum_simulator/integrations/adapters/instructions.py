@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ...circuits.circuit import Circuit
+from ...circuits.circuit import Circuit, PlacedGate
 from ...circuits.gate_catalog import GATE_CATALOG
 from ...circuits.gate_library import ControlledGate, GateDefinition, MatrixGate
 
@@ -50,11 +50,13 @@ class Step:
     """The initial state or one placed gate, and the instructions that apply it.
 
     comment names a step whose code does not name it: the initial bits, or a custom gate and its
-    wires. A built-in gate's own line names it, so its comment is None.
+    wires. A built-in gate's own line names it, so its comment is None. gate is the placed gate,
+    or None for the initial state.
     """
 
     comment: str | None
     instructions: tuple[Instruction, ...]
+    gate: PlacedGate | None = None
 
 
 def circuit_steps(circuit: Circuit) -> list[Step]:
@@ -74,7 +76,7 @@ def circuit_steps(circuit: Circuit) -> list[Step]:
             label = library.spec(gate.name).label
             wires = ", ".join(f"q{wire}" for wire in gate.wires)
             comment = f"{label} on {wires}"
-        steps.append(Step(comment, instructions))
+        steps.append(Step(comment, instructions, gate))
     return steps
 
 

@@ -13,6 +13,7 @@ from quantum_simulator.simulation.simulators import (
     CIRQ,
     EXTERNAL_SIMULATORS,
     QISKIT,
+    QISKIT_AER,
     QUIKQUAK,
     QSHARP,
     TKET,
@@ -79,10 +80,18 @@ class TestBackendComparison(unittest.TestCase):
                 self.assertEqual(result.status, Status.MATCHES)
                 self.assertIsNone(result.global_phase)
 
+    def test_aer_compares_noise_as_a_density_matrix(self):
+        """With noise, Qiskit Aer's density matrix matches QuikQuak's. A noisy state vector is one random run, so Aer skips it."""
+        _, exact = compare_backends(NON_ADJACENT_CONTROLLED_GATE, RunSettings(density=True, p=0.1), [QISKIT_AER])
+        self.assertEqual(exact.status, Status.MATCHES, exact.reason)
+        _, random_run = compare_backends(NON_ADJACENT_CONTROLLED_GATE, RunSettings(p=0.1), [QISKIT_AER])
+        self.assertEqual(random_run.status, Status.SKIPPED)
+        self.assertIn("Choose Density matrix", random_run.reason)
+
     def test_runs_that_cannot_compare_say_why(self):
         """Distinguish unsupported runs, SDK failures and a missing reference result."""
         _, noisy = compare_backends(ASYMMETRIC_WIRES, RunSettings(p=0.1), [QISKIT])
-        self.assertEqual((noisy.status, noisy.reason), (Status.SKIPPED, "Only QuikQuak simulates noise. Set Noise p to 0 to compare."))
+        self.assertEqual((noisy.status, noisy.reason), (Status.SKIPPED, "No noise simulation. Set Noise p to 0 to compare."))
 
         wide = Circuit(12, "0" * 12, (PlacedGate(0, "H", (11,)),))
         _, tket = compare_backends(wide, RunSettings(), [TKET])

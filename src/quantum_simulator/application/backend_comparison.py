@@ -19,6 +19,7 @@ from ..simulation.simulators import (
     Simulator,
     adapter,
     check_size,
+    run_on,
 )
 
 TOLERANCE = 1e-9
@@ -70,11 +71,17 @@ def compare_backends(
 def _compare(simulator: Simulator, circuit: Circuit, settings: RunSettings, reference: SimulatedState) -> BackendResult:
     if not simulator.available:
         return BackendResult(simulator, Status.SKIPPED, reason=f"The {simulator.package} package is not installed.")
-    if settings.p > 0:
-        return BackendResult(simulator, Status.SKIPPED, reason="Only QuikQuak simulates noise. Set Noise p to 0 to compare.")
+    if settings.p > 0 and not simulator.noise:
+        return BackendResult(simulator, Status.SKIPPED, reason="No noise simulation. Set Noise p to 0 to compare.")
+    if settings.p > 0 and not settings.density:
+        reason = "A noisy state vector is one random run. Choose Density matrix to compare the exact average."
+        return BackendResult(simulator, Status.SKIPPED, reason=reason)
     try:
-        check_size(circuit)
-        state = QuantumState.from_amplitudes(adapter(simulator).final_state(circuit))
+        if settings.p > 0:
+            state = run_on(simulator, circuit, settings)
+        else:
+            check_size(circuit)
+            state = QuantumState.from_amplitudes(adapter(simulator).final_state(circuit))
     except ValueError as error:
         return BackendResult(simulator, Status.SKIPPED, reason=str(error))
     except Exception as error:

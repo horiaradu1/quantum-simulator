@@ -28,7 +28,7 @@ uv run --locked python -m quantum_simulator
 
 - Set the qubit count (up to 100) and initial bits. Drag gates onto the circuit or select a gate and click a cell. For a gate on several wires, click its other wires in the same column, in the gate's wire order: controls first. Each chosen wire shows its symbol. Right-click to remove a gate.
 - **Rx**, **Ry** and **Rz** ask for an angle in radians before they are placed, such as `pi/2`, `-pi/4` or `0.5`, and show it under the gate. Cancel to place nothing. Double-click a placed rotation to change its angle. A controlled gate built on a rotation sets its angle when you create it.
-- Pick a **Simulator** beside **Run**. QuikQuak supports noise, measurement, shots and debugging. Qiskit, Cirq, PennyLane and Amazon Braket run ideal state vectors. TKET and Q# are WIP.
+- Pick a **Simulator** beside **Run**. QuikQuak supports noise, measurement, shots and debugging. Qiskit, Cirq, PennyLane and Amazon Braket run ideal state vectors. TKET and Q# are WIP. **Qiskit Aer** also runs noise, as a density matrix or in **Simulation plots...**.
 - **Run** shows joint outcomes, and each wire's 0/1 probabilities at its end. **Measure all** measures every wire. To measure only some wires, click their names, such as `q2`, at the left of the circuit, or Tab to the circuit and use Up, Down and Space. The button then names them top to bottom, whatever the click order, such as **Measure q0, q2**, or counts them when the names do not fit. Its tooltip lists them. Click a selected name again to remove it. The selection lasts through Run and repeated measurements and resets on New or Open.
 - After measurement the summary shows the outcome: `q0 = 1 | q2 = 0` for up to four selected wires, `q0-q3, q5 = 10010` for more, or the collapsed state, such as `|1000>` or `|+->`, when every wire is measured. Each wire measured in the latest shot also shows its outcome and basis below its 0/1 probabilities, for example `Measured - (+/-)`. The table shows the full collapsed register in computational basis order. Measure again to use that state.
 - Changes to the initial state, simulator, simulation mode, noise, or seed keep the previous output visible as **Last run**. A run that fails keeps it too. Adding or removing wires or gates clears the displayed output. **Run** shows the new output and enables **Measure**.
@@ -42,11 +42,20 @@ uv run --locked python -m quantum_simulator
 - Use **File** to start a circuit, open a saved circuit or try an example. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As...** lets you choose a new path.
 - **Integration > Import OpenQASM 3...** opens a `.qasm` circuit. Unsupported statements show their line number. Save as JSON to keep editing.
 - **Integration > Export OpenQASM 3...** writes a `.qasm` file.
-- **Integration > Export Python** writes a script that builds and displays the circuit with the selected SDK. Paste it into a notebook to work with the circuit. For Q# scripts, set `QDK_PYTHON_TELEMETRY=none` to disable QDK telemetry.
+- **Integration > Export Python** writes a script that builds and runs the circuit with the selected SDK. Except in TKET and Braket, edit its zero bits to start from another state. Paste it into a notebook to work with the circuit. For Q# scripts, set `QDK_PYTHON_TELEMETRY=none` to disable QDK telemetry.
 - **Integration > Compare backends...** shows each backend’s outputs and whether its state matches QuikQuak’s up to global phase. [Density-matrix comparison](docs/known-issues.md#backend-comparison-in-density-matrix-mode)
 - Under **Gates**, enter a matrix for 1-3 qubits, add a control to a gate or turn the current circuit into a gate. **Create** adds it to the palette. **Create and save...** also writes a gate file.
 - Use **Manage gates** to inspect gates, save a custom gate to its own file or delete an unused gate.
 - **File -> Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.
+
+## IBM Quantum hardware
+
+Open **Run on Real Quantum Devices > IBM Quantum...**.
+
+1. Enter your API key, and optionally an instance, then click **Connect**. The key is kept in your OS credential store, never in files or logs. **Forget key** removes it.
+2. Choose a device or **Least busy**, set **Shots** and click **Submit circuit**. Every wire is measured in the 0/1 basis.
+3. Paste a job ID or use **List jobs**, then click **Open job** for its status and counts. **View circuit** shows the compiled circuit IBM ran.
+4. **Export Python...**, or **Export Python (Qiskit Aer / IBM)...** in the menu, saves a script that runs on local Aer, or on IBM with `RUN_ON_HARDWARE = True`.
 
 ## Circuit debugger
 
@@ -133,6 +142,7 @@ To run all suites directly with unittest, use `uv run --locked python -m unittes
 - `src/quantum_simulator/simulation/` - run settings, gate execution order, when to apply noise, and what each simulator supports
 - `src/quantum_simulator/integrations/` - OpenQASM import/export and matrix decomposition
 - `src/quantum_simulator/integrations/adapters/` - SDK execution and Python export
+- `src/quantum_simulator/integrations/hardware/` - hardware providers: IBM Quantum accounts, devices and jobs
 - `src/quantum_simulator/serialization/` - JSON documents and file reads and writes for circuits, gates and results
 - `src/quantum_simulator/application/` - editor state, run history and backend comparison
 - `src/quantum_simulator/gui/` - Qt widgets, event handling and display labels
@@ -141,6 +151,7 @@ To run all suites directly with unittest, use `uv run --locked python -m unittes
 - `tests/` - [test suites and runner](#tests)
 - `data/circuits/` - locally saved circuits
 - `data/gates/` - saved gates
+- `data/hardware/` - IBM Python exports
 - `pyproject.toml` - package configuration and dependency declarations
 
 The runner takes a circuit and settings and applies operations to a quantum state.

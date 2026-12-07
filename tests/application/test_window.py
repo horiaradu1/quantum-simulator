@@ -7,13 +7,17 @@ import tempfile
 import unittest
 import weakref
 from contextlib import contextmanager
+from functools import partial
 from math import pi
 from pathlib import Path
 from threading import Event
 from time import perf_counter, sleep
 from unittest.mock import patch
 
+import keyring
 import numpy as np
+from keyring.backend import KeyringBackend
+from keyring.errors import PasswordDeleteError
 from numpy.testing import assert_allclose, assert_array_equal
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QTimer
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QHelpEvent
@@ -30,7 +34,11 @@ from PySide6.QtWidgets import (
     QToolTip,
 )
 from qiskit import qasm3
+from qiskit.primitives import BitArray, DataBin, PrimitiveResult, SamplerPubResult
 from qiskit.quantum_info import Statevector
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeBrisbane, FakeManilaV2
+from qiskit_ibm_runtime.quantum_program import CircuitItem, QuantumProgram
 
 from quantum_simulator import (
     Circuit,
@@ -57,11 +65,13 @@ from quantum_simulator.gui.gate_dialogs import (
     MatrixGateDialog,
 )
 from quantum_simulator.gui.gate_manager import GateManagerDialog
+from quantum_simulator.gui.ibm_dialog import IbmDialog
 from quantum_simulator.gui.result_labels import MIXED_STATE_TOOLTIP, PURE_STATE_TOOLTIP
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.gui.window import SimulatorWindow
 from quantum_simulator.integrations.adapters.qiskit import to_qiskit
+from quantum_simulator.integrations.hardware import ibm
 from quantum_simulator.integrations.qasm_file import export_qasm
 from quantum_simulator.serialization.circuit_file import (
     load_circuit,
@@ -501,7 +511,7 @@ class TestIntegrationMenu(WindowTestCase):
         assert_allclose(window.session.result.amplitudes, run(circuit).amplitudes, atol=1e-10)
 
     def test_export_python_saves_a_script_for_each_simulator(self):
-        """The Integration menu holds both imports and exports and Compare backends. Each simulator's export saves a named script in the exports folder, and the Qiskit script builds and draws qc as the labs do."""
+        """The Integration menu holds both imports and exports and Compare backends. Each simulator's export saves a named script in the exports folder, and the Qiskit script builds qc and runs it."""
         window = self.window
         integration = next(menu for menu in window.menuBar().actions() if menu.text() == "&Integration").menu()
         entries = [action.text() for action in integration.actions() if not action.isSeparator()]
@@ -514,13 +524,15 @@ class TestIntegrationMenu(WindowTestCase):
         folder = self.data_directory / "integration"
         expected = ["qiskit", "tket", "cirq", "qsharp", "pennylane", "braket"]
         self.assertEqual(sorted(path.name for path in folder.iterdir()), sorted(f"Untitled_{name}.py" for name in expected))
-        self.assertEqual((folder / "Untitled_qiskit.py").read_text(), '"""Untitled circuit in Qiskit.\n\nQiskit writes basis states with q0 on the right.\n"""\n\nfrom qiskit import QuantumCircuit\n\nqc = QuantumCircuit(2)\n\nqc.x(0)\n\nprint(qc.draw())\n')
+        self.assertEqual((folder / "Untitled_qiskit.py").read_text(), '"""Untitled circuit in Qiskit.\n\nQiskit writes basis states with q0 on the right.\n"""\n\nfrom qiskit import QuantumCircuit\nfrom qiskit.quantum_info import Statevector\n\nqc = QuantumCircuit(2)\n\nqc.x(0)\n\nstate = Statevector.from_label("00").evolve(qc)\nprint(state)\n')
 
     def test_compare_backends_shows_every_simulators_state(self):
-        """The simulator choice lists all seven simulators. Compare backends shows each one's Bell amplitudes beside QuikQuak's reference, and with noise skips the others with the reason."""
+        """The simulator choice lists all eight simulators. Compare backends shows each one's Bell amplitudes beside QuikQuak's reference, and with noise in a state vector skips the others with the reason."""
         window = self.window
         choices = [window.simulator_choice.itemText(index) for index in range(window.simulator_choice.count())]
-        self.assertEqual(choices, ["QuikQuak", "Qiskit", "TKET (WIP)", "Cirq", "Q# (WIP)", "PennyLane", "Amazon Braket"])
+        self.assertEqual(
+            choices, ["QuikQuak", "Qiskit", "Qiskit Aer", "TKET (WIP)", "Cirq", "Q# (WIP)", "PennyLane", "Amazon Braket"]
+        )
         self.drop_gate("H", 0, 0)
         self.drop_gate("CNOT", 1, 0)
         self.drop_gate("CNOT", 1, 1)
@@ -549,13 +561,17 @@ class TestIntegrationMenu(WindowTestCase):
         (headers, ideal_rows, ideal_status), (_, noisy_rows, noisy_status) = shown
         self.assertEqual(headers, ["0/1 basis state", *choices])
         self.assertEqual(ideal_rows, [
-            ["Result", "Reference", *["Matches"] * 6],
-            ["00", *["0.7071"] * 7],
-            ["11", *["0.7071"] * 7],
+            ["Result", "Reference", *["Matches"] * 7],
+            ["00", *["0.7071"] * 8],
+            ["11", *["0.7071"] * 8],
         ])
-        self.assertEqual(ideal_status, "6 of 6 simulators match QuikQuak.")
-        self.assertEqual(noisy_rows[0], ["Result", "Reference", *["Skipped"] * 6])
-        self.assertEqual(noisy_status, "No simulator could be compared.\nSkipped Qiskit, TKET (WIP), Cirq, Q# (WIP), PennyLane, Amazon Braket: Only QuikQuak simulates noise. Set Noise p to 0 to compare.")
+        self.assertEqual(ideal_status, "7 of 7 simulators match QuikQuak.")
+        self.assertEqual(noisy_rows[0], ["Result", "Reference", *["Skipped"] * 7])
+        self.assertEqual(noisy_status, (
+            "No simulator could be compared.\n"
+            "Skipped Qiskit, TKET (WIP), Cirq, Q# (WIP), PennyLane, Amazon Braket: No noise simulation. Set Noise p to 0 to compare.\n"
+            "Skipped Qiskit Aer: A noisy state vector is one random run. Choose Density matrix to compare the exact average."
+        ))
 
 
 class TestUserGates(WindowTestCase):
@@ -1605,6 +1621,42 @@ class TestSimulatorChoice(WindowTestCase):
             "Qiskit results cannot be measured yet. Select QuikQuak and run again to measure.",
         )
 
+    def test_qiskit_aer_runs_noise_as_a_density_matrix_and_plots_noisy_shots(self):
+        """With noise, Qiskit Aer asks for a density matrix before Run. Its result gives the bit flip on X's wire 10% and leaves the gate-free q1 at 0. Back in State vector, Run is off but Simulation plots draws Aer's noisy shots beside the exact probabilities."""
+        window = self.window
+        self.drop_gate("X", 0, 0)
+        window.noise_probability.setValue(0.1)
+        window.simulator_choice.setCurrentText("Qiskit Aer")
+        self.assertEqual(
+            window.simulator_message.text(),
+            "To run with Qiskit Aer, choose Density matrix or set Noise p to 0, or select QuikQuak.",
+        )
+        self.assertFalse(window.run_button.isEnabled())
+
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+        window.run_button.click()
+        self.wait_for_editor()
+        self.assertEqual(window.result_source.text(), "from Qiskit Aer")
+        self.assertEqual(self.wire_results(), ["10% 0 | 90% 1", "0"])
+
+        def run_shots(dialog):
+            dialog.show()
+            dialog.shots.setValue(2000)
+            dialog.seed.setText("3")
+            dialog.run_button.click()
+            self.process_events_until(dialog.run_button.isEnabled)
+            self.assertEqual(dialog.summary.text(), "2,000 shots | Seed 3")
+            axes, = dialog.canvas.figure.axes
+            exact, observed = axes.containers
+            assert_allclose([bar.get_height() for bar in exact], [0.1, 0.9])
+            assert_allclose([bar.get_height() for bar in observed], [0.1, 0.9], atol=0.03)
+            dialog.reject()
+
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(False))
+        self.assertFalse(window.run_button.isEnabled())
+        with patch.object(ShotPlotsDialog, "exec", run_shots):
+            window.shot_plots_button.click()
+
     def test_result_keeps_its_simulator_until_another_run_succeeds(self):
         """A QuikQuak result still says QuikQuak after choosing Qiskit and after a Qiskit run fails. A successful Qiskit run takes over, and Compare states names both simulators."""
         window = self.window
@@ -1671,6 +1723,242 @@ class TestSimulatorChoice(WindowTestCase):
             self.assertEqual(window.results_table.item(0, 0).text(), "10")
 
 
+class MemoryKeyring(KeyringBackend):
+    """Keep passwords in a dictionary, so tests never read or change the user's credential store."""
+
+    priority = 1
+
+    def __init__(self):
+        super().__init__()
+        self.passwords = {}
+
+    def get_password(self, service, username):
+        return self.passwords.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.passwords[(service, username)] = password
+
+    def delete_password(self, service, username):
+        if self.passwords.pop((service, username), None) is None:
+            raise PasswordDeleteError(username)
+
+
+class FakeIbmJob:
+    """A job that stays QUEUED until a test sets its state. Its counts come from running the compiled circuit on Aer."""
+
+    def __init__(self, job_id, device, circuit, shots):
+        self.id = job_id
+        self.device = device
+        self.circuit = circuit
+        self.shots = shots
+        self.state = "QUEUED"
+        self.primitive_id = "executor"
+        self.inputs = {"quantum_program": QuantumProgram(shots=shots, items=[CircuitItem(circuit=circuit)])}
+        self.creation_date = None
+
+    def job_id(self):
+        return self.id
+
+    def status(self):
+        return self.state
+
+    def backend(self):
+        return self.device
+
+    def result(self):
+        counts = AerSimulator().run(self.circuit, shots=self.shots, seed_simulator=1).result().get_counts()
+        bits = BitArray.from_counts(counts, num_bits=self.circuit.num_clbits)
+        return PrimitiveResult([SamplerPubResult(DataBin(meas=bits))])
+
+
+class FakeIbmService:
+    """Stand in for QiskitRuntimeService: two real device snapshots, and the jobs the fake sampler queued."""
+
+    def __init__(self, jobs, *, channel, token, instance):
+        self.saved_jobs = jobs
+        self.devices = {device.name: device for device in (FakeManilaV2(), FakeBrisbane())}
+
+    def backends(self, operational):
+        return list(self.devices.values())
+
+    def backend(self, name):
+        return self.devices[name]
+
+    def least_busy(self, *, min_num_qubits, operational):
+        return next(device for device in reversed(self.devices.values()) if device.num_qubits >= min_num_qubits)
+
+    def jobs(self, limit):
+        return list(reversed(self.saved_jobs.values()))[:limit]
+
+    def job(self, job_id):
+        return self.saved_jobs[job_id]
+
+
+class FakeSampler:
+    """Stand in for SamplerV2: queue each submitted circuit as a job of the fake service."""
+
+    def __init__(self, jobs, *, mode):
+        self.jobs = jobs
+        self.device = mode
+
+    def run(self, pubs, *, shots):
+        (circuit,) = pubs
+        job = FakeIbmJob(f"job-{len(self.jobs) + 1}", self.device, circuit, shots)
+        self.jobs[job.id] = job
+        return job
+
+
+class TestIbmQuantum(WindowTestCase):
+    """Submit the circuit to an IBM device and reopen jobs by ID, through Run on Real Quantum Devices > IBM Quantum and a fake IBM service."""
+
+    def setUp(self):
+        super().setUp()
+        self.keyring = MemoryKeyring()
+        previous_keyring = keyring.get_keyring()
+        keyring.set_keyring(self.keyring)
+        self.addCleanup(keyring.set_keyring, previous_keyring)
+        self.jobs = {}
+        for name, fake in (("QiskitRuntimeService", FakeIbmService), ("SamplerV2", FakeSampler)):
+            patcher = patch.object(ibm, name, partial(fake, self.jobs))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def use_ibm_dialog(self, steps):
+        """Open Run on Real Quantum Devices > IBM Quantum..., let steps drive the dialog, then close it."""
+        def drive(dialog):
+            try:
+                steps(dialog)
+            finally:
+                dialog.reject()
+
+        with patch.object(IbmDialog, "exec", drive):
+            self.window.ibm_action.trigger()
+
+    def click_and_wait(self, dialog, button):
+        """Click a button that sends a request, and process events until its result is shown."""
+        button.click()
+        deadline = perf_counter() + 30
+        while dialog.busy:
+            self.assertLess(perf_counter(), deadline, "The IBM request did not finish.")
+            QTest.qWait(10)
+
+    def test_submit_to_a_chosen_device_then_reopen_the_job_by_id(self):
+        """Connect lists the devices. Submit compiles Y on q0 into the chosen device's qubits and gates, which lack Y, measures both wires and shows a copyable job ID. A new dialog connects with the saved key and opens the job by ID: queued at first, then done with counts 10, q0 on the left."""
+        self.drop_gate("Y", 0, 0)
+
+        def submit(dialog):
+            dialog.api_key.setText("fake-key")
+            self.click_and_wait(dialog, dialog.connect_button)
+            devices = [dialog.device.itemText(index) for index in range(dialog.device.count())]
+            self.assertEqual(devices, ["Least busy", "fake_brisbane (127 qubits)", "fake_manila (5 qubits)"])
+            dialog.device.setCurrentText("fake_manila (5 qubits)")
+            self.click_and_wait(dialog, dialog.refresh_button)
+            self.assertEqual(dialog.device.currentData(), "fake_manila")
+            dialog.shots.setValue(500)
+            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel) as prompt:
+                self.click_and_wait(dialog, dialog.submit_button)
+            self.assertIn("500 shots on fake_manila", prompt.call_args.args[2])
+            self.assertEqual(prompt.call_args.args[-1], QMessageBox.StandardButton.Cancel)
+            self.assertFalse(self.jobs)
+            with (
+                patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes),
+                patch.object(FakeIbmJob, "status", side_effect=TimeoutError),
+            ):
+                self.click_and_wait(dialog, dialog.submit_button)
+            self.assertEqual(dialog.job_id.text(), "job-1")
+            self.assertIn("SUBMITTED", dialog.status.text())
+            dialog.copy_button.click()
+            self.assertEqual(QApplication.clipboard().text(), "job-1")
+
+        self.use_ibm_dialog(submit)
+        job = self.jobs["job-1"]
+        self.assertEqual((job.device.name, job.circuit.num_qubits, job.shots), ("fake_manila", 5, 500))
+        device_operations = set(job.device.target.operation_names) | {"barrier"}
+        self.assertLessEqual(set(job.circuit.count_ops()), device_operations)
+        self.assertEqual(job.circuit.count_ops()["measure"], 2)
+
+        def reopen(dialog):
+            self.assertEqual(dialog.api_key.text(), "fake-key")
+            self.click_and_wait(dialog, dialog.connect_button)
+            self.click_and_wait(dialog, dialog.jobs_button)
+            self.assertEqual(dialog.history.itemData(0), "job-1")
+            dialog.history.activated.emit(0)
+            self.assertIn("meas", dialog._connection.job_circuits("job-1"))
+            self.click_and_wait(dialog, dialog.open_job_button)
+            self.assertEqual(dialog.status.text(), "Job on fake_manila: QUEUED. Open the job again later for its counts.")
+            self.assertEqual(dialog.counts.rowCount(), 0)
+
+            job.state = "DONE"
+            self.click_and_wait(dialog, dialog.open_job_button)
+            self.assertEqual(dialog.status.text(), "Job on fake_manila: DONE.")
+            counts = dialog.counts
+            rows = [[counts.item(row, column).text() for column in range(3)] for row in range(counts.rowCount())]
+            self.assertEqual(rows, [["10", "500", "100.00%"]])
+            job.primitive_id = "sampler"
+            job.inputs = {"pubs": [(job.circuit, None, job.shots)]}
+            self.assertIn("meas", dialog._connection.job_circuits(job.id))
+            self.assertEqual(dialog._connection.job(job.id).counts, {"10": 500})
+            job.primitive_id = "estimator"
+            self.click_and_wait(dialog, dialog.open_job_button)
+            self.assertIn("DONE", dialog.status.text())
+            self.assertEqual(counts.rowCount(), 0)
+
+        self.use_ibm_dialog(reopen)
+
+    def test_api_key_stays_in_the_credential_store(self):
+        """Connect keeps the key in the credential store only: no log line, saved circuit or export contains it. Forget key removes it."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        key = "fake-key-7f3a9c"
+
+        def submit(dialog):
+            dialog.api_key.setText(key)
+            dialog.instance.setText("fake-instance")
+            self.click_and_wait(dialog, dialog.connect_button)
+            path = self.data_directory / "hardware" / "ibm_circuit.py"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")) as choose_path:
+                dialog.export_button.click()
+            self.assertEqual(Path(choose_path.call_args.args[2]), path)
+            source = path.read_text(encoding="utf-8")
+            self.assertNotIn(key, source)
+            self.assertNotIn("Statevector", source)
+            self.assertNotIn("fake-instance", source)
+            with patch("builtins.print") as output:
+                exec(compile(source, str(path), "exec"), {})
+            self.assertEqual(sum(output.call_args.args[0].values()), dialog.shots.value())
+            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+                self.click_and_wait(dialog, dialog.submit_button)
+            self.assertEqual(dialog.job_id.text(), "job-1")
+
+        # Compiling logs each transpiler pass, so the capture is never empty.
+        with self.assertLogs(level="DEBUG") as logs:
+            self.use_ibm_dialog(submit)
+        service = "QuikQuak IBM Quantum"
+        self.assertEqual(self.keyring.passwords, {(service, "api_key"): key, (service, "instance"): "fake-instance"})
+        self.assertFalse([line for line in logs.output if key in line])
+
+        circuit_path = self.data_directory / "circuits" / "Plus.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(circuit_path), "")):
+            window.save_as_action.trigger()
+        with patch.object(QFileDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            window.export_qasm_action.trigger()
+            window.export_python_actions["Qiskit"].trigger()
+            window.export_ibm_python_action.trigger()
+        saved = [path for path in self.data_directory.rglob("*") if path.is_file()]
+        self.assertEqual(len(saved), 5)
+        self.assertIn(self.data_directory / "hardware" / "Plus_ibm.py", saved)
+        for path in saved:
+            self.assertNotIn(key, path.read_text())
+
+        def forget(dialog):
+            self.assertEqual(dialog.api_key.text(), key)
+            dialog.forget_button.click()
+            self.assertEqual(dialog.api_key.text(), "")
+
+        self.use_ibm_dialog(forget)
+        self.assertEqual(self.keyring.passwords, {})
+
+
 class TechnicalTests(WindowTestCase):
     """Check Run, Measure, error recovery, the qubit limits, and closing a busy window."""
 
@@ -1688,6 +1976,14 @@ class TechnicalTests(WindowTestCase):
         window.initial_state.lineEdit().selectAll()
         QTest.keyClicks(window.initial_state, "1" + "0" * 38 + "1")
         self.assertEqual(window.initial_state.value(), 2**39 + 1)
+
+        with patch.object(QMessageBox, "warning") as warning, patch.object(window, "_choose_export_path") as choose:
+            window.export_python_actions["Qiskit"].trigger()
+        self.assertIn("at most 20 qubits", warning.call_args.args[2])
+        choose.assert_not_called()
+        source = ibm.run_script(window.session.circuit(window.initial_state.text()), None, 1)
+        with self.assertRaisesRegex(ValueError, "at most 20 qubits"):
+            exec(source, {})
 
         window.run_button.click()
         self.wait_for_editor()

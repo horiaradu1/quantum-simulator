@@ -74,12 +74,18 @@ def _source(instruction: Instruction) -> str:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a script that creates the qubits q and the Cirq circuit qc, adds its gates line by line and draws it."""
+    """Write a script that builds the Cirq circuit qc on qubits q, then runs it from editable zero bits."""
     steps = circuit_steps(circuit)
     gates = python_source.gate_lines(steps, _source)
     matrices = python_source.matrix_assignments(steps)
-    imports = ["import cirq", "import numpy as np"] if matrices else ["import cirq"]
+    imports = ["import cirq", "import numpy as np"]
     if python_source.uses_pi(gates):
         imports[:0] = ["from math import pi", ""]
     create = [f"q = cirq.LineQubit.range({circuit.qubits})", "qc = cirq.Circuit()"]
-    return python_source.write_script(title, "Cirq", imports, [*matrices, create, gates, ["print(qc)"]])
+    run_lines = [
+        f"result = cirq.Simulator(dtype=np.complex128).simulate(qc, qubit_order=q, initial_state=0b{'0' * circuit.qubits})",
+        "state = result.final_state_vector",
+        "print(state)",
+    ]
+    sections = [*matrices, create, gates, run_lines]
+    return python_source.write_script(title, "Cirq", imports, sections)

@@ -28,7 +28,7 @@ The window closes immediately. An active SDK call finishes in the background bef
 
 ## Backend comparison in density-matrix mode
 
-At zero noise, external state vectors can match QuikQuak’s density matrix. Noise skips external runs. A failed QuikQuak run stops the comparison.
+At zero noise, external state vectors can match QuikQuak's density matrix. Noise skips external runs, except Qiskit Aer in Density matrix mode, which compares its noisy density matrix. A failed QuikQuak run stops the comparison.
 
 ## TKET runs at most 11 qubits
 

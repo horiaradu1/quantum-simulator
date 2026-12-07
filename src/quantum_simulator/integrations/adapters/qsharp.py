@@ -71,7 +71,15 @@ def final_state(circuit: Circuit) -> NDArray[np.complex128]:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a Python script that compiles the Q# operation, which applies the gates line by line, and draws it."""
+    """Write a Python script that compiles the Q# operation, keeps its circuit diagram, then runs it from editable zero bits."""
+    new_interpreter = ["qsharp.init()"]
     compile_operation = ['qsharp.eval("""', *program(circuit).splitlines(), '""")']
-    draw = [f'print(qsharp.circuit("{{ use qs = Qubit[{circuit.qubits}]; {OPERATION_NAME}(qs); }}"))']
-    return python_source.write_script(title, "Q#", ["from qdk import qsharp"], [compile_operation, draw])
+    diagram = [f'diagram = qsharp.circuit("{{ use qs = Qubit[{circuit.qubits}]; {OPERATION_NAME}(qs); }}")']
+    zeros = ", ".join(["false"] * circuit.qubits)
+    run_circuit = [
+        f'qsharp.eval("use qs = Qubit[{circuit.qubits}]; ApplyPauliFromBitString(PauliX, true, [{zeros}], qs); {OPERATION_NAME}(qs);")',
+        "state = qsharp.dump_machine()",
+        "print(state)",
+    ]
+    sections = [new_interpreter, compile_operation, diagram, run_circuit]
+    return python_source.write_script(title, "Q#", ["from qdk import qsharp"], sections)

@@ -135,7 +135,7 @@ def _source(instruction: Instruction) -> str:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a script that creates the Braket circuit qc, adds its gates line by line and draws it."""
+    """Write a script that builds the Braket circuit qc, then runs it from all zeros."""
     steps = circuit_steps(circuit)
     gates = python_source.gate_lines(steps, _source)
     idle = _idle_wires(circuit.qubits, circuit_instructions(circuit))
@@ -148,11 +148,18 @@ def script(circuit: Circuit, title: str) -> str:
     code = "\n".join(gates)
     uses_controlled = python_source.calls(code, "controlled")
     matrices = python_source.matrix_assignments(steps)
-    imports = [f"from braket.circuits import Circuit{', gates' if python_source.calls(code, 'gates') else ''}"]
+    imports = [
+        f"from braket.circuits import Circuit{', gates' if python_source.calls(code, 'gates') else ''}",
+        "from braket.devices import LocalSimulator",
+    ]
     if matrices or uses_controlled:
         imports.insert(0, "import numpy as np")
     if python_source.uses_pi(gates):
         imports[:0] = ["from math import pi", ""]
     helpers = [_CONTROLLED_HELPER] if uses_controlled else []
-    sections = [*matrices, *helpers, ["qc = Circuit()"], gates, ["print(qc)"]]
+    run_lines = [
+        f'state = LocalSimulator("{_DEVICE}").run(qc.copy().state_vector(), shots=0).result().values[0]',
+        "print(state)",
+    ]
+    sections = [*matrices, *helpers, ["qc = Circuit()"], gates, run_lines]
     return python_source.write_script(title, "Amazon Braket", imports, sections)

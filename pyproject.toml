@@ -5,6 +5,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "amazon-braket-sdk>=1.128,<2",
     "cirq-core>=1.7,<2",
+    "keyring>=25.7,<26",
     "matplotlib>=3.10,<4",
     "numpy>=2.3.5,<3",
     "openqasm3[parser]>=1.0,<2",
@@ -13,6 +14,8 @@ dependencies = [
     "pytket>=2.18,<3",
     "qdk>=1.34,<2",
     "qiskit>=2.2,<3",
+    "qiskit-aer>=0.18,<0.19",
+    "qiskit-ibm-runtime>=0.52,<0.53",
     "scipy>=1.15,<2",
 ]
 

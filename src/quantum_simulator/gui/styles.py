@@ -25,9 +25,9 @@ QPushButton {{
 }}
 QPushButton:hover {{ background: #f3efff; border-color: #8380d4; }}
 QPushButton:checked {{ background: {LAVENDER}; border-color: #8380d4; color: #382967; }}
-QPushButton#runButton {{ background: {ACCENT}; border-color: {ACCENT}; color: {SURFACE}; }}
-QPushButton#runButton:hover {{ background: #443888; }}
-QPushButton:disabled, QPushButton#runButton:disabled {{
+QPushButton#runButton, QPushButton#submitCircuitButton {{ background: {ACCENT}; border-color: {ACCENT}; color: {SURFACE}; }}
+QPushButton#runButton:hover, QPushButton#submitCircuitButton:hover {{ background: #443888; }}
+QPushButton:disabled, QPushButton#runButton:disabled, QPushButton#submitCircuitButton:disabled {{
     background: #f5f2fa; border-color: {BORDER}; color: #716782;
 }}
 QPushButton:focus {{ border-color: {ACCENT}; }}

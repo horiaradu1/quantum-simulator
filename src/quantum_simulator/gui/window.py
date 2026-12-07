@@ -1,7 +1,7 @@
 """Connect the desktop circuit editor to the simulator. Run main() to open the window."""
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from functools import partial
 from importlib.resources import files
@@ -65,13 +65,14 @@ from ..serialization.gate_file import export_gates, load_gates, save_gates
 from ..serialization.json_file import DATA_DIRECTORY
 from ..serialization.text_file import write_text
 from ..simulation.simulators import (
-    EXTERNAL_SIMULATORS,
+    PYTHON_EXPORT_SIMULATORS,
     QUIKQUAK,
     SIMULATORS,
     Action,
     Simulator,
     adapter,
     check_run,
+    check_size,
 )
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .backend_comparison_dialog import BackendComparisonDialog
@@ -153,6 +154,7 @@ class SimulatorWindow(QMainWindow):
         self.saved_circuits = data_directory / "circuits"
         self.saved_gates = data_directory / "gates"
         self.saved_exports = data_directory / "integration"
+        self.saved_hardware_exports = data_directory / "hardware"
         self._circuit_path = None
         self._circuit_name = "Untitled"
         self._open_gate_path: Path | None = None
@@ -270,7 +272,7 @@ class SimulatorWindow(QMainWindow):
 
         debug_menu = self.menuBar().addMenu("&Debug")
         debug_menu.setToolTipsVisible(True)
-        self.start_debug_action = debug_menu.addAction("Start debugger...")
+        self.start_debug_action = debug_menu.addAction("Start debugger... (WIP)")
         self.start_debug_action.triggered.connect(self._open_debugger)
 
         integration_menu = self.menuBar().addMenu("&Integration")
@@ -280,13 +282,19 @@ class SimulatorWindow(QMainWindow):
         self.export_qasm_action.triggered.connect(self._export_qasm)
         python_menu = integration_menu.addMenu("Export &Python")
         self.export_python_actions = {}
-        for simulator in EXTERNAL_SIMULATORS:
+        for simulator in PYTHON_EXPORT_SIMULATORS:
             action = python_menu.addAction(f"{simulator.name}...")
             action.triggered.connect(partial(self._export_python, simulator))
             self.export_python_actions[simulator.name] = action
         integration_menu.addSeparator()
         self.compare_backends_action = integration_menu.addAction("&Compare backends...")
         self.compare_backends_action.triggered.connect(self._compare_backends)
+
+        hardware_menu = self.menuBar().addMenu("Run on Real Quan&tum Devices")
+        self.ibm_action = hardware_menu.addAction("&IBM Quantum...")
+        self.ibm_action.triggered.connect(self._open_ibm_quantum)
+        self.export_ibm_python_action = hardware_menu.addAction("Export &Python (Qiskit Aer / IBM)...")
+        self.export_ibm_python_action.triggered.connect(self._export_ibm_python)
 
         self.examples_menu = file_menu.addMenu("&Examples")
         for name, path in shared_circuits().items():
@@ -689,11 +697,11 @@ class SimulatorWindow(QMainWindow):
             return None
         return self.session.circuit(self.initial_state.text())
 
-    def _choose_export_path(self, title: str, file_filter: str, suffix: str, file_name: str) -> Path | None:
-        """Ask where to save an export, starting in the exports folder."""
+    def _choose_export_path(self, title: str, file_filter: str, suffix: str, file_name: str, folder: Path) -> Path | None:
+        """Ask where to save an export, starting in folder."""
         try:
-            self.saved_exports.mkdir(parents=True, exist_ok=True)
-            directory = str(self.saved_exports)
+            folder.mkdir(parents=True, exist_ok=True)
+            directory = str(folder)
         except OSError:
             directory = ""
 
@@ -710,7 +718,8 @@ class SimulatorWindow(QMainWindow):
         circuit = self._editor_circuit(title, "exporting")
         if circuit is None:
             return
-        path = self._choose_export_path(title, "OpenQASM files (*.qasm)", "qasm", f"{self._circuit_name}.qasm")
+        file_name = f"{self._circuit_name}.qasm"
+        path = self._choose_export_path(title, "OpenQASM files (*.qasm)", "qasm", file_name, self.saved_exports)
         if path is None:
             return
         try:
@@ -724,15 +733,41 @@ class SimulatorWindow(QMainWindow):
         circuit = self._editor_circuit(title, "exporting")
         if circuit is None:
             return
-        framework = simulator.adapter
-        path = self._choose_export_path(title, "Python files (*.py)", "py", f"{self._circuit_name}_{framework}.py")
+        try:
+            check_size(circuit)
+        except ValueError as error:
+            QMessageBox.warning(self, title, str(error))
+            return
+        file_name = f"{self._circuit_name}_{simulator.adapter}.py"
+        path = self._choose_export_path(title, "Python files (*.py)", "py", file_name, self.saved_exports)
+        if path is not None:
+            self._write_script(title, path, lambda: adapter(simulator).script(circuit, self._circuit_name))
+
+    def _export_ibm_python(self) -> None:
+        """Write a script that runs the measured circuit on local Aer, or on IBM hardware with RUN_ON_HARDWARE."""
+        title = "Export Python for Qiskit Aer / IBM"
+        circuit = self._editor_circuit(title, "exporting")
+        if circuit is None:
+            return
+        file_name = f"{self._circuit_name}_ibm.py"
+        path = self._choose_export_path(title, "Python files (*.py)", "py", file_name, self.saved_hardware_exports)
         if path is None:
             return
+
+        def source() -> str:
+            # Imported here, like the IBM dialog, so the window starts without the IBM SDK.
+            from ..integrations.hardware.ibm import DEFAULT_SHOTS, run_script
+
+            return run_script(circuit, None, DEFAULT_SHOTS)
+
+        self._write_script(title, path, source)
+
+    def _write_script(self, title: str, path: Path, source: Callable[[], str]) -> None:
         failure = None
         # The first export with an SDK imports it, which takes a few seconds.
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            write_text(path, adapter(simulator).script(circuit, self._circuit_name))
+            write_text(path, source())
         except (ImportError, OSError, ValueError) as error:
             failure = str(error)
         finally:
@@ -773,6 +808,21 @@ class SimulatorWindow(QMainWindow):
         if circuit is None:
             return
         dialog = BackendComparisonDialog(circuit, self.session.run_settings, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _open_ibm_quantum(self) -> None:
+        """Open the IBM Quantum dialog. Without a complete initial state it can still open jobs by ID."""
+        circuit = None
+        if self.initial_state.hasAcceptableInput():
+            circuit = self.session.circuit(self.initial_state.text())
+        # The dialog imports the IBM SDK, which takes a few seconds the first time, so the window starts without it.
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            from .ibm_dialog import IbmDialog
+        finally:
+            QApplication.restoreOverrideCursor()
+        dialog = IbmDialog(circuit, self.saved_hardware_exports, self)
         dialog.exec()
         dialog.deleteLater()
 
@@ -1378,7 +1428,7 @@ class SimulatorWindow(QMainWindow):
 
     def _show_shot_plots(self) -> None:
         circuit = self.session.circuit(self.initial_state.text())
-        dialog = ShotPlotsDialog(circuit, self.session.run_settings, self)
+        dialog = ShotPlotsDialog(circuit, self.session.run_settings, self.session.simulator, self)
         dialog.exec()
         dialog.deleteLater()
 

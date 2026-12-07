@@ -1,5 +1,7 @@
 """Run shot batches from a circuit snapshot and plot their outcome distributions."""
 
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import replace
 from time import perf_counter
 
@@ -23,30 +25,35 @@ from ..circuits.circuit import Circuit
 from ..config import LIMITS
 from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.shots import ShotResult, shot_steps
+from ..simulation.simulators import QUIKQUAK, Simulator, shots_on
 from .seed_field import SeedField
 from .styles import ACCENT
 
 _MAX_PLOTTED_OUTCOMES = LIMITS.max_plotted_outcomes
+_WORKER_WAIT_SECONDS = 0.005
 
 
 class ShotPlotsDialog(QDialog):
     """Compare exact and sampled probabilities for the circuit captured when the dialog opens."""
 
-    def __init__(self, circuit: Circuit, settings: RunSettings, parent=None):
+    def __init__(self, circuit: Circuit, settings: RunSettings, simulator: Simulator = QUIKQUAK, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Simulation plots")
         self.resize(900, 520)
         self._circuit = circuit
         self._settings = settings
+        self._simulator = simulator
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shots")
         self._steps = None
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._advance)
         self.finished.connect(self._stop_run)
+        self.finished.connect(lambda: self._worker.shutdown(wait=False, cancel_futures=True))
 
         basis = "0/1" if settings.basis == "computational" else "+/-"
         mode = "Density matrix" if settings.density else "State vector"
         idle = " (including idle wires)" if settings.p and settings.idle_noise else ""
-        context = QLabel(f"{mode}  |  {basis} basis  |  Noise p = {settings.p:g}{idle}")
+        context = QLabel(f"{simulator.name}  |  {mode}  |  {basis} basis  |  Noise p = {settings.p:g}{idle}")
 
         self.shots = QSpinBox()
         self.shots.setRange(1, LIMITS.max_plot_shots)
@@ -85,7 +92,10 @@ class ShotPlotsDialog(QDialog):
     def _start_run(self) -> None:
         settings = with_drawn_seed(replace(self._settings, seed=self.seed.seed()))
         self._active_seed = settings.seed
-        self._steps = shot_steps(self._circuit, settings, self.shots.value())
+        if self._simulator is QUIKQUAK:
+            self._steps = shot_steps(self._circuit, settings, self.shots.value())
+        else:
+            self._steps = self._external_shot_steps(settings, self.shots.value())
         self.run_button.setEnabled(False)
         self.shots.setEnabled(False)
         self.seed.setEnabled(False)
@@ -94,6 +104,14 @@ class ShotPlotsDialog(QDialog):
         self.canvas.draw_idle()
         self.summary.setText(f"Running {self.shots.value():,} shots | Seed {settings.seed}")
         self._timer.start(1)
+
+    def _external_shot_steps(self, settings: RunSettings, shots: int) -> Generator[None, None, ShotResult]:
+        """Run the shots on the worker thread and yield until they finish."""
+        task = self._worker.submit(shots_on, self._simulator, self._circuit, settings, shots)
+        while not task.done():
+            wait((task,), timeout=_WORKER_WAIT_SECONDS)
+            yield
+        return task.result()
 
     def _advance(self) -> None:
         if self._steps is None:
@@ -105,7 +123,7 @@ class ShotPlotsDialog(QDialog):
         except StopIteration as finished:
             self._stop_run()
             self._plot(finished.value)
-        except (ValueError, MemoryError) as error:
+        except Exception as error:
             self._stop_run()
             self.summary.setText(f"Simulation failed. {error}")
 

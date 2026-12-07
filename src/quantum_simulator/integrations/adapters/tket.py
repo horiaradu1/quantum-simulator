@@ -93,10 +93,7 @@ def _source(instruction: Instruction) -> str:
 
 
 def script(circuit: Circuit, title: str) -> str:
-    """Write a script that creates the TKET circuit qc, adds its gates line by line and lists them.
-
-    pytket draws circuits only as HTML for notebooks, so the script prints its commands instead.
-    """
+    """Write a script that builds the TKET circuit qc, then runs it from all zeros."""
     steps = circuit_steps(circuit)
     gates = python_source.gate_lines(steps, _source)
 
@@ -109,5 +106,6 @@ def script(circuit: Circuit, title: str) -> str:
     matrices = python_source.matrix_assignments(steps)
     if matrices:
         imports.insert(0, "import numpy as np")
-    sections = [*matrices, [f"qc = Circuit({circuit.qubits})"], gates, ["print(qc.get_commands())"]]
+    run_lines = ["state = qc.get_statevector()", "print(state)"]
+    sections = [*matrices, [f"qc = Circuit({circuit.qubits})"], gates, run_lines]
     return python_source.write_script(title, "TKET", imports, sections)

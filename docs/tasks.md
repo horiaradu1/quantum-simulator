@@ -89,8 +89,8 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 - ✅ Implement circuit export to at least three of the following: Qiskit, TKET, Cirq, Q#, PyQuil · [script test](../tests/test_results.md#test_scripts_build_each_circuit)
 - ✅ Allow circuits to be executed using each of the integrated tools and display the returned results · [agreement test](../tests/test_results.md#test_named_circuits_match)
-- ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware
-- ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results
+- ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware · `IbmAccount` and `remember_account()` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), account fields in [ibm_dialog.py](../src/quantum_simulator/gui/ibm_dialog.py), [Run on Real Quantum Devices > IBM Quantum](../README.md#ibm-quantum-hardware), live check pending
+- ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results · `IbmConnection` in [ibm.py](../src/quantum_simulator/integrations/hardware/ibm.py), [mock workflow test](../tests/application/test_window.py), live check pending
 
 OpenQASM: https://arxiv.org/abs/1707.03429
 
