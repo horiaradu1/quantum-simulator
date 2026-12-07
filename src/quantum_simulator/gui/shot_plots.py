@@ -1,5 +1,6 @@
 """Run shot batches from a circuit snapshot and plot their outcome distributions."""
 
+from dataclasses import replace
 from time import perf_counter
 
 import numpy as np
@@ -22,6 +23,7 @@ from ..circuits.circuit import Circuit
 from ..config import LIMITS
 from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.shots import ShotResult, shot_steps
+from .seed_field import SeedField
 from .styles import ACCENT
 
 _MAX_PLOTTED_OUTCOMES = LIMITS.max_plotted_outcomes
@@ -51,6 +53,9 @@ class ShotPlotsDialog(QDialog):
         self.shots.setValue(LIMITS.default_plot_shots)
         shots_label = QLabel("&Shots")
         shots_label.setBuddy(self.shots)
+        self.seed = SeedField(settings.seed)
+        seed_label = QLabel("S&eed")
+        seed_label.setBuddy(self.seed)
         self.run_button = QPushButton("&Run shots")
         self.run_button.clicked.connect(self._start_run)
         self.progress = QProgressBar()
@@ -59,6 +64,8 @@ class ShotPlotsDialog(QDialog):
         controls = QHBoxLayout()
         controls.addWidget(shots_label)
         controls.addWidget(self.shots)
+        controls.addWidget(seed_label)
+        controls.addWidget(self.seed)
         controls.addWidget(self.run_button)
         controls.addWidget(self.progress)
         controls.addStretch()
@@ -76,11 +83,12 @@ class ShotPlotsDialog(QDialog):
         layout.addWidget(buttons)
 
     def _start_run(self) -> None:
-        settings = with_drawn_seed(self._settings)
+        settings = with_drawn_seed(replace(self._settings, seed=self.seed.seed()))
         self._active_seed = settings.seed
         self._steps = shot_steps(self._circuit, settings, self.shots.value())
         self.run_button.setEnabled(False)
         self.shots.setEnabled(False)
+        self.seed.setEnabled(False)
         self.progress.show()
         self.canvas.figure.clear()
         self.canvas.draw_idle()
@@ -106,6 +114,7 @@ class ShotPlotsDialog(QDialog):
         self._steps = None
         self.run_button.setEnabled(True)
         self.shots.setEnabled(True)
+        self.seed.setEnabled(True)
         self.progress.hide()
 
     def _plot(self, result: ShotResult) -> None:

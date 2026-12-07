@@ -21,13 +21,7 @@ from ..quantum import SimulatedState
 from ..quantum.state import Basis
 from ..simulation.runner import apply_gates, prepare_state
 from ..simulation.settings import RunSettings, with_drawn_seed
-from ..simulation.simulators import (
-    QISKIT,
-    QUIKQUAK,
-    Action,
-    Simulator,
-    run_on_qiskit,
-)
+from ..simulation.simulators import QUIKQUAK, Action, Simulator, run_on
 from .result_history import RecordedMeasurement, ResultHistory
 
 _DEFAULT_GATE = "H"
@@ -381,18 +375,18 @@ class EditorSession:
         if run_number != self._run_number:
             return
         noise_flips = []
-        if simulator is QISKIT:
-            # No seed for Qiskit, not supported
-            qiskit_run = self._worker.submit(run_on_qiskit, circuit, settings)
+        if simulator is not QUIKQUAK:
+            # External simulators take no seed.
+            external_run = self._worker.submit(run_on, simulator, circuit, settings)
             try:
-                while not qiskit_run.done():
-                    wait((qiskit_run,), timeout=_WORKER_WAIT_SECONDS)
+                while not external_run.done():
+                    wait((external_run,), timeout=_WORKER_WAIT_SECONDS)
                     yield
                     if run_number != self._run_number:
                         return
             finally:
-                qiskit_run.cancel()
-            state = qiskit_run.result()
+                external_run.cancel()
+            state = external_run.result()
         else:
             settings = with_drawn_seed(settings)
             state = prepare_state(circuit, settings)

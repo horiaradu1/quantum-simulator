@@ -1,15 +1,15 @@
-"""List the simulators that can run a circuit, what each supports, and whether one can run with the chosen settings.
-
-"""
+"""List simulator capabilities and load external SDK adapters on first use."""
 
 from dataclasses import dataclass
 from enum import Enum, auto
+from importlib import import_module
 from importlib.util import find_spec
+from types import ModuleType
 
 import numpy as np
 
 from ..circuits.circuit import Circuit
-from ..quantum.state import QuantumState
+from ..quantum.state import MAX_STATE_QUBITS, QuantumState
 from .settings import RunSettings
 
 
@@ -30,7 +30,7 @@ _UNSUPPORTED_NOTES = {
 
 @dataclass(frozen=True)
 class Simulator:
-    """A simulator's name, the run options and actions it supports, and how to install it when it is optional.
+    """A simulator's name, the run options and actions it supports, and the adapter and package it needs.
 
     description tells the user what a run supports once the settings fit.
     """
@@ -40,13 +40,17 @@ class Simulator:
     density: bool
     actions: frozenset[Action]
     description: str = ""
+    adapter: str | None = None
     package: str | None = None
-    install_command: str | None = None
 
     @property
     def available(self) -> bool:
         """Whether the package it needs is installed. Finding a package does not import it, so this stays fast."""
-        return self.package is None or find_spec(self.package) is not None
+        try:
+            return self.package is None or find_spec(self.package) is not None
+        except ModuleNotFoundError:
+            # A dotted package such as braket.circuits also needs its parent package.
+            return False
 
     def unsupported_note(self, action: Action) -> str | None:
         """Why this simulator cannot do the action, or None if it can."""
@@ -55,17 +59,27 @@ class Simulator:
         return _UNSUPPORTED_NOTES[action].format(name=self.name)
 
 
+def _state_vector_simulator(name: str, adapter: str, package: str) -> Simulator:
+    return Simulator(
+        name,
+        noise=False,
+        density=False,
+        actions=frozenset(),
+        description=f"{name} only supports state vector runs.",
+        adapter=adapter,
+        package=package,
+    )
+
+
 QUIKQUAK = Simulator("QuikQuak", noise=True, density=True, actions=frozenset(Action))
-QISKIT = Simulator(
-    "Qiskit",
-    noise=False,
-    density=False,
-    actions=frozenset(),
-    description="Qiskit only supports state vector runs.",
-    package="qiskit",
-    install_command="uv sync --extra qiskit",
-)
-SIMULATORS = (QUIKQUAK, QISKIT)
+QISKIT = _state_vector_simulator("Qiskit", "qiskit", "qiskit")
+TKET = _state_vector_simulator("TKET (WIP)", "tket", "pytket")
+CIRQ = _state_vector_simulator("Cirq", "cirq", "cirq")
+QSHARP = _state_vector_simulator("Q# (WIP)", "qsharp", "qdk")
+PENNYLANE = _state_vector_simulator("PennyLane", "pennylane", "pennylane")
+BRAKET = _state_vector_simulator("Amazon Braket", "braket", "braket.circuits")
+SIMULATORS = (QUIKQUAK, QISKIT, TKET, CIRQ, QSHARP, PENNYLANE, BRAKET)
+EXTERNAL_SIMULATORS = SIMULATORS[1:]
 
 
 @dataclass(frozen=True)
@@ -82,8 +96,8 @@ def check_run(simulator: Simulator, settings: RunSettings, debug: bool = False) 
     if not simulator.available:
         return RunCheck(
             False,
-            f"{simulator.name} needs the {simulator.package} package. To enable it, run "
-            f"{simulator.install_command} and restart the app, or select {QUIKQUAK.name}.",
+            f"{simulator.name} needs the {simulator.package} package. To install the project's dependencies, "
+            f"run uv sync --locked and restart the app, or select {QUIKQUAK.name}.",
         )
     changes = []
     if settings.p > 0 and not simulator.noise:
@@ -104,17 +118,25 @@ def _join(changes: list[str]) -> str:
     return f"{', '.join(changes[:-1])} and {changes[-1]}"
 
 
-def run_on_qiskit(circuit: Circuit, settings: RunSettings) -> QuantumState:
-    """Run an ideal circuit with Qiskit and return its final state with q0 as the leftmost bit.
+def adapter(simulator: Simulator) -> ModuleType:
+    """Import the integration module that runs an external simulator, which imports its SDK."""
+    return import_module(f"..integrations.adapters.{simulator.adapter}", __package__)
 
-    Raise ValueError if Qiskit cannot run with these settings, or above the state-vector qubit
-    limit, before Qiskit allocates the vector.
+
+def check_size(circuit: Circuit) -> None:
+    """Raise ValueError above the state-vector qubit limit, before a simulator allocates the vector."""
+    if circuit.qubits > MAX_STATE_QUBITS:
+        raise ValueError(f"A state vector supports at most {MAX_STATE_QUBITS} qubits, not {circuit.qubits}.")
+
+
+def run_on(simulator: Simulator, circuit: Circuit, settings: RunSettings) -> QuantumState:
+    """Run an ideal circuit on an external simulator and return its final state with q0 as the leftmost bit.
+
+    Raise ValueError if the simulator cannot run with these settings or the circuit is too large.
     """
-    check = check_run(QISKIT, settings)
+    check = check_run(simulator, settings)
     if not check.can_run:
         raise ValueError(check.message)
-
-    from ..integrations.qiskit_circuit import qiskit_amplitudes
-
-    amplitudes = qiskit_amplitudes(circuit)
+    check_size(circuit)
+    amplitudes = adapter(simulator).final_state(circuit)
     return QuantumState.from_amplitudes(amplitudes, rng=np.random.default_rng(settings.seed), basis=settings.basis)

@@ -22,11 +22,25 @@ On q0, all eight `XZ` pairs happen after H. The badge is centered to the right o
 
 **Open design question.** Should a column optionally represent one simultaneous time step, with noise applied once per qubit after all its gates? In the example above, that would give each wire one noise event instead of eight. Qiskit Aer supports errors attached to gates, and Cirq also supports noise per moment. [Qiskit Aer noise models](https://quantum.cloud.ibm.com/docs/en/qiskit/build-noise-models) - [Cirq per-moment noise](https://quantumai.google/reference/python/cirq/ConstantQubitNoiseModel)
 
-## The app can keep running after you close it during a long Qiskit run
+## Closing during a backend run
 
-The window closes at once and the run's result is dropped. The Qiskit call cannot be interrupted, so it finishes in the background, and Python waits for it before the process exits. With an extreme circuit, such as a gate under nested controls across 20 wires, this takes about 40 s.
+The window closes immediately. An active SDK call finishes in the background before Python exits. Closing **Compare backends** also stops the remaining runs.
 
-**Possible fix.** Python does not wait for a daemon thread at exit. Running Qiskit on one would need a small custom worker in place of the `ThreadPoolExecutor` in [editor.py](../src/quantum_simulator/application/editor.py).
+## Backend comparison in density-matrix mode
+
+At zero noise, external state vectors can match QuikQuak’s density matrix. Noise skips external runs. A failed QuikQuak run stops the comparison.
+
+## TKET runs at most 11 qubits
+
+TKET’s `get_statevector()` supports up to 11 qubits. For wider circuits, Run and Compare backends report the error from pytket.
+
+## Amazon Braket runs controlled gates as matrices of up to 10 wires
+
+Braket’s local simulator (1.43) can apply control modifiers incorrectly on some wire layouts. QuikQuak uses a dense matrix for controlled gates without a named Braket operation and caps these at 10 wires.
+
+## Q# can return the state times -1
+
+QDK 1.34 can add a global phase of π when Y follows H. The states are equivalent, so **Compare backends** reports a match.
 
 ## Retired issues
 

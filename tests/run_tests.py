@@ -23,6 +23,7 @@ _REPORT_ICONS = {
     "UNEXPECTED PASS": "[UNEXPECTED PASS]",
 }
 _CHECK_LABEL = "TO CHECK YOUR OWN CODE: "
+_SUITE_TITLES = {"quantum": "Quantum tests", "application": "Application tests", "backends": "Backend tests"}
 _TASKS_PATH = Path(__file__).resolve().parents[1] / "docs" / "tasks.md"
 
 
@@ -106,8 +107,8 @@ class ChecklistResult(unittest.TextTestResult):
     def _report_entry(self, test) -> TestReportEntry:
         module = type(test).__module__
         package, _, topic = module.partition(".")
-        if package in ("quantum", "application"):
-            section = f"{package.capitalize()} tests"
+        if package in _SUITE_TITLES:
+            section = _SUITE_TITLES[package]
             title = _group_title(topic.rsplit(".", 1)[-1])
         else:
             section = "Test runner"
@@ -240,7 +241,7 @@ class ChecklistRunner(unittest.TextTestRunner):
         return result
 
 
-def _checklist_order(suite: unittest.TestSuite) -> tuple[bool, int]:
+def _checklist_order(suite: unittest.TestSuite) -> tuple[int, int]:
     first_topics = ("test_gate_properties", "test_gates", "test_circuit_equivalences", "test_circuit_results")
     # Discovery nests test classes inside each module's suite.
     test = suite
@@ -248,7 +249,9 @@ def _checklist_order(suite: unittest.TestSuite) -> tuple[bool, int]:
         test = next(iter(test), None)
     package, _, topic = type(test).__module__.partition(".")
     priority = first_topics.index(topic) if topic in first_topics else len(first_topics)
-    return package != "quantum", priority
+    suites = list(_SUITE_TITLES)
+    suite_rank = suites.index(package) if package in suites else len(suites)
+    return suite_rank, priority
 
 
 def main() -> int:

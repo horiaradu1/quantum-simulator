@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07
+
+- Import OpenQASM 3 and export Python for all six simulators.
+- Add local TKET, Cirq, Q#, PennyLane and Braket runs.
+- Compare backend results against QuikQuak in the app and test suite.
+- Set a seed for shot plots.
+
 ## 2026-12-06
 
 - Qiskit run performance improvements, and add more info for the run

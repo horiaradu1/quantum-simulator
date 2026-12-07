@@ -25,7 +25,7 @@ from quantum_simulator import (
 from quantum_simulator.quantum.density_state import MAX_DENSITY_QUBITS
 from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, create_server
 from quantum_simulator.simulation.shots import shot_steps
-from quantum_simulator.simulation.simulators import run_on_qiskit
+from quantum_simulator.simulation.simulators import QISKIT, run_on
 
 BELL_DOCUMENT = {
     "kind": "circuit",
@@ -49,10 +49,10 @@ class TestPythonRun(unittest.TestCase):
         assert_allclose(run(circuit).amplitudes, np.array([1, 1]) / sqrt(2))
 
     def test_qiskit_refuses_settings_it_cannot_run(self):
-        """Called directly, the Qiskit runner rejects noise and a density matrix instead of returning an ideal state."""
+        """Called directly, an external simulator such as Qiskit rejects noise and a density matrix instead of returning an ideal state."""
         circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
         with self.assertRaisesRegex(ValueError, "set Noise p to 0 and choose State vector"):
-            run_on_qiskit(circuit, RunSettings(p=1, density=True))
+            run_on(QISKIT, circuit, RunSettings(p=1, density=True))
 
     def test_simulator_and_server_import_without_qt(self):
         """The simulator, editor session and server import while Qt is blocked."""

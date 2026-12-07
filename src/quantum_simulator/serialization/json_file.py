@@ -4,7 +4,7 @@ import json
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from .text_file import write_text
+from .text_file import read_text, write_text
 
 # Local saves live under the directory the app runs from.
 DATA_DIRECTORY = Path("data")
@@ -12,10 +12,7 @@ DATA_DIRECTORY = Path("data")
 
 def read_json(path: Traversable) -> object:
     """Read a JSON file. Raise ValueError with a readable message if it cannot be read."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
-        raise ValueError(f"Could not read {path.name}: {error.strerror or error}.") from error
+    text = read_text(path)
     try:
         return json.loads(text)
     except json.JSONDecodeError as error:

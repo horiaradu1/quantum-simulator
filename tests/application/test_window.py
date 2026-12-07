@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from math import pi
 from pathlib import Path
 from threading import Event
-from time import perf_counter
+from time import perf_counter, sleep
 from unittest.mock import patch
 
 import numpy as np
@@ -48,6 +48,7 @@ from quantum_simulator.circuits.gate_library import (
     GateOperation,
 )
 from quantum_simulator.gui import result_tools
+from quantum_simulator.gui.backend_comparison_dialog import BackendComparisonDialog
 from quantum_simulator.gui.debug_dialog import DebugDialog
 from quantum_simulator.gui.gate_button import GATE_MIME_TYPE
 from quantum_simulator.gui.gate_dialogs import (
@@ -60,7 +61,8 @@ from quantum_simulator.gui.result_labels import MIXED_STATE_TOOLTIP, PURE_STATE_
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.gui.window import SimulatorWindow
-from quantum_simulator.integrations.qiskit_circuit import to_qiskit
+from quantum_simulator.integrations.adapters.qiskit import to_qiskit
+from quantum_simulator.integrations.qasm_file import export_qasm
 from quantum_simulator.serialization.circuit_file import (
     load_circuit,
     save_circuit,
@@ -454,6 +456,106 @@ class TestCircuitFiles(WindowTestCase):
         self.assertEqual(self.window.session.gates, [])
         self.drop_gate("X", 29, 0)
         self.assertEqual(self.window.session.gates, [PlacedGate(29, "X", (0,))])
+
+
+class TestIntegrationMenu(WindowTestCase):
+    """Import OpenQASM 3, export Python scripts and compare backends from the Integration menu."""
+
+    def test_import_qasm_replaces_the_circuit_only_once_read(self):
+        """A program with measurement is refused with its line before any prompt, and the circuit stays. A readable program replaces it, named after its file and unsaved, and runs to the exported state."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        folder = self.data_directory / "integration"
+        folder.mkdir()
+        measured = folder / "measured.qasm"
+        measured.write_text('OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit q;\nbit c;\nc = measure q;\n')
+        with (
+            patch.object(QFileDialog, "getOpenFileName", return_value=(str(measured), "")),
+            patch.object(QMessageBox, "warning") as warning,
+            patch.object(QMessageBox, "question") as question,
+        ):
+            window.import_qasm_action.trigger()
+        self.assertIn("Line 5: Measurement cannot be shown in the editor.", warning.call_args.args[2])
+        question.assert_not_called()
+        self.assertEqual([gate.name for gate in window.session.gates], ["H"])
+
+        swap_with_phases = MatrixGate("W", [
+            [1, 0, 0, 0],
+            [0, 0, 1j, 0],
+            [0, 1, 0, 0],
+            [0, 0, 0, -1],
+        ])
+        circuit = Circuit(3, "100", (
+            PlacedGate(0, "H", (1,)),
+            PlacedGate(1, "CW", (2, 0, 1)),
+        ), definitions=(swap_with_phases, ControlledGate("CW", "W", 3)))
+        path = folder / "phases.qasm"
+        export_qasm(path, circuit)
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            window.import_qasm_action.trigger()
+        self.assertEqual(window.circuit_title.text(), "Circuit: phases")
+        self.assertTrue(window.session.modified)
+        self.assertEqual((window.qubit_count.value(), window.initial_state.value()), (3, 0))
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.amplitudes, run(circuit).amplitudes, atol=1e-10)
+
+    def test_export_python_saves_a_script_for_each_simulator(self):
+        """The Integration menu holds both imports and exports and Compare backends. Each simulator's export saves a named script in the exports folder, and the Qiskit script builds and draws qc as the labs do."""
+        window = self.window
+        integration = next(menu for menu in window.menuBar().actions() if menu.text() == "&Integration").menu()
+        entries = [action.text() for action in integration.actions() if not action.isSeparator()]
+        self.assertEqual(entries, ["&Import OpenQASM 3...", "Export &OpenQASM 3...", "Export &Python", "&Compare backends..."])
+        self.drop_gate("X", 0, 0)
+        with patch.object(QFileDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            for action in window.export_python_actions.values():
+                action.trigger()
+
+        folder = self.data_directory / "integration"
+        expected = ["qiskit", "tket", "cirq", "qsharp", "pennylane", "braket"]
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), sorted(f"Untitled_{name}.py" for name in expected))
+        self.assertEqual((folder / "Untitled_qiskit.py").read_text(), '"""Untitled circuit in Qiskit.\n\nQiskit writes basis states with q0 on the right.\n"""\n\nfrom qiskit import QuantumCircuit\n\nqc = QuantumCircuit(2)\n\nqc.x(0)\n\nprint(qc.draw())\n')
+
+    def test_compare_backends_shows_every_simulators_state(self):
+        """The simulator choice lists all seven simulators. Compare backends shows each one's Bell amplitudes beside QuikQuak's reference, and with noise skips the others with the reason."""
+        window = self.window
+        choices = [window.simulator_choice.itemText(index) for index in range(window.simulator_choice.count())]
+        self.assertEqual(choices, ["QuikQuak", "Qiskit", "TKET (WIP)", "Cirq", "Q# (WIP)", "PennyLane", "Amazon Braket"])
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        shown = []
+
+        def compare(dialog):
+            try:
+                deadline = perf_counter() + 120
+                while dialog.busy:
+                    self.assertLess(perf_counter(), deadline, "The comparison did not finish.")
+                    # The worker thread imports and runs the SDKs. QTest.qWait slows it down, sleep does not.
+                    sleep(0.02)
+                    self.app.processEvents()
+                table = dialog.table
+                headers = [table.horizontalHeaderItem(column).text() for column in range(table.columnCount())]
+                rows = [[table.item(row, column).text() for column in range(table.columnCount())] for row in range(table.rowCount())]
+                shown.append((headers, rows, dialog.status.text()))
+            finally:
+                dialog.reject()
+
+        with patch.object(BackendComparisonDialog, "exec", compare):
+            window.compare_backends_action.trigger()
+            window.noise_probability.setValue(0.1)
+            window.compare_backends_action.trigger()
+
+        (headers, ideal_rows, ideal_status), (_, noisy_rows, noisy_status) = shown
+        self.assertEqual(headers, ["0/1 basis state", *choices])
+        self.assertEqual(ideal_rows, [
+            ["Result", "Reference", *["Matches"] * 6],
+            ["00", *["0.7071"] * 7],
+            ["11", *["0.7071"] * 7],
+        ])
+        self.assertEqual(ideal_status, "6 of 6 simulators match QuikQuak.")
+        self.assertEqual(noisy_rows[0], ["Result", "Reference", *["Skipped"] * 6])
+        self.assertEqual(noisy_status, "No simulator could be compared.\nSkipped Qiskit, TKET (WIP), Cirq, Q# (WIP), PennyLane, Amazon Braket: Only QuikQuak simulates noise. Set Noise p to 0 to compare.")
 
 
 class TestUserGates(WindowTestCase):
@@ -1107,7 +1209,7 @@ class TestResultPlots(WindowTestCase):
         self.assertFalse(sphere.wire.isEnabled())
 
     def test_shot_plot_compares_bell_outcomes(self):
-        """The shot window plots exact and sampled Bell probabilities and preserves the editor result."""
+        """The shot window plots exact and sampled Bell probabilities, repeats the same counts for a seed typed in it, and preserves the editor result."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("CNOT", 1, 0)
@@ -1116,21 +1218,29 @@ class TestResultPlots(WindowTestCase):
         self.wait_for_editor()
         original = window.session.result
 
-        def run_and_inspect(dialog):
-            dialog.show()
-            dialog.shots.setValue(40)
+        def run_shots(dialog):
             dialog.run_button.click()
             deadline = perf_counter() + 5
             while not dialog.run_button.isEnabled() and perf_counter() < deadline:
                 QTest.qWait(10)
             self.assertTrue(dialog.run_button.isEnabled())
-            self.assertIn("40 shots", dialog.summary.text())
             axes, = dialog.canvas.figure.axes
+            return axes
+
+        def run_and_inspect(dialog):
+            dialog.show()
+            self.assertEqual(dialog.seed.text(), "")
+            dialog.shots.setValue(40)
+            dialog.seed.setText("7")
+            axes = run_shots(dialog)
+            self.assertEqual(dialog.summary.text(), "40 shots | Seed 7")
             exact, observed = axes.containers
             assert_allclose([bar.get_height() for bar in exact], [0.5, 0.5])
             self.assertAlmostEqual(sum(bar.get_height() for bar in observed), 1)
-            for label, bits, bar in zip(axes.get_xticklabels(), ("00", "11"), observed):
-                self.assertEqual(label.get_text(), f"{bits} ({round(40 * bar.get_height())})")
+            labels = [label.get_text() for label in axes.get_xticklabels()]
+            for label, bits, bar in zip(labels, ("00", "11"), observed):
+                self.assertEqual(label, f"{bits} ({round(40 * bar.get_height())})")
+            self.assertEqual([label.get_text() for label in run_shots(dialog).get_xticklabels()], labels)
             dialog.reject()
 
         with patch.object(ShotPlotsDialog, "exec", run_and_inspect):
@@ -1536,12 +1646,12 @@ class TestSimulatorChoice(WindowTestCase):
 
         self.compare_states(both_simulators)
 
-    def test_without_qiskit_the_app_explains_how_to_enable_it(self):
-        """Without the qiskit package the app opens with QuikQuak selected and still lists Qiskit. Choosing it shows the install command and disables Run, and QuikQuak still runs."""
-        # Every qiskit import now fails, as if the optional package were not installed.
+    def test_without_qiskit_the_app_explains_how_to_install_it(self):
+        """Without the qiskit package the app opens with QuikQuak selected and still lists Qiskit. Choosing it shows how to install the dependencies and disables Run, and QuikQuak still runs."""
+        # Every qiskit import now fails, as if the package were not installed.
         missing = {name: None for name in [*sys.modules, "qiskit"] if name.partition(".")[0] == "qiskit"}
         with patch.dict(sys.modules, missing):
-            sys.modules.pop("quantum_simulator.integrations.qiskit_circuit", None)
+            sys.modules.pop("quantum_simulator.integrations.adapters.qiskit", None)
             self.dispose_window()
             self.window = window = SimulatorWindow(self.data_directory)
             window.show()
@@ -1550,7 +1660,7 @@ class TestSimulatorChoice(WindowTestCase):
             window.simulator_choice.setCurrentText("Qiskit")
             self.assertEqual(
                 window.simulator_message.text(),
-                "Qiskit needs the qiskit package. To enable it, run uv sync --extra qiskit"
+                "Qiskit needs the qiskit package. To install the project's dependencies, run uv sync --locked"
                 " and restart the app, or select QuikQuak.",
             )
             self.assertFalse(window.run_button.isEnabled())

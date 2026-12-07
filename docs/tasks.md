@@ -87,8 +87,8 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 #### 2. Integrations
 
-- ⚪ Implement circuit export to at least three of the following: Qiskit, TKET, Cirq, Q#, PyQuil
-- ⚪ Allow circuits to be executed using each of the integrated tools and display the returned results
+- ✅ Implement circuit export to at least three of the following: Qiskit, TKET, Cirq, Q#, PyQuil · [script test](../tests/test_results.md#test_scripts_build_each_circuit)
+- ✅ Allow circuits to be executed using each of the integrated tools and display the returned results · [agreement test](../tests/test_results.md#test_named_circuits_match)
 - ⚪ Add support for configuring the API keys and connection settings required to access IBM quantum hardware
 - ⚪ Allow the user to select an available IBM quantum device, submit a circuit for execution and retrieve its results
 

@@ -14,7 +14,6 @@ from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
     QIcon,
-    QIntValidator,
     QKeySequence,
     QPixmap,
 )
@@ -46,7 +45,7 @@ from ..application.debugger import DebugSession
 from ..application.editor import EditorSession, Placement
 from ..application.gate_expressions import parse_angle
 from ..application.result_history import RecordedMeasurement
-from ..circuits.circuit import MAX_QUBITS
+from ..circuits.circuit import MAX_QUBITS, Circuit
 from ..circuits.gate_catalog import format_angle
 from ..circuits.gate_library import (
     MAX_CIRCUIT_GATE_WIRES,
@@ -57,14 +56,25 @@ from ..circuits.gate_library import (
     outermost_gates,
 )
 from ..integrations.qasm_file import export_qasm
+from ..integrations.qasm_import import import_qasm
 from ..quantum import SimulatedState
 from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
 from ..quantum.state import MAX_STATE_QUBITS
 from ..serialization.circuit_file import load_circuit, save_circuit, shared_circuits
 from ..serialization.gate_file import export_gates, load_gates, save_gates
 from ..serialization.json_file import DATA_DIRECTORY
-from ..simulation.simulators import QUIKQUAK, SIMULATORS, Action, check_run
+from ..serialization.text_file import write_text
+from ..simulation.simulators import (
+    EXTERNAL_SIMULATORS,
+    QUIKQUAK,
+    SIMULATORS,
+    Action,
+    Simulator,
+    adapter,
+    check_run,
+)
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
+from .backend_comparison_dialog import BackendComparisonDialog
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .circuit_view import CircuitView
@@ -77,6 +87,7 @@ from .gate_manager import GateManagerDialog
 from .outcomes_table import OutcomesTable
 from .result_labels import MAX_NAMED_WIRES, describe_outcome, wire_result_labels
 from .result_tools import CompareStatesDialog, MatrixViewer
+from .seed_field import SeedField
 from .shot_plots import ShotPlotsDialog
 from .styles import WINDOW_STYLE
 
@@ -263,8 +274,19 @@ class SimulatorWindow(QMainWindow):
         self.start_debug_action.triggered.connect(self._open_debugger)
 
         integration_menu = self.menuBar().addMenu("&Integration")
+        self.import_qasm_action = integration_menu.addAction("&Import OpenQASM 3...")
+        self.import_qasm_action.triggered.connect(self._import_qasm)
         self.export_qasm_action = integration_menu.addAction("Export &OpenQASM 3...")
         self.export_qasm_action.triggered.connect(self._export_qasm)
+        python_menu = integration_menu.addMenu("Export &Python")
+        self.export_python_actions = {}
+        for simulator in EXTERNAL_SIMULATORS:
+            action = python_menu.addAction(f"{simulator.name}...")
+            action.triggered.connect(partial(self._export_python, simulator))
+            self.export_python_actions[simulator.name] = action
+        integration_menu.addSeparator()
+        self.compare_backends_action = integration_menu.addAction("&Compare backends...")
+        self.compare_backends_action.triggered.connect(self._compare_backends)
 
         self.examples_menu = file_menu.addMenu("&Examples")
         for name, path in shared_circuits().items():
@@ -308,15 +330,8 @@ class SimulatorWindow(QMainWindow):
 
         self.debug_mode = QCheckBox("Debug Mode")
         controls.addWidget(self.debug_mode)
-        self.seed = QLineEdit()
-        self.seed.setPlaceholderText("Random")
-        self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
-        self.seed.setFixedWidth(90)
+        self.seed = SeedField()
         self.seed.setMinimumHeight(30)
-        self.seed.setToolTip(
-            "Leave empty for random runs. A number repeats the same noise and measurement outcomes.\n"
-            "The seed used for a random run appears beside this field."
-        )
         seed_label = QLabel("S&eed")
         seed_label.setBuddy(self.seed)
         controls.addWidget(seed_label)
@@ -584,8 +599,8 @@ class SimulatorWindow(QMainWindow):
         self._update_run_settings(idle_noise=applies)
         self._invalidate_results(keep_display=True)
 
-    def _change_seed(self, text: str) -> None:
-        self._update_run_settings(seed=int(text) if text else None)
+    def _change_seed(self) -> None:
+        self._update_run_settings(seed=self.seed.seed())
         self._invalidate_results(keep_display=True)
 
     def _change_simulator(self, index: int) -> None:
@@ -667,32 +682,99 @@ class SimulatorWindow(QMainWindow):
         self._show_circuit_name(path.stem)
         return True
 
-    def _export_qasm(self) -> None:
-        title = "Export OpenQASM 3"
+    def _editor_circuit(self, title: str, purpose: str) -> Circuit | None:
+        """The circuit in the editor, or None after asking for a complete initial state."""
         if not self.initial_state.hasAcceptableInput():
-            QMessageBox.warning(self, title, "Enter a complete initial state before exporting.")
-            return
+            QMessageBox.warning(self, title, f"Enter a complete initial state before {purpose}.")
+            return None
+        return self.session.circuit(self.initial_state.text())
 
+    def _choose_export_path(self, title: str, file_filter: str, suffix: str, file_name: str) -> Path | None:
+        """Ask where to save an export, starting in the exports folder."""
         try:
             self.saved_exports.mkdir(parents=True, exist_ok=True)
             directory = str(self.saved_exports)
         except OSError:
             directory = ""
 
-        dialog = QFileDialog(self, title, directory, "OpenQASM files (*.qasm)")
+        dialog = QFileDialog(self, title, directory, file_filter)
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix("qasm")
-        dialog.selectFile(f"{self._circuit_name}.qasm")
+        dialog.setDefaultSuffix(suffix)
+        dialog.selectFile(file_name)
         filename = dialog.selectedFiles()[0] if dialog.exec() else ""
         dialog.deleteLater()
-        if not filename:
-            return
+        return Path(filename) if filename else None
 
-        circuit = self.session.circuit(self.initial_state.text())
+    def _export_qasm(self) -> None:
+        title = "Export OpenQASM 3"
+        circuit = self._editor_circuit(title, "exporting")
+        if circuit is None:
+            return
+        path = self._choose_export_path(title, "OpenQASM files (*.qasm)", "qasm", f"{self._circuit_name}.qasm")
+        if path is None:
+            return
         try:
-            export_qasm(Path(filename), circuit)
+            export_qasm(path, circuit)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, title, str(error))
+
+    def _export_python(self, simulator: Simulator) -> None:
+        """Write a script that builds the circuit gate by gate with the simulator's SDK."""
+        title = f"Export Python for {simulator.name}"
+        circuit = self._editor_circuit(title, "exporting")
+        if circuit is None:
+            return
+        framework = simulator.adapter
+        path = self._choose_export_path(title, "Python files (*.py)", "py", f"{self._circuit_name}_{framework}.py")
+        if path is None:
+            return
+        failure = None
+        # The first export with an SDK imports it, which takes a few seconds.
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            write_text(path, adapter(simulator).script(circuit, self._circuit_name))
+        except (ImportError, OSError, ValueError) as error:
+            failure = str(error)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if failure is not None:
+            QMessageBox.warning(self, title, failure)
+
+    def _import_qasm(self) -> None:
+        """Replace the open circuit with an OpenQASM 3 program, once the whole program has been read."""
+        title = "Import OpenQASM 3"
+        path, _ = QFileDialog.getOpenFileName(
+            self, title, _existing_folder(self.saved_exports), "OpenQASM files (*.qasm)"
+        )
+        if not path:
+            return
+        try:
+            circuit = import_qasm(Path(path))
+        except ValueError as error:
+            QMessageBox.warning(self, title, str(error))
+            return
+        if not self._confirm_discard("importing a circuit"):
+            return
+        try:
+            opened = self.session.load(circuit, choose_name=self._resolve_name_clash)
+        except ValueError as error:
+            QMessageBox.warning(self, title, str(error))
+            return
+        if not opened:
+            return
+        # The editor saves circuits as JSON, so an imported circuit starts unsaved.
+        self.session.modified = True
+        self._circuit_path = None
+        self._circuit_name = Path(path).stem
+        self._show_editor_contents(0)
+
+    def _compare_backends(self) -> None:
+        circuit = self._editor_circuit("Compare backends", "comparing backends")
+        if circuit is None:
+            return
+        dialog = BackendComparisonDialog(circuit, self.session.run_settings, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _confirm_discard(self, action: str) -> bool:
         """Offer to save unsaved changes before an action replaces them. Return whether to go ahead."""

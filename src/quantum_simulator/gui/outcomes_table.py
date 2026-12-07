@@ -21,6 +21,14 @@ _AMPLITUDE_COLUMN = 1
 _PHASE_COLUMN = 3
 
 
+def amplitude_text(amplitude: complex) -> str:
+    """Write an amplitude to four decimals, such as 0.7071 or -0.5000+0.5000i."""
+    text = f"{amplitude.real:z.4f}"
+    if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
+        text += f"{amplitude.imag:+z.4f}i"
+    return text
+
+
 def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
     """Each basis label with its amplitude and probability. A density matrix has no amplitudes."""
     if isinstance(state, DensityMatrixState):
@@ -63,14 +71,12 @@ class OutcomesTable(QTableWidget):
         self.setRowCount(outcome_count)
 
     def _set_outcome_row(self, row: int, basis: str, amplitude: complex | None, probability: float) -> None:
-        amplitude_text = ""
+        amplitude_label = ""
         phase = ""
         if amplitude is not None:
             phase = f"{degrees(atan2(amplitude.imag, amplitude.real)):z.2f}"
-            amplitude_text = f"{amplitude.real:.4f}"
-            if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
-                amplitude_text += f"{amplitude.imag:+.4f}i"
-        values = (basis, amplitude_text, f"{probability:.2%}", phase)
+            amplitude_label = amplitude_text(amplitude)
+        values = (basis, amplitude_label, f"{probability:.2%}", phase)
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

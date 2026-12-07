@@ -3,15 +3,18 @@ name = "quantum-simulator"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "amazon-braket-sdk>=1.128,<2",
+    "cirq-core>=1.7,<2",
     "matplotlib>=3.10,<4",
     "numpy>=2.3.5,<3",
-    "openqasm3>=1.0,<2",
+    "openqasm3[parser]>=1.0,<2",
+    "pennylane>=0.45,<0.46",
     "pyside6-essentials>=6.8,<7",
+    "pytket>=2.18,<3",
+    "qdk>=1.34,<2",
+    "qiskit>=2.2,<3",
     "scipy>=1.15,<2",
 ]
-
-[project.optional-dependencies]
-qiskit = ["qiskit>=2.2,<3"]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14"]
@@ -19,5 +22,8 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "ipykernel>=7.4.0",
+    "pylatexenc>=2.11",
+    "qdk[jupyter]>=1.34.0",
     "qiskit-qasm3-import>=0.6,<1",
 ]
