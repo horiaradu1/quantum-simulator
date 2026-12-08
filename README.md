@@ -3,7 +3,6 @@
 A quantum circuit simulator developed as a team project for the Introduction to Quantum Computing course.
 
 - [Assignment PDF](docs/assignment/IQC_QuantumSimulatorTasks.pdf)
-- [Course reference materials](docs/references/README.md)
 - [Known issues](docs/known-issues.md)
 
 ## Setup
@@ -130,8 +129,8 @@ Generated circuits can be edited, simulated and inspected using the debugger. Th
 Open example circuits from **File > Examples**.
 
 - Bell states
-- Superdense coding ([Lab 1](docs/references/quantum_lab_1/Lab_univqgates_student.ipynb))
-- Quantum teleportation ([Lab 4](docs/references/quantum_lab_4/Lab_Teleportation.ipynb))
+- Superdense coding
+- Quantum teleportation
 - [Amazon Braket Algorithm Library](https://github.com/amazon-braket/amazon-braket-algorithm-library) (Apache-2.0)
 
 ### Algorithm experiments
@@ -449,7 +448,6 @@ quantum-simulator/
 |   `-- test_results.md
 |-- docs/
 |   |-- assignment/
-|   |-- references/
 |   `-- known-issues.md
 |-- data/
 |   |-- circuits/
@@ -486,7 +484,6 @@ The quantum engine is independent of the GUI.
 | Path | Description |
 |---|---|
 | `docs/assignment/` | Original project assignment |
-| `docs/references/` | Course and laboratory materials |
 | `docs/known-issues.md` | Known limitations and open issues |
 
 ### Local data

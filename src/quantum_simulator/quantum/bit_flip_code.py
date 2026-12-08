@@ -1,4 +1,4 @@
-"""Three-qubit bit-flip correction using CNOTs in Lab 2's control-first wire order."""
+"""Three-qubit bit-flip correction using two parity checks."""
 
 from collections.abc import Iterable
 from operator import index

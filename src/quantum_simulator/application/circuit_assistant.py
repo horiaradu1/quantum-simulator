@@ -232,7 +232,7 @@ def _final_state_lines(circuit: Circuit) -> list[str]:
     if circuit.qubits > LIMITS.max_state_qubits:
         return [f"QuikQuak does not simulate more than {LIMITS.max_state_qubits} qubits, so no final state is given."]
     state = run(circuit)
-    # Lab 2, exercise 24: P(i) = |amplitude[i]|². Format bit strings only for the outcomes shown.
+    # P(i) = |amplitude[i]|².
     probabilities = state.probabilities
     indices = np.flatnonzero(probabilities > 1e-12)
     weights = probabilities[indices]
