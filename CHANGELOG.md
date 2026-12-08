@@ -2,6 +2,7 @@
 
 ## 2026-12-08
 
+- Circuit and results sit side by side.
 - Noise channels (bit-phase flip, depolarizing, amplitude and phase damping) for density matrices, with per-wire, gate and column rules.
 - Superposition start states, tomography and T1/T2 decoherence tool.
 - Tomography... compares the rebuilt state with the exact one, with entropies and a shot sweep.
