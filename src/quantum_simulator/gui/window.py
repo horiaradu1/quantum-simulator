@@ -107,6 +107,7 @@ from .result_tools import CompareStatesDialog, MatrixViewer
 from .seed_field import SeedField
 from .shot_plots import ShotPlotsDialog
 from .styles import theme_palette, window_style
+from .tomography_dialog import TomographyDialog
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,7 @@ class SimulatorWindow(QMainWindow):
         self.idle_noise.toggled.connect(self._change_idle_noise)
         self.superposition_button.clicked.connect(self._edit_superpositions)
         self.decoherence_button.clicked.connect(self._show_decoherence)
+        self.tomography_button.clicked.connect(self._show_tomography)
         self.channels_button.clicked.connect(self._edit_channels)
         self.seed.textChanged.connect(self._change_seed)
         self.simulator_choice.currentIndexChanged.connect(self._change_simulator)
@@ -501,6 +503,14 @@ class SimulatorWindow(QMainWindow):
         self.decoherence_button.setMinimumHeight(30)
         self.decoherence_button.setToolTip("Compute T1 and T2 under general amplitude damping.")
         controls.addWidget(self.decoherence_button)
+        self.tomography_button = QPushButton("Tomography...")
+        self.tomography_button.setObjectName("tomographyButton")
+        self.tomography_button.setMinimumHeight(30)
+        self.tomography_button.setToolTip(
+            "Rebuild the state of one or two qubits from X, Y, Z measurements, compare it with the exact "
+            "state and compute von Neumann entropy."
+        )
+        controls.addWidget(self.tomography_button)
 
         self.simulator_message = QLabel()
         self.simulator_message.setObjectName("hint")
@@ -715,6 +725,11 @@ class SimulatorWindow(QMainWindow):
         result = self.session.result
         last_run = [result.density_matrix(wire) for wire in range(result.n_qubits)] if result is not None else []
         dialog = DecoherenceDialog(last_run, self, result)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _show_tomography(self) -> None:
+        dialog = TomographyDialog(self.session.result, self)
         dialog.exec()
         dialog.deleteLater()
 

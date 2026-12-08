@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 218 tests run
+**Passed** - 248 tests run
 
-218 passed, 0 failed
+248 passed, 0 failed
 
 ## Quantum tests
 
@@ -171,6 +171,10 @@
 - <a id="test_controlled_cnot_is_toffoli"></a>[PASS] **[Adding a control to CNOT gives the Toffoli gate.](quantum/test_circuit_gates.py#L65)**
 - <a id="test_controlled_nested_circuit_gate_matches_controlled_operations"></a>[PASS] **[A control added to a gate built from other custom gates controls every gate inside it.](quantum/test_circuit_gates.py#L39)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_controlled_nested_circuit_gate_matches_controlled_operations_1.png" width="284" alt="Circuit"><br>Expected: <code>00011: -0.3536i, 01000: 0.5, 01001: 0.3536, 01010: 0.5, 10001: 0.3536i, 11011: -0.3536</code><br>Received: <code>00011: -0.3536i, 01000: 0.5, 01001: 0.3536, 01010: 0.5, 10001: 0.3536i, 11011: -0.3536</code></details>
 
+### Decoherence
+
+- <a id="test_decoherence_times_match_closed_forms"></a>[PASS] **[Amplitude damping with gamma = 0.1 has T1 = -1/ln(0.9) and T2 = 2 T1.](quantum/test_decoherence.py#L17)**
+
 ### Density state
 
 - <a id="test_controlled_gate_matches_kronecker_product"></a>[PASS] **[Y on q0 controlled by q2 matches the matrix built with Kronecker products, for a state vector and a mixed state.](quantum/test_density_state.py#L22)**
@@ -234,8 +238,49 @@
 
 ### Tomography
 
-- <a id="test_decoherence_times_match_closed_forms"></a>[PASS] **[Amplitude damping with gamma = 0.1 has T1 = -1/ln(0.9) and T2 = 2 T1.](quantum/test_tomography.py#L26)**
-- <a id="test_tomography_rebuilds_a_bell_state"></a>[PASS] **[Two-qubit tomography with 20,000 shots per setting gives a Bell state with fidelity above 0.99.](quantum/test_tomography.py#L19)**
+- <a id="test_base_is_validated"></a>[PASS] **[test_base_is_validated (quantum.test_tomography.TestEntropy.test_base_is_validated)](quantum/test_tomography.py#L145)**
+- <a id="test_exact_matrix_agrees_for_both_state_types"></a>[PASS] **[test_exact_matrix_agrees_for_both_state_types (quantum.test_tomography.TestEntropy.test_exact_matrix_agrees_for_both_state_types)](quantum/test_tomography.py#L178)**
+- <a id="test_known_values"></a>[PASS] **[test_known_values (quantum.test_tomography.TestEntropy.test_known_values)](quantum/test_tomography.py#L133)**
+- <a id="test_product_and_mixture"></a>[PASS] **[test_product_and_mixture (quantum.test_tomography.TestEntropy.test_product_and_mixture)](quantum/test_tomography.py#L157)**
+- <a id="test_pure_two_qubit_states"></a>[PASS] **[test_pure_two_qubit_states (quantum.test_tomography.TestEntropy.test_pure_two_qubit_states)](quantum/test_tomography.py#L150)**
+- <a id="test_reconstructed_entropy_method"></a>[PASS] **[test_reconstructed_entropy_method (quantum.test_tomography.TestEntropy.test_reconstructed_entropy_method)](quantum/test_tomography.py#L184)**
+- <a id="test_reduced_entropy_of_a_larger_register"></a>[PASS] **[test_reduced_entropy_of_a_larger_register (quantum.test_tomography.TestEntropy.test_reduced_entropy_of_a_larger_register)](quantum/test_tomography.py#L170)**
+- <a id="test_requires_a_two_qubit_matrix"></a>[PASS] **[test_requires_a_two_qubit_matrix (quantum.test_tomography.TestEntropy.test_requires_a_two_qubit_matrix)](quantum/test_tomography.py#L166)**
+- <a id="test_unitary_invariance"></a>[PASS] **[test_unitary_invariance (quantum.test_tomography.TestEntropy.test_unitary_invariance)](quantum/test_tomography.py#L140)**
+- <a id="test_compare_identical_matrices"></a>[PASS] **[test_compare_identical_matrices (quantum.test_tomography.TestErrorMeasures.test_compare_identical_matrices)](quantum/test_tomography.py#L196)**
+- <a id="test_result_compare_matches_function"></a>[PASS] **[test_result_compare_matches_function (quantum.test_tomography.TestErrorMeasures.test_result_compare_matches_function)](quantum/test_tomography.py#L204)**
+- <a id="test_trace_distance"></a>[PASS] **[test_trace_distance (quantum.test_tomography.TestErrorMeasures.test_trace_distance)](quantum/test_tomography.py#L190)**
+- <a id="test_classical_mixture_has_no_coherence_and_is_not_a_bell_state"></a>[PASS] **[test_classical_mixture_has_no_coherence_and_is_not_a_bell_state (quantum.test_tomography.TestExamples.test_classical_mixture_has_no_coherence_and_is_not_a_bell_state)](quantum/test_tomography.py#L258)**
+- <a id="test_examples_are_valid_two_qubit_states"></a>[PASS] **[test_examples_are_valid_two_qubit_states (quantum.test_tomography.TestExamples.test_examples_are_valid_two_qubit_states)](quantum/test_tomography.py#L252)**
+- <a id="test_bloch_vector_states"></a>[PASS] **[test_bloch_vector_states (quantum.test_tomography.TestOneQubit.test_bloch_vector_states)](quantum/test_tomography.py#L54)**
+  - [PASS] [`(state='|+i>')`](quantum/test_tomography.py#L54)
+  - [PASS] [`(state='|1>')`](quantum/test_tomography.py#L54)
+  - [PASS] [`(state='|0>')`](quantum/test_tomography.py#L54)
+  - [PASS] [`(state='tilted')`](quantum/test_tomography.py#L54)
+- <a id="test_state_is_not_changed"></a>[PASS] **[test_state_is_not_changed (quantum.test_tomography.TestOneQubit.test_state_is_not_changed)](quantum/test_tomography.py#L77)**
+- <a id="test_the_y_setting_distinguishes_the_two_y_eigenstates"></a>[PASS] **[test_the_y_setting_distinguishes_the_two_y_eigenstates (quantum.test_tomography.TestOneQubit.test_the_y_setting_distinguishes_the_two_y_eigenstates)](quantum/test_tomography.py#L65)**
+- <a id="test_exact_expectations_give_back_the_matrix"></a>[PASS] **[test_exact_expectations_give_back_the_matrix (quantum.test_tomography.TestReconstruction.test_exact_expectations_give_back_the_matrix)](quantum/test_tomography.py#L33)**
+- <a id="test_nearest_physical"></a>[PASS] **[test_nearest_physical (quantum.test_tomography.TestReconstruction.test_nearest_physical)](quantum/test_tomography.py#L42)**
+- <a id="test_error_shrinks_with_shots_for_each_example"></a>[PASS] **[test_error_shrinks_with_shots_for_each_example (quantum.test_tomography.TestShotSweep.test_error_shrinks_with_shots_for_each_example)](quantum/test_tomography.py#L213)**
+- <a id="test_one_qubit_sweep"></a>[PASS] **[test_one_qubit_sweep (quantum.test_tomography.TestShotSweep.test_one_qubit_sweep)](quantum/test_tomography.py#L231)**
+- <a id="test_parse_shot_counts"></a>[PASS] **[test_parse_shot_counts (quantum.test_tomography.TestShotSweep.test_parse_shot_counts)](quantum/test_tomography.py#L244)**
+- <a id="test_seeded_sweeps_repeat"></a>[PASS] **[test_seeded_sweeps_repeat (quantum.test_tomography.TestShotSweep.test_seeded_sweeps_repeat)](quantum/test_tomography.py#L227)**
+- <a id="test_sweep_validation"></a>[PASS] **[test_sweep_validation (quantum.test_tomography.TestShotSweep.test_sweep_validation)](quantum/test_tomography.py#L236)**
+- <a id="test_trace_distance_scales_like_one_over_root_n"></a>[PASS] **[test_trace_distance_scales_like_one_over_root_n (quantum.test_tomography.TestShotSweep.test_trace_distance_scales_like_one_over_root_n)](quantum/test_tomography.py#L221)**
+- <a id="test_bell_state"></a>[PASS] **[test_bell_state (quantum.test_tomography.TestTwoQubit.test_bell_state)](quantum/test_tomography.py#L86)**
+- <a id="test_mixed_state_and_physical_projection"></a>[PASS] **[test_mixed_state_and_physical_projection (quantum.test_tomography.TestTwoQubit.test_mixed_state_and_physical_projection)](quantum/test_tomography.py#L104)**
+- <a id="test_seed_makes_runs_repeatable"></a>[PASS] **[test_seed_makes_runs_repeatable (quantum.test_tomography.TestTwoQubit.test_seed_makes_runs_repeatable)](quantum/test_tomography.py#L114)**
+- <a id="test_subset_of_a_larger_register_and_qubit_order"></a>[PASS] **[test_subset_of_a_larger_register_and_qubit_order (quantum.test_tomography.TestTwoQubit.test_subset_of_a_larger_register_and_qubit_order)](quantum/test_tomography.py#L94)**
+- <a id="test_bad_arguments"></a>[PASS] **[test_bad_arguments (quantum.test_tomography.TestValidation.test_bad_arguments)](quantum/test_tomography.py#L121)**
+  - [PASS] [`(qubits=())`](quantum/test_tomography.py#L121)
+  - [PASS] [`(qubits=(0, 1, 1))`](quantum/test_tomography.py#L121)
+  - [PASS] [`(qubits=(0, 5))`](quantum/test_tomography.py#L121)
+  - [PASS] [`(qubits=(-1,))`](quantum/test_tomography.py#L121)
+  - [PASS] [`(qubits='a')`](quantum/test_tomography.py#L121)
+  - [PASS] [`(shots=0)`](quantum/test_tomography.py#L121)
+  - [PASS] [`(shots=-3)`](quantum/test_tomography.py#L121)
+  - [PASS] [`(shots=1.5)`](quantum/test_tomography.py#L121)
+  - [PASS] [`(shots='x')`](quantum/test_tomography.py#L121)
 
 ## Application tests
 
@@ -582,23 +627,24 @@
 
 ### Results
 
-- <a id="test_basis_sweep_preserves_editor_result_and_shows_phase"></a>[PASS] **[Each input gets its own output column, including relative phases, while the editor keeps its run.](application/window/test_results.py#L44)**
-- <a id="test_noisy_density_sweep_and_size_limit"></a>[PASS] **[A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled.](application/window/test_results.py#L83)**
-- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L472)**
-- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L512)**
-- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L553)**
-- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L419)**
-- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L450)**
-- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L338)**
-- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L365)**
-- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L110)**
-- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L140)**
-- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L233)**
-- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L249)**
-- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L177)**
-- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L293)**
-- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L224)**
-- <a id="test_superposed_bell_pair_with_amplitude_damping"></a>[PASS] **[q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10.](application/window/test_results.py#L615)**
+- <a id="test_basis_sweep_preserves_editor_result_and_shows_phase"></a>[PASS] **[Each input gets its own output column, including relative phases, while the editor keeps its run.](application/window/test_results.py#L45)**
+- <a id="test_noisy_density_sweep_and_size_limit"></a>[PASS] **[A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled.](application/window/test_results.py#L84)**
+- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L473)**
+- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L513)**
+- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L554)**
+- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L420)**
+- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L451)**
+- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L339)**
+- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L366)**
+- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L111)**
+- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L141)**
+- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L234)**
+- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L250)**
+- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L178)**
+- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L294)**
+- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L225)**
+- <a id="test_superposed_bell_pair_with_amplitude_damping"></a>[PASS] **[q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10.](application/window/test_results.py#L616)**
+- <a id="test_tomography_of_the_last_run_and_a_shot_sweep"></a>[PASS] **[Tomography... rebuilds the Bell pair from the last run and plots a shot sweep of an example state.](application/window/test_results.py#L655)**
 
 ### Window
 

@@ -89,6 +89,7 @@ See [density-matrix comparison](docs/known-issues.md#backend-comparison-in-densi
 - **Apply noise to idle qubits:** Include qubits not acted on by the gate.
 - **Noise channels...:** Configure noise for specific gates, columns or wires in QuikQuak's density-matrix mode.
 - **Decoherence time...:** Estimate T1 and T2 under amplitude damping and perform one- or two-qubit state tomography.
+- **Tomography...:** Rebuild one or two qubits of the last run or an example state, compare with the exact state and plot a shot sweep.
 
 Supported configurable noise channels:
 

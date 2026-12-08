@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..quantum.decoherence import DecoherenceTimes, decoherence_times
-from ..quantum.tomography import TomographyResult, tomography
+from ..quantum.tomography import TomographyResult, tomography, von_neumann_entropy
 
 _DEFAULT_TOMOGRAPHY_SHOTS = 10_000
 
@@ -156,7 +156,10 @@ class DecoherenceDialog(QDialog):
             return None
         names = " ".join(f"q{wire}" for wire in wires)
         matrix = np.array2string(result.rho, precision=3, suppress_small=True)
-        self.tomography_output.setPlainText(f"{names}, {result.shots} shots per setting:\n{matrix}")
+        entropy = von_neumann_entropy(result.rho)
+        self.tomography_output.setPlainText(
+            f"{names}, {result.shots} shots per setting:\n{matrix}\nVon Neumann entropy = {entropy:.4f} bits"
+        )
         if len(wires) == 1:
             self._tomography_count += 1
             self.state_choice.addItem(f"Tomography {names} (#{self._tomography_count})", result.rho)

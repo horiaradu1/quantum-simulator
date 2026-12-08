@@ -29,6 +29,7 @@ from quantum_simulator.gui.channel_dialog import ChannelDialog
 from quantum_simulator.gui.qubit_dialogs import QubitStateDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
+from quantum_simulator.gui.tomography_dialog import TomographyDialog
 from quantum_simulator.serialization.circuit_file import (
     load_circuit,
     save_circuit,
@@ -610,7 +611,7 @@ class TestMeasureAndCompare(WindowTestCase):
 
 
 class TestSuperpositionAndChannels(WindowTestCase):
-    """Start a wire in a superposition and add a noise channel from their dialogs."""
+    """Use the superposition, noise channel and tomography dialogs."""
 
     def test_superposed_bell_pair_with_amplitude_damping(self):
         """q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10."""
@@ -650,3 +651,32 @@ class TestSuperpositionAndChannels(WindowTestCase):
         window.run_button.click()
         self.wait_for_editor()
         assert_allclose(window.session.result.probabilities, [0.36, 0, 0.64, 0], atol=1e-12)
+
+    def test_tomography_of_the_last_run_and_a_shot_sweep(self):
+        """Tomography... rebuilds the Bell pair from the last run and plots a shot sweep of an example state."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        opened = []
+
+        def rebuild_and_sweep(dialog):
+            opened.append(dialog)
+            dialog.second.setCurrentIndex(dialog.second.findData(1))
+            result = dialog.run_tomography()
+            self.assertGreater(result.fidelity(window.session.result), 0.95)
+            self.assertIn("Fidelity", dialog.output.toPlainText())
+
+            dialog.source.setCurrentIndex(dialog.source.findData("Classical mixture"))
+            dialog.sweep_counts.setText("100, 1000")
+            dialog.repeats.setValue(3)
+            self.assertEqual([point.shots for point in dialog.run_sweep()], [100, 1000])
+            self.assertEqual(len(dialog.canvas.figure.axes), 2)
+            return QDialog.DialogCode.Accepted.value
+
+        with patch.object(TomographyDialog, "exec", rebuild_and_sweep):
+            window.tomography_button.click()
+        self.assertEqual(len(opened), 1)
