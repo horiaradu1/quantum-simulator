@@ -9,11 +9,13 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 from quantum_simulator import (
+    ChannelNoise,
     Circuit,
     CircuitGate,
     GateOperation,
     PlacedGate,
     RunSettings,
+    Superposition,
     run,
 )
 from quantum_simulator.application.editor import EditorSession
@@ -62,6 +64,24 @@ class TestCircuitFiles(unittest.TestCase):
                     session = EditorSession(qubits=1)
                     session.load(reopened, reopened_settings)
                     self.assertEqual(session.circuit(reopened.initial_bits), circuit)
+
+    def test_superpositions_and_channels_reopen_and_follow_the_qubit_count(self):
+        """Superposed wires and noise channels survive save and reopen, and removing their wire drops them."""
+        circuit = Circuit(2, "01", (PlacedGate(0, "CNOT", (0, 1)),), initial_superpositions=(Superposition(1, 0.6, 0.8j),))
+        damping = ChannelNoise("amplitude_damping", (pi / 4,), wire=1, gate="CNOT")
+        settings = RunSettings(density=True, channels=(ChannelNoise("depolarizing", (0.1,)), damping))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "noisy.json"
+            save_circuit(path, circuit, settings)
+            reopened, reopened_settings = load_circuit(path)
+        self.assertEqual(reopened, circuit)
+        self.assertEqual(reopened_settings, settings)
+
+        session = EditorSession(qubits=1)
+        session.load(reopened, reopened_settings)
+        session.set_qubit_count(1)
+        self.assertEqual(session.superpositions, ())
+        self.assertEqual(session.settings.channels, (ChannelNoise("depolarizing", (0.1,)),))
 
     def test_exported_gate_imports_into_empty_library(self):
         """An exported gate file holds each custom gate it needs once, and the imported gate gives the same output for every input."""

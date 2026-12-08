@@ -89,8 +89,10 @@ from .basis_inputs_dialog import MAX_BASIS_TABLE_QUBITS, BasisInputsDialog
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .braket_algorithm_dialog import BraketAlgorithmDialog
+from .channel_dialog import ChannelDialog
 from .circuit_view import CircuitView
 from .debug_dialog import DebugDialog
+from .decoherence_dialog import DecoherenceDialog
 from .export_dialogs import save_ibm_script, save_png, save_qasm, save_sdk_script
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
@@ -99,6 +101,7 @@ from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDia
 from .gate_manager import GateManagerDialog
 from .log_dialog import LogDialog
 from .outcomes_table import OutcomesTable
+from .qubit_dialogs import QubitStateDialog
 from .result_labels import MAX_NAMED_WIRES, describe_outcome, wire_result_labels
 from .result_tools import CompareStatesDialog, MatrixViewer
 from .seed_field import SeedField
@@ -220,6 +223,9 @@ class SimulatorWindow(QMainWindow):
         self.simulation_mode.currentIndexChanged.connect(self._change_simulation)
         self.noise_probability.valueChanged.connect(self._change_noise)
         self.idle_noise.toggled.connect(self._change_idle_noise)
+        self.superposition_button.clicked.connect(self._edit_superpositions)
+        self.decoherence_button.clicked.connect(self._show_decoherence)
+        self.channels_button.clicked.connect(self._edit_channels)
         self.seed.textChanged.connect(self._change_seed)
         self.simulator_choice.currentIndexChanged.connect(self._change_simulator)
         self.debug_mode.toggled.connect(self._change_debug_mode)
@@ -387,6 +393,13 @@ class SimulatorWindow(QMainWindow):
         initial_label.setBuddy(self.initial_state)
         controls.addWidget(initial_label)
         controls.addWidget(self.initial_state)
+        self.superposition_button = QPushButton("Superposition...")
+        self.superposition_button.setObjectName("superpositionButton")
+        self.superposition_button.setMinimumHeight(30)
+        self.superposition_button.setToolTip(
+            "Start chosen qubits in alpha|0> + beta|1> instead of the bit in Initial state."
+        )
+        controls.addWidget(self.superposition_button)
         controls.addStretch()
 
         self.debug_mode = QCheckBox("Debug Mode")
@@ -474,6 +487,20 @@ class SimulatorWindow(QMainWindow):
             "On: every qubit gets the noise after each gate.\nOff: only the wires the gate acts on get it."
         )
         controls.addWidget(self.idle_noise)
+
+        self.channels_button = QPushButton("Noise channels...")
+        self.channels_button.setObjectName("channelsButton")
+        self.channels_button.setMinimumHeight(30)
+        self.channels_button.setToolTip(
+            "Add density-matrix channels: Pauli errors, depolarizing, amplitude damping, phase damping."
+        )
+        controls.addWidget(self.channels_button)
+
+        self.decoherence_button = QPushButton("Decoherence time...")
+        self.decoherence_button.setObjectName("decoherenceButton")
+        self.decoherence_button.setMinimumHeight(30)
+        self.decoherence_button.setToolTip("Compute T1 and T2 under general amplitude damping.")
+        controls.addWidget(self.decoherence_button)
 
         self.simulator_message = QLabel()
         self.simulator_message.setObjectName("hint")
@@ -637,6 +664,7 @@ class SimulatorWindow(QMainWindow):
             self.initial_state.set_qubit_count(count)
 
         self.session.set_qubit_count(count)
+        self._show_per_qubit_counts()
         self._update_gate_buttons()
         self._refresh_circuit()
         self._invalidate_results()
@@ -659,13 +687,53 @@ class SimulatorWindow(QMainWindow):
         self.session.modified = True
         self._invalidate_results(keep_display=True)
 
+    def _edit_superpositions(self) -> None:
+        dialog = QubitStateDialog(self.session.qubits, self.session.superpositions, self)
+        accepted = bool(dialog.exec())
+        chosen = dialog.superpositions() if accepted else ()
+        dialog.deleteLater()
+        if not accepted:
+            return
+        self.session.set_superpositions(chosen)
+        self._show_per_qubit_counts()
+        self._edit_initial_state()
+
+    def _edit_channels(self) -> None:
+        settings = self.session.run_settings
+        dialog = ChannelDialog(self.session.qubits, settings.channels, self.session.library.gate_ids(), self)
+        accepted = bool(dialog.exec())
+        chosen = dialog.chosen_channels() if accepted else ()
+        dialog.deleteLater()
+        if not accepted:
+            return
+        self._update_run_settings(channels=chosen)
+        self.idle_noise.setEnabled(self.session.run_settings.noisy)
+        self._show_per_qubit_counts()
+        self._invalidate_results(keep_display=True)
+
+    def _show_decoherence(self) -> None:
+        result = self.session.result
+        last_run = [result.density_matrix(wire) for wire in range(result.n_qubits)] if result is not None else []
+        dialog = DecoherenceDialog(last_run, self, result)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _show_per_qubit_counts(self) -> None:
+        """Show how many superpositions and noise channels are set on the buttons that open them."""
+        superpositions = len(self.session.superpositions)
+        self.superposition_button.setText(
+            f"Su&perposition ({superpositions})..." if superpositions else "Su&perposition..."
+        )
+        channels = len(self.session.run_settings.channels)
+        self.channels_button.setText(f"Noise channels ({channels})..." if channels else "Noise channels...")
+
     def _change_simulation(self) -> None:
         self._update_run_settings(density=self.simulation_mode.currentData())
         self._invalidate_results(keep_display=True)
 
     def _change_noise(self, probability: float) -> None:
         self._update_run_settings(p=probability)
-        self.idle_noise.setEnabled(probability > 0)
+        self.idle_noise.setEnabled(self.session.run_settings.noisy)
         self._invalidate_results(keep_display=True)
 
     def _change_idle_noise(self, applies: bool) -> None:
@@ -701,9 +769,10 @@ class SimulatorWindow(QMainWindow):
             self.simulation_mode.setCurrentIndex(self.simulation_mode.findData(settings.density))
             self.noise_probability.setValue(settings.p)
             self.idle_noise.setChecked(settings.idle_noise)
-            self.idle_noise.setEnabled(settings.p > 0)
+            self.idle_noise.setEnabled(settings.noisy)
             self.seed.setText("" if settings.seed is None else str(settings.seed))
             self.measure_basis.setCurrentIndex(self.measure_basis.findData(settings.basis))
+        self._show_per_qubit_counts()
 
     def _update_gate_buttons(self) -> None:
         for gate_id in self.session.library.gate_ids():
@@ -1355,8 +1424,13 @@ class SimulatorWindow(QMainWindow):
         basis_check = check_run(simulator, self.session.run_settings)
         state_limit = MAX_DENSITY_QUBITS if self.session.run_settings.density else MAX_STATE_QUBITS
         basis_limit = min(MAX_BASIS_TABLE_QUBITS, state_limit)
-        self.basis_inputs_button.setEnabled(basis_check.can_run and self.session.qubits <= basis_limit)
-        if self.session.qubits > basis_limit:
+        has_superpositions = bool(self.session.superpositions)
+        self.basis_inputs_button.setEnabled(
+            basis_check.can_run and self.session.qubits <= basis_limit and not has_superpositions
+        )
+        if has_superpositions:
+            basis_hint = "Clear the superpositions to run every 0/1 input."
+        elif self.session.qubits > basis_limit:
             basis_hint = f"The basis-input table supports up to {basis_limit} qubits in this mode."
         elif not basis_check.can_run:
             basis_hint = basis_check.message
@@ -1428,7 +1502,7 @@ class SimulatorWindow(QMainWindow):
     def _start_debug(self, initial_bits: str) -> Iterator[None]:
         circuit = self.session.circuit(initial_bits)
         self.debug_session = DebugSession(circuit, self.session.run_settings)
-        self.circuit_view.set_initial_state(initial_bits)
+        self.circuit_view.set_initial_state(initial_bits, circuit.initial_superpositions)
         drawn_seed = self.session.run_settings.seed is None
         self.last_seed_label.setText(str(self.debug_session.settings.seed) if drawn_seed else "")
         self.result_source.setText(f"from {QUIKQUAK.name}")
@@ -1520,7 +1594,7 @@ class SimulatorWindow(QMainWindow):
     def _simulate(self, run: Iterator[None], initial_bits: str) -> Iterator[None]:
         yield from run
         snapshot = self.session.results.current
-        self.circuit_view.set_initial_state(initial_bits)
+        self.circuit_view.set_initial_state(initial_bits, self.session.superpositions)
         self.circuit_view.set_noise_flips(self.session.noise_flips)
         yield from self._display_results(self.session.result)
         self.result_source.setText(f"from {snapshot.simulator.name}")
@@ -1565,7 +1639,7 @@ class SimulatorWindow(QMainWindow):
         outcome_count = self.results_table.rowCount()
         label = "outcome" if outcome_count == 1 else "outcomes"
         summary = f"{outcome_count} nonzero {label}"
-        noisy = self.session.run_settings.p > 0
+        noisy = self.session.run_settings.noisy
         if noisy and is_density:
             summary += ", exact average over noise"
         elif noisy:

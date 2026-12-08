@@ -24,7 +24,10 @@ class DebugSession:
 
     def _reset(self):
         self.state = prepare_state(self.circuit, self.settings)
-        self._gates = apply_gates(self.state, self.circuit, self.settings.p, self.settings.idle_noise)
+        self._gates = apply_gates(
+            self.state, self.circuit, self.settings.p, self.settings.idle_noise,
+            self.settings.channels,
+        )
         self.step = 0
         self.noise_flips = []
 

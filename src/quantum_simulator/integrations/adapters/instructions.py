@@ -22,12 +22,25 @@ class Step:
 
 
 def circuit_steps(circuit: Circuit) -> list[Step]:
-    """Prepare the initial bits with X, then apply the placed gates in execution order."""
+    """Prepare the initial bits with X, then apply the placed gates in execution order.
+
+    A wire that starts in a superposition gets its exact preparation matrix instead of its bit.
+    """
     steps = []
-    ones = [wire for wire, bit in enumerate(circuit.initial_bits) if bit == "1"]
-    if ones:
-        preparation = tuple(Instruction("X", (wire,)) for wire in ones)
-        steps.append(Step(f"Initial state {circuit.initial_bits}", preparation))
+    superpositions = {superposition.wire: superposition for superposition in circuit.initial_superpositions}
+    preparation = []
+    for wire, bit in enumerate(circuit.initial_bits):
+        if wire in superpositions:
+            matrix = superpositions[wire].preparation_matrix
+            preparation.append(Instruction(f"init_q{wire}", (wire,), matrix=matrix))
+        elif bit == "1":
+            preparation.append(Instruction("X", (wire,)))
+    if preparation:
+        comment = f"Initial state {circuit.initial_bits}"
+        if superpositions:
+            wires = ", ".join(f"q{wire}" for wire in superpositions)
+            comment += f", with {wires} in a superposition"
+        steps.append(Step(comment, tuple(preparation)))
 
     library = circuit.gate_library()
     for gate in circuit.execution_order():

@@ -2,8 +2,21 @@
 
 import tracemalloc
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from quantum_simulator import Circuit, ControlledGate, PlacedGate, RunSettings, run
+import numpy as np
+
+from quantum_simulator import (
+    Circuit,
+    ControlledGate,
+    PlacedGate,
+    RunSettings,
+    Superposition,
+    run,
+)
+from quantum_simulator.integrations.qasm_file import export_qasm
+from quantum_simulator.integrations.qasm_import import import_qasm
 from quantum_simulator.simulation.simulators import (
     BRAKET,
     EXTERNAL_SIMULATORS,
@@ -13,7 +26,13 @@ from quantum_simulator.simulation.simulators import (
     run_on,
 )
 
-from .circuits import CIRCUITS, SWAP_WITH_PHASES, assert_same_state, random_circuit, uses_matrix_gate
+from .circuits import (
+    CIRCUITS,
+    SWAP_WITH_PHASES,
+    assert_same_state,
+    random_circuit,
+    uses_matrix_gate,
+)
 
 
 def _wide_controlled_circuit(wires: int) -> Circuit:
@@ -49,6 +68,26 @@ class TestSimulatorAgreement(unittest.TestCase):
                 state = run_on(simulator, circuit, RunSettings())
                 nonzero = [outcome.basis for outcome in state.outcomes() if outcome.probability > 0]
                 self.assertEqual(nonzero, ["10"])
+
+    def test_superposed_wire_matches(self):
+        """A wire starting in 0.6|0> + 0.8i|1> gives QuikQuak's state on every simulator and through QASM."""
+        superposition = Superposition(0, 0.6, 0.8j)
+        circuit = Circuit(2, "01", (PlacedGate(0, "CNOT", (0, 1)),), initial_superpositions=(superposition,))
+        expected = run(circuit).amplitudes
+        for simulator in EXTERNAL_SIMULATORS:
+            with self.subTest(simulator=simulator.name):
+                if simulator is QSHARP:
+                    with self.assertRaisesRegex(ValueError, "custom matrix gate"):
+                        run_on(simulator, circuit, RunSettings())
+                    continue
+                assert_same_state(run_on(simulator, circuit, RunSettings()).amplitudes, expected, simulator.name)
+
+        # QASM prepares the wire with RY and RZ, which match up to a global phase.
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "superposed.qasm"
+            export_qasm(path, circuit)
+            imported = run(import_qasm(path)).amplitudes
+        self.assertAlmostEqual(abs(np.vdot(imported, expected)), 1)
 
     def test_named_circuits_match(self):
         """Every simulator gives the same state as QuikQuak on the reference circuits."""

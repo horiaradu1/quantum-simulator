@@ -10,12 +10,23 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QFileDialog, QGraphicsSimpleTextItem, QMessageBox, QTableWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QGraphicsSimpleTextItem,
+    QMessageBox,
+    QTableWidget,
+)
 
 from quantum_simulator import Circuit, MatrixGate, PlacedGate, RunSettings, run
 from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.gui import result_tools
-from quantum_simulator.gui.basis_inputs_dialog import MAX_BASIS_TABLE_QUBITS, BasisInputsDialog
+from quantum_simulator.gui.basis_inputs_dialog import (
+    MAX_BASIS_TABLE_QUBITS,
+    BasisInputsDialog,
+)
+from quantum_simulator.gui.channel_dialog import ChannelDialog
+from quantum_simulator.gui.qubit_dialogs import QubitStateDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.serialization.circuit_file import (
@@ -596,3 +607,46 @@ class TestMeasureAndCompare(WindowTestCase):
         self.assertEqual(window.session.library.matrix("Rot")[0, 1], 1)
         self.assertIs(window.session.results.current, current)
         self.assertIsNotNone(window.session.result)
+
+
+class TestSuperpositionAndChannels(WindowTestCase):
+    """Start a wire in a superposition and add a noise channel from their dialogs."""
+
+    def test_superposed_bell_pair_with_amplitude_damping(self):
+        """q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10."""
+        window = self.window
+        self.drop_gate("CNOT", 0, 0)
+        self.drop_gate("CNOT", 0, 1)
+
+        def type_amplitudes(dialog):
+            dialog.table.item(0, 1).setText("0.6")
+            dialog.table.item(0, 2).setText("0.8")
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(QubitStateDialog, "exec", type_amplitudes):
+            window.superposition_button.click()
+        self.assertEqual(window.superposition_button.text(), "Su&perposition (1)...")
+        self.assertFalse(window.basis_inputs_button.isEnabled())
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.probabilities, [0.36, 0, 0, 0.64], atol=1e-12)
+        self.assertEqual(self.hover_tooltips("|psi>"), ["q0 starts in (0.6)|0> + (0.8)|1>"])
+
+        def add_damping(dialog):
+            dialog.add_button.click()
+            dialog.table.cellWidget(0, 0).setCurrentIndex(2)
+            kind = dialog.table.cellWidget(0, 3)
+            kind.setCurrentIndex(kind.findData("amplitude_damping"))
+            dialog.table.item(0, 5).setText("pi/2")
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(ChannelDialog, "exec", add_damping):
+            window.channels_button.click()
+        self.assertEqual(window.channels_button.text(), "Noise channels (1)...")
+        self.assertFalse(window.run_button.isEnabled())
+        window.simulation_mode.setCurrentIndex(1)
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.probabilities, [0.36, 0, 0.64, 0], atol=1e-12)

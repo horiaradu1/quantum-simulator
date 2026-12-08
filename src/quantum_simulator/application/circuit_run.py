@@ -15,7 +15,12 @@ from .result_history import ResultSnapshot
 
 
 def run_basis_inputs(circuit: Circuit, settings: RunSettings, simulator: Simulator) -> Iterator[SimulatedState]:
-    """Yield a fresh run for each computational-basis input in binary order."""
+    """Yield a fresh run for each computational-basis input in binary order.
+
+    Raise ValueError if a wire starts in a superposition, because every input replaces all the bits.
+    """
+    if circuit.initial_superpositions:
+        raise ValueError("Clear the superpositions to run every 0/1 input.")
     for index in range(2**circuit.qubits):
         bits = format(index, f"0{circuit.qubits}b")
         prepared = replace(circuit, initial_bits=bits)
@@ -34,7 +39,7 @@ def run_circuit_file(path: Traversable, cancelled: Callable[[], bool] = lambda: 
     circuit, settings = load_circuit(path)
     settings = with_drawn_seed(settings or RunSettings())
     state = prepare_state(circuit, settings)
-    for _ in apply_gates(state, circuit, settings.p, settings.idle_noise):
+    for _ in apply_gates(state, circuit, settings.p, settings.idle_noise, settings.channels):
         if cancelled():
             return None
     return ResultSnapshot(state, Path(path.name).stem, settings)

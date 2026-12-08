@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 207 tests run
+**Passed** - 218 tests run
 
-207 passed, 0 failed
+218 passed, 0 failed
 
 ## Quantum tests
 
@@ -159,6 +159,12 @@
   - [PASS] [`(state='QuantumState')`](quantum/test_bloch.py#L13)
   - [PASS] [`(state='DensityMatrixState')`](quantum/test_bloch.py#L13)
 
+### Channels
+
+- <a id="test_channel_runs_only_after_matching_gates"></a>[PASS] **[A channel limited to H gates on q1 damps q1 after its H and leaves the X on q0 untouched.](quantum/test_channels.py#L36)**
+- <a id="test_channels_give_their_textbook_states"></a>[PASS] **[Full amplitude damping sends |1> to |0>, full phase damping and depolarizing clear the coherence of |+>.](quantum/test_channels.py#L18)**
+- <a id="test_state_vector_runs_refuse_channels"></a>[PASS] **[Channels need the density-matrix simulation.](quantum/test_channels.py#L44)**
+
 ### Circuit gates
 
 - <a id="test_bell_circuit_gate_on_separated_wires"></a>[PASS] **[A Bell gate built from H and CNOT, placed on q3 and q1, makes a Bell pair on those two wires.](quantum/test_circuit_gates.py#L29)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_bell_circuit_gate_on_separated_wires_1.png" width="198" alt="Circuit"><br>Expected: <code>0000: 0.7071, 0101: 0.7071</code><br>Received: <code>0000: 0.7071, 0101: 0.7071</code></details>
@@ -221,6 +227,16 @@
 - <a id="test_new_register"></a>[PASS] **[A new register starts with every qubit at 0.](quantum/test_state.py#L20)**
 - <a id="test_reinitialization"></a>[PASS] **[Initializing again replaces the previous state.](quantum/test_state.py#L34)**
 
+### Superposition
+
+- <a id="test_amplitudes_must_be_normalized"></a>[PASS] **[|alpha|^2 + |beta|^2 must equal 1.](quantum/test_superposition.py#L20)**
+- <a id="test_superposed_wire_starts_in_its_amplitudes"></a>[PASS] **[q0 starts in (|0> + i|1>)/sqrt(2) while q1 keeps its bit 1.](quantum/test_superposition.py#L14)**
+
+### Tomography
+
+- <a id="test_decoherence_times_match_closed_forms"></a>[PASS] **[Amplitude damping with gamma = 0.1 has T1 = -1/ln(0.9) and T2 = 2 T1.](quantum/test_tomography.py#L26)**
+- <a id="test_tomography_rebuilds_a_bell_state"></a>[PASS] **[Two-qubit tomography with 20,000 shots per setting gives a Bell state with fidelity above 0.99.](quantum/test_tomography.py#L19)**
+
 ## Application tests
 
 ### Circuit assistant
@@ -258,25 +274,26 @@
 
 ### Circuit files
 
-- <a id="test_circuits_a_file_would_reject_cannot_be_built"></a>[PASS] **[Building a circuit with an invalid wire, unknown gate or bad angle fails before it can be saved.](application/test_circuit_files.py#L111)**
-  - [PASS] [`(case='unknown gate')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='CNOT on one wire')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='bad initial bits')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='too many qubits')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='undefined base gate')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='rotation without an angle')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='angle on a fixed gate')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='infinite angle')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='controlled rotation without an angle')`](application/test_circuit_files.py#L111)
-  - [PASS] [`(case='custom gate named Rx')`](application/test_circuit_files.py#L111)
-- <a id="test_exported_gate_imports_into_empty_library"></a>[PASS] **[An exported gate file holds each custom gate it needs once, and the imported gate gives the same output for every input.](application/test_circuit_files.py#L66)**
-- <a id="test_rotation_angles_follow_custom_gates_through_gate_files"></a>[PASS] **[Rotation angles inside a custom gate survive editing the gate and importing it under a new name.](application/test_circuit_files.py#L84)**
-  - [PASS] [`(gate='CTurns')`](application/test_circuit_files.py#L84)
-  - [PASS] [`(gate='CRY')`](application/test_circuit_files.py#L84)
-- <a id="test_saved_circuit_reopens_unchanged"></a>[PASS] TO CHECK YOUR OWN CODE: **[A saved circuit with nested custom gates reopens with the same gates, settings and amplitudes.](application/test_circuit_files.py#L36)**
-  - [PASS] [`(settings=RunSettings(seed=5, p=0, density=False, basis='computational', idle_noise=False))`](application/test_circuit_files.py#L36)
-  - [PASS] [`(settings=None)`](application/test_circuit_files.py#L36)
-- <a id="test_shared_bell_circuit_still_opens"></a>[PASS] **[The shared Bell circuit file still opens and gives 50% for 00 and 11.](application/test_circuit_files.py#L132)**
+- <a id="test_circuits_a_file_would_reject_cannot_be_built"></a>[PASS] **[Building a circuit with an invalid wire, unknown gate or bad angle fails before it can be saved.](application/test_circuit_files.py#L131)**
+  - [PASS] [`(case='unknown gate')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='CNOT on one wire')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='bad initial bits')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='too many qubits')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='undefined base gate')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='rotation without an angle')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='angle on a fixed gate')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='infinite angle')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='controlled rotation without an angle')`](application/test_circuit_files.py#L131)
+  - [PASS] [`(case='custom gate named Rx')`](application/test_circuit_files.py#L131)
+- <a id="test_exported_gate_imports_into_empty_library"></a>[PASS] **[An exported gate file holds each custom gate it needs once, and the imported gate gives the same output for every input.](application/test_circuit_files.py#L86)**
+- <a id="test_rotation_angles_follow_custom_gates_through_gate_files"></a>[PASS] **[Rotation angles inside a custom gate survive editing the gate and importing it under a new name.](application/test_circuit_files.py#L104)**
+  - [PASS] [`(gate='CTurns')`](application/test_circuit_files.py#L104)
+  - [PASS] [`(gate='CRY')`](application/test_circuit_files.py#L104)
+- <a id="test_saved_circuit_reopens_unchanged"></a>[PASS] TO CHECK YOUR OWN CODE: **[A saved circuit with nested custom gates reopens with the same gates, settings and amplitudes.](application/test_circuit_files.py#L38)**
+  - [PASS] [`(settings=RunSettings(seed=5, p=0, density=False, basis='computational', idle_noise=False, channels=()))`](application/test_circuit_files.py#L38)
+  - [PASS] [`(settings=None)`](application/test_circuit_files.py#L38)
+- <a id="test_shared_bell_circuit_still_opens"></a>[PASS] **[The shared Bell circuit file still opens and gives 50% for 00 and 11.](application/test_circuit_files.py#L152)**
+- <a id="test_superpositions_and_channels_reopen_and_follow_the_qubit_count"></a>[PASS] **[Superposed wires and noise channels survive save and reopen, and removing their wire drops them.](application/test_circuit_files.py#L68)**
 
 ### Circuit view
 
@@ -414,47 +431,48 @@
 
 ### Runner
 
-- <a id="test_column_count_preserves_empty_columns"></a>[PASS] **[Empty columns at the start, middle and end keep their places when a circuit is loaded.](application/test_runner.py#L225)**
-  - [PASS] [`(columns=[])`](application/test_runner.py#L225)
-  - [PASS] [`(columns=[[], []])`](application/test_runner.py#L225)
-  - [PASS] [`(columns=[[], [{'gate': 'H', 'wires': [0]}], [], [{'gate': 'CNOT', 'wires': [0, 1]}], [], []])`](application/test_runner.py#L225)
-- <a id="test_invalid_wires_are_rejected_before_running"></a>[PASS] **[Invalid wires are rejected when a circuit is loaded or built, before it runs.](application/test_runner.py#L215)**
-  - [PASS] [`(wires=(0, 0))`](application/test_runner.py#L215)
-  - [PASS] [`(wires=(0, 2))`](application/test_runner.py#L215)
-  - [PASS] [`(wires=(-1, 1))`](application/test_runner.py#L215)
-  - [PASS] [`(wires=(True, False))`](application/test_runner.py#L215)
-  - [PASS] [`(wires=(0, 1.0))`](application/test_runner.py#L215)
-- <a id="test_bell_state_matches_python"></a>[PASS] **[The HTTP server returns the Bell state at full precision, the same as running it in Python.](application/test_runner.py#L134)**
-- <a id="test_circuit_gate_in_a_request"></a>[PASS] **[A Bell gate defined in an HTTP request and placed on q3 and q1 gives the same state as in Python.](application/test_runner.py#L163)**
-- <a id="test_density_request_returns_probabilities_and_matrix"></a>[PASS] **[An HTTP density-matrix run returns each outcome's probability and the matrix, but no amplitudes.](application/test_runner.py#L178)**
-- <a id="test_invalid_requests_return_an_error"></a>[PASS] **[Invalid circuits, invalid settings or too many qubits get HTTP status 400.](application/test_runner.py#L187)**
-  - [PASS] [`(case='unknown gate')`](application/test_runner.py#L187)
-  - [PASS] [`(case='missing wire')`](application/test_runner.py#L187)
-  - [PASS] [`(case='wire outside register')`](application/test_runner.py#L187)
-  - [PASS] [`(case='boolean wire')`](application/test_runner.py#L187)
-  - [PASS] [`(case='oversized angle')`](application/test_runner.py#L187)
-  - [PASS] [`(case='negative seed')`](application/test_runner.py#L187)
-  - [PASS] [`(case='noise above 1')`](application/test_runner.py#L187)
-  - [PASS] [`(case='density not a boolean')`](application/test_runner.py#L187)
-  - [PASS] [`(case='idle noise not a boolean')`](application/test_runner.py#L187)
-  - [PASS] [`(case='unknown basis')`](application/test_runner.py#L187)
-  - [PASS] [`(case='21 qubits as a state vector')`](application/test_runner.py#L187)
-  - [PASS] [`(case='11 qubits as a density matrix')`](application/test_runner.py#L187)
-- <a id="test_measure_returned_state_twice"></a>[PASS] **[Measuring through HTTP keeps every wire, and measuring again in the same basis repeats the result.](application/test_runner.py#L145)**
-- <a id="test_columns_run_in_order"></a>[PASS] **[Gates run column by column, not in the order they were placed.](application/test_runner.py#L45)**
-- <a id="test_qiskit_refuses_settings_it_cannot_run"></a>[PASS] **[Qiskit called directly rejects noise and density-matrix settings instead of ignoring them.](application/test_runner.py#L51)**
-- <a id="test_simulator_and_server_import_without_qt"></a>[PASS] **[The simulator, editor and server load without Qt.](application/test_runner.py#L57)**
-- <a id="test_bad_lengths_are_rejected_before_read"></a>[PASS] **[Requests with a missing, malformed, conflicting or oversized length get an error before the body is read.](application/test_runner.py#L239)**
-  - [PASS] [`(lengths=[])`](application/test_runner.py#L239)
-  - [PASS] [`(lengths=['-1'])`](application/test_runner.py#L239)
-  - [PASS] [`(lengths=['1.5'])`](application/test_runner.py#L239)
-  - [PASS] [`(lengths=['1', '2'])`](application/test_runner.py#L239)
-  - [PASS] [`(lengths=['1048577'])`](application/test_runner.py#L239)
-- <a id="test_shots_above_density_limit"></a>[PASS] **[Noisy shots still work on circuits too wide for the exact density matrix.](application/test_runner.py#L97)**
-- <a id="test_shots_use_selected_measurement_basis"></a>[PASS] **[Shots of H|0> always read + in the +/- basis, in both simulation modes.](application/test_runner.py#L77)**
-  - [PASS] [`(density=False)`](application/test_runner.py#L77)
-  - [PASS] [`(density=True)`](application/test_runner.py#L77)
-- <a id="test_trajectories_draw_fresh_noise_and_replay_by_seed"></a>[PASS] **[Noisy shots after Z on |0> give both bit values, and the same seed repeats the counts.](application/test_runner.py#L86)**
+- <a id="test_column_count_preserves_empty_columns"></a>[PASS] **[Empty columns at the start, middle and end keep their places when a circuit is loaded.](application/test_runner.py#L239)**
+  - [PASS] [`(columns=[])`](application/test_runner.py#L239)
+  - [PASS] [`(columns=[[], []])`](application/test_runner.py#L239)
+  - [PASS] [`(columns=[[], [{'gate': 'H', 'wires': [0]}], [], [{'gate': 'CNOT', 'wires': [0, 1]}], [], []])`](application/test_runner.py#L239)
+- <a id="test_invalid_wires_are_rejected_before_running"></a>[PASS] **[Invalid wires are rejected when a circuit is loaded or built, before it runs.](application/test_runner.py#L229)**
+  - [PASS] [`(wires=(0, 0))`](application/test_runner.py#L229)
+  - [PASS] [`(wires=(0, 2))`](application/test_runner.py#L229)
+  - [PASS] [`(wires=(-1, 1))`](application/test_runner.py#L229)
+  - [PASS] [`(wires=(True, False))`](application/test_runner.py#L229)
+  - [PASS] [`(wires=(0, 1.0))`](application/test_runner.py#L229)
+- <a id="test_bell_state_matches_python"></a>[PASS] **[The HTTP server returns the Bell state at full precision, the same as running it in Python.](application/test_runner.py#L148)**
+- <a id="test_circuit_gate_in_a_request"></a>[PASS] **[A Bell gate defined in an HTTP request and placed on q3 and q1 gives the same state as in Python.](application/test_runner.py#L177)**
+- <a id="test_density_request_returns_probabilities_and_matrix"></a>[PASS] **[An HTTP density-matrix run returns each outcome's probability and the matrix, but no amplitudes.](application/test_runner.py#L192)**
+- <a id="test_invalid_requests_return_an_error"></a>[PASS] **[Invalid circuits, invalid settings or too many qubits get HTTP status 400.](application/test_runner.py#L201)**
+  - [PASS] [`(case='unknown gate')`](application/test_runner.py#L201)
+  - [PASS] [`(case='missing wire')`](application/test_runner.py#L201)
+  - [PASS] [`(case='wire outside register')`](application/test_runner.py#L201)
+  - [PASS] [`(case='boolean wire')`](application/test_runner.py#L201)
+  - [PASS] [`(case='oversized angle')`](application/test_runner.py#L201)
+  - [PASS] [`(case='negative seed')`](application/test_runner.py#L201)
+  - [PASS] [`(case='noise above 1')`](application/test_runner.py#L201)
+  - [PASS] [`(case='density not a boolean')`](application/test_runner.py#L201)
+  - [PASS] [`(case='idle noise not a boolean')`](application/test_runner.py#L201)
+  - [PASS] [`(case='unknown basis')`](application/test_runner.py#L201)
+  - [PASS] [`(case='21 qubits as a state vector')`](application/test_runner.py#L201)
+  - [PASS] [`(case='11 qubits as a density matrix')`](application/test_runner.py#L201)
+- <a id="test_measure_returned_state_twice"></a>[PASS] **[Measuring through HTTP keeps every wire, and measuring again in the same basis repeats the result.](application/test_runner.py#L159)**
+- <a id="test_channels_and_superpositions_only_run_where_supported"></a>[PASS] **[Noise channels run only on QuikQuak's density matrix, and Run all basis inputs refuses a superposed wire.](application/test_runner.py#L60)**
+- <a id="test_columns_run_in_order"></a>[PASS] **[Gates run column by column, not in the order they were placed.](application/test_runner.py#L48)**
+- <a id="test_qiskit_refuses_settings_it_cannot_run"></a>[PASS] **[Qiskit called directly rejects noise and density-matrix settings instead of ignoring them.](application/test_runner.py#L54)**
+- <a id="test_simulator_and_server_import_without_qt"></a>[PASS] **[The simulator, editor and server load without Qt.](application/test_runner.py#L71)**
+- <a id="test_bad_lengths_are_rejected_before_read"></a>[PASS] **[Requests with a missing, malformed, conflicting or oversized length get an error before the body is read.](application/test_runner.py#L253)**
+  - [PASS] [`(lengths=[])`](application/test_runner.py#L253)
+  - [PASS] [`(lengths=['-1'])`](application/test_runner.py#L253)
+  - [PASS] [`(lengths=['1.5'])`](application/test_runner.py#L253)
+  - [PASS] [`(lengths=['1', '2'])`](application/test_runner.py#L253)
+  - [PASS] [`(lengths=['1048577'])`](application/test_runner.py#L253)
+- <a id="test_shots_above_density_limit"></a>[PASS] **[Noisy shots still work on circuits too wide for the exact density matrix.](application/test_runner.py#L111)**
+- <a id="test_shots_use_selected_measurement_basis"></a>[PASS] **[Shots of H|0> always read + in the +/- basis, in both simulation modes.](application/test_runner.py#L91)**
+  - [PASS] [`(density=False)`](application/test_runner.py#L91)
+  - [PASS] [`(density=True)`](application/test_runner.py#L91)
+- <a id="test_trajectories_draw_fresh_noise_and_replay_by_seed"></a>[PASS] **[Noisy shots after Z on |0> give both bit values, and the same seed repeats the counts.](application/test_runner.py#L100)**
 
 ### Validation
 
@@ -564,22 +582,23 @@
 
 ### Results
 
-- <a id="test_basis_sweep_preserves_editor_result_and_shows_phase"></a>[PASS] **[Each input gets its own output column, including relative phases, while the editor keeps its run.](application/window/test_results.py#L33)**
-- <a id="test_noisy_density_sweep_and_size_limit"></a>[PASS] **[A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled.](application/window/test_results.py#L72)**
-- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L461)**
-- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L501)**
-- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L542)**
-- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L408)**
-- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L439)**
-- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L327)**
-- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L354)**
-- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L99)**
-- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L129)**
-- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L222)**
-- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L238)**
-- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L166)**
-- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L282)**
-- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L213)**
+- <a id="test_basis_sweep_preserves_editor_result_and_shows_phase"></a>[PASS] **[Each input gets its own output column, including relative phases, while the editor keeps its run.](application/window/test_results.py#L44)**
+- <a id="test_noisy_density_sweep_and_size_limit"></a>[PASS] **[A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled.](application/window/test_results.py#L83)**
+- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L472)**
+- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L512)**
+- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L553)**
+- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L419)**
+- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L450)**
+- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L338)**
+- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L365)**
+- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L110)**
+- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L140)**
+- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L233)**
+- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L249)**
+- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L177)**
+- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L293)**
+- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L224)**
+- <a id="test_superposed_bell_pair_with_amplitude_damping"></a>[PASS] **[q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10.](application/window/test_results.py#L615)**
 
 ### Window
 
@@ -744,150 +763,158 @@
 
 ### Simulator agreement
 
-- <a id="test_named_circuits_match"></a>[PASS] **[Every simulator gives the same state as QuikQuak on the reference circuits.](backends/test_simulator_agreement.py#L53)**
-  - [PASS] [`(simulator='Qiskit', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='no gates')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Qiskit Aer', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='TKET (WIP)', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Cirq', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Q# (WIP)', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='PennyLane', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(simulator='Amazon Braket', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-  - [PASS] [`(circuit='every built-in gate')`](backends/test_simulator_agreement.py#L53)
-- <a id="test_qiskit_runs_a_wide_controlled_gate_without_its_full_matrix"></a>[PASS] **[Qiskit runs the 12-wire controlled gate in under 16 MiB, though its full matrix needs 256 MiB.](backends/test_simulator_agreement.py#L74)**
-- <a id="test_random_circuits_match"></a>[PASS] **[Every simulator gives the same state as QuikQuak on ten random circuits.](backends/test_simulator_agreement.py#L59)**
-  - [PASS] [`(simulator='Qiskit', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=0)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=1)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=2)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=3)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=4)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=5)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=6)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=7)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=8)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Qiskit Aer', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='TKET (WIP)', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Cirq', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Q# (WIP)', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='PennyLane', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(simulator='Amazon Braket', seed=9)`](backends/test_simulator_agreement.py#L59)
-  - [PASS] [`(seed=9)`](backends/test_simulator_agreement.py#L59)
-- <a id="test_wide_controlled_gate_matches_or_is_refused"></a>[PASS] **[A gate with ten controls on 12 wires runs on the simulators that support it, and TKET and Braket explain their limits.](backends/test_simulator_agreement.py#L65)**
-  - [PASS] [`(simulator='Qiskit')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='Qiskit Aer')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='Cirq')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='Q# (WIP)')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='PennyLane')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='TKET (WIP)')`](backends/test_simulator_agreement.py#L65)
-  - [PASS] [`(simulator='Amazon Braket')`](backends/test_simulator_agreement.py#L65)
-- <a id="test_x_on_q0_gives_10_on_every_simulator"></a>[PASS] **[X on q0 of two qubits gives |10> on every simulator.](backends/test_simulator_agreement.py#L44)**
-  - [PASS] [`(simulator='Qiskit')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='Qiskit Aer')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='TKET (WIP)')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='Cirq')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='Q# (WIP)')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='PennyLane')`](backends/test_simulator_agreement.py#L44)
-  - [PASS] [`(simulator='Amazon Braket')`](backends/test_simulator_agreement.py#L44)
+- <a id="test_named_circuits_match"></a>[PASS] **[Every simulator gives the same state as QuikQuak on the reference circuits.](backends/test_simulator_agreement.py#L92)**
+  - [PASS] [`(simulator='Qiskit', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='no gates')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='asymmetric wire pattern')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='rotations with relative phase')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='non-adjacent controlled custom gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='nested controls and an idle wire')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Qiskit Aer', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='TKET (WIP)', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Cirq', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Q# (WIP)', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='PennyLane', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(simulator='Amazon Braket', circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+  - [PASS] [`(circuit='every built-in gate')`](backends/test_simulator_agreement.py#L92)
+- <a id="test_qiskit_runs_a_wide_controlled_gate_without_its_full_matrix"></a>[PASS] **[Qiskit runs the 12-wire controlled gate in under 16 MiB, though its full matrix needs 256 MiB.](backends/test_simulator_agreement.py#L113)**
+- <a id="test_random_circuits_match"></a>[PASS] **[Every simulator gives the same state as QuikQuak on ten random circuits.](backends/test_simulator_agreement.py#L98)**
+  - [PASS] [`(simulator='Qiskit', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=0)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=1)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=2)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=3)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=4)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=5)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=6)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=7)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=8)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Qiskit Aer', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='TKET (WIP)', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Cirq', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Q# (WIP)', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='PennyLane', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(simulator='Amazon Braket', seed=9)`](backends/test_simulator_agreement.py#L98)
+  - [PASS] [`(seed=9)`](backends/test_simulator_agreement.py#L98)
+- <a id="test_superposed_wire_matches"></a>[PASS] **[A wire starting in 0.6|0> + 0.8i|1> gives QuikQuak's state on every simulator and through QASM.](backends/test_simulator_agreement.py#L72)**
+  - [PASS] [`(simulator='Qiskit')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='Qiskit Aer')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='TKET (WIP)')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='Cirq')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='Q# (WIP)')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='PennyLane')`](backends/test_simulator_agreement.py#L72)
+  - [PASS] [`(simulator='Amazon Braket')`](backends/test_simulator_agreement.py#L72)
+- <a id="test_wide_controlled_gate_matches_or_is_refused"></a>[PASS] **[A gate with ten controls on 12 wires runs on the simulators that support it, and TKET and Braket explain their limits.](backends/test_simulator_agreement.py#L104)**
+  - [PASS] [`(simulator='Qiskit')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='Qiskit Aer')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='Cirq')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='Q# (WIP)')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='PennyLane')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='TKET (WIP)')`](backends/test_simulator_agreement.py#L104)
+  - [PASS] [`(simulator='Amazon Braket')`](backends/test_simulator_agreement.py#L104)
+- <a id="test_x_on_q0_gives_10_on_every_simulator"></a>[PASS] **[X on q0 of two qubits gives |10> on every simulator.](backends/test_simulator_agreement.py#L63)**
+  - [PASS] [`(simulator='Qiskit')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='Qiskit Aer')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='TKET (WIP)')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='Cirq')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='Q# (WIP)')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='PennyLane')`](backends/test_simulator_agreement.py#L63)
+  - [PASS] [`(simulator='Amazon Braket')`](backends/test_simulator_agreement.py#L63)

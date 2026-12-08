@@ -74,6 +74,8 @@ def compare_backends(
 def _compare(simulator: Simulator, circuit: Circuit, settings: RunSettings, reference: SimulatedState) -> BackendResult:
     if not simulator.available:
         return BackendResult(simulator, Status.SKIPPED, reason=f"The {simulator.package} package is not installed.")
+    if settings.has_channels:
+        return BackendResult(simulator, Status.SKIPPED, reason="Noise channels run only in QuikQuak.")
     if settings.p > 0 and not simulator.noise:
         return BackendResult(simulator, Status.SKIPPED, reason="No noise simulation. Set Noise p to 0 to compare.")
     if settings.p > 0 and not settings.density:

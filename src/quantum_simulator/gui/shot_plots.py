@@ -52,8 +52,11 @@ class ShotPlotsDialog(QDialog):
 
         basis = "0/1" if settings.basis == "computational" else "+/-"
         mode = "Density matrix" if settings.density else "State vector"
-        idle = " (including idle wires)" if settings.p and settings.idle_noise else ""
-        context = QLabel(f"{simulator.name}  |  {mode}  |  {basis} basis  |  Noise p = {settings.p:g}{idle}")
+        noise = f"Noise p = {settings.p:g}"
+        if settings.channels:
+            noise += f", {len(settings.channels)} noise {'channel' if len(settings.channels) == 1 else 'channels'}"
+        idle = " (including idle wires)" if settings.noisy and settings.idle_noise else ""
+        context = QLabel(f"{simulator.name}  |  {mode}  |  {basis} basis  |  {noise}{idle}")
 
         self.shots = ArrowSpinBox()
         self.shots.setRange(1, LIMITS.max_plot_shots)

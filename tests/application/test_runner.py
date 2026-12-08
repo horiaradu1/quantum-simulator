@@ -15,17 +15,20 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 from quantum_simulator import (
+    ChannelNoise,
     Circuit,
     CircuitGate,
     GateOperation,
     PlacedGate,
     RunSettings,
+    Superposition,
     run,
 )
+from quantum_simulator.application.circuit_run import run_basis_inputs
 from quantum_simulator.quantum.density_state import MAX_DENSITY_QUBITS
 from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, create_server
 from quantum_simulator.simulation.shots import shot_steps
-from quantum_simulator.simulation.simulators import QISKIT, run_on
+from quantum_simulator.simulation.simulators import QISKIT, QUIKQUAK, check_run, run_on
 
 BELL_DOCUMENT = {
     "kind": "circuit",
@@ -53,6 +56,17 @@ class TestPythonRun(unittest.TestCase):
         circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
         with self.assertRaisesRegex(ValueError, "set Noise p to 0 and choose State vector"):
             run_on(QISKIT, circuit, RunSettings(p=1, density=True))
+
+    def test_channels_and_superpositions_only_run_where_supported(self):
+        """Noise channels run only on QuikQuak's density matrix, and Run all basis inputs refuses a superposed wire."""
+        channels = (ChannelNoise("phase_damping", (0.3,)),)
+        self.assertIn("clear the noise channels", check_run(QISKIT, RunSettings(density=True, channels=channels)).message)
+        self.assertFalse(check_run(QUIKQUAK, RunSettings(channels=channels)).can_run)
+        self.assertTrue(check_run(QUIKQUAK, RunSettings(density=True, channels=channels)).can_run)
+
+        superposed = Circuit(1, "0", initial_superpositions=(Superposition(0, 0.6, 0.8),))
+        with self.assertRaisesRegex(ValueError, "Clear the superpositions"):
+            next(run_basis_inputs(superposed, RunSettings(), QUIKQUAK))
 
     def test_simulator_and_server_import_without_qt(self):
         """The simulator, editor and server load without Qt."""

@@ -37,8 +37,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..application.gate_expressions import format_complex
 from ..application.result_history import RecordedMeasurement
-from ..circuits.circuit import Circuit, PlacedGate, execution_order
+from ..circuits.circuit import Circuit, PlacedGate, Superposition, execution_order
 from ..circuits.gate_catalog import WireMark, box_text
 from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
@@ -123,6 +124,7 @@ class CircuitView(QGraphicsView):
         self._wire_results: tuple[WireResult, ...] = ()
         self._wire_measurements: dict[int, str] = {}
         self._initial_bits = ""
+        self._initial_superpositions: dict[int, Superposition] = {}
         self._noise_marks: dict[tuple[int, int], str] = {}
         self._steps = _MIN_STEPS
         self._column_count = 0
@@ -212,6 +214,7 @@ class CircuitView(QGraphicsView):
             self._wire_results = ()
             self._wire_measurements = {}
             self._initial_bits = ""
+            self._initial_superpositions = {}
             self._noise_marks = {}
         self._n_qubits = n_qubits
         self._focused_label = min(self._focused_label, max(n_qubits - 1, 0))
@@ -240,10 +243,12 @@ class CircuitView(QGraphicsView):
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
 
-    def set_initial_state(self, bits: str) -> None:
-        """Show the state each wire started in"""
-        if bits != self._initial_bits:
+    def set_initial_state(self, bits: str, superpositions: Iterable[Superposition] = ()) -> None:
+        """Show the state each wire started in: its bit, or |psi> for a wire in a superposition."""
+        chosen = {superposition.wire: superposition for superposition in superpositions}
+        if bits != self._initial_bits or chosen != self._initial_superpositions:
             self._initial_bits = bits
+            self._initial_superpositions = chosen
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
 
@@ -345,7 +350,12 @@ class CircuitView(QGraphicsView):
             self._draw_wire_label(wire)
             if self._initial_bits:
                 y = self.cell_center(0, wire).y()
-                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, self._colors.wire, parent=self._input_column)
+                superposition = self._initial_superpositions.get(wire)
+                symbol = "psi" if superposition else self._initial_bits[wire]
+                label = self._add_label(f"|{symbol}>", QPointF(_INITIAL_STATE_X, y), 11, self._colors.wire, parent=self._input_column)
+                if superposition:
+                    alpha, beta = format_complex(superposition.alpha), format_complex(superposition.beta)
+                    label.setToolTip(f"q{wire} starts in ({alpha})|0> + ({beta})|1>")
         if self._wire_results:
             self._output_column = self._pinned_background(_RESULT_WIDTH, bottom + _GRID_PADDING)
             self._output_header = self._pinned_background(_RESULT_WIDTH, _GRID_TOP, parent=self._output_column)
@@ -814,7 +824,7 @@ def circuit_image(circuit: Circuit, scale: int = 2) -> QImage:
     view = CircuitView(library=circuit.gate_library(), editable=False)
     view.setPalette(theme_palette(False))
     view.render_circuit(n_qubits=circuit.qubits, gates=circuit.gates, column_count=circuit.column_count)
-    view.set_initial_state(circuit.initial_bits)
+    view.set_initial_state(circuit.initial_bits, circuit.initial_superpositions)
 
     # The view always adds empty columns. The image ends just after the circuit's last column.
     width = _GRID_LEFT + circuit.column_count * _STEP_WIDTH + _GRID_PADDING

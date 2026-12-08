@@ -2,13 +2,14 @@
 
 import logging
 
-from .circuits.circuit import Circuit, PlacedGate
+from .circuits.circuit import Circuit, PlacedGate, Superposition
 from .circuits.gate_library import (
     CircuitGate,
     ControlledGate,
     GateOperation,
     MatrixGate,
 )
+from .quantum.channels import ChannelNoise
 from .quantum.density_state import DensityMatrixState
 from .quantum.fidelity import fidelity
 from .quantum.state import Outcome, QuantumState
@@ -17,8 +18,8 @@ from .simulation.runner import run
 from .simulation.settings import RunSettings
 
 __all__ = [
-    "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",
-    "PlacedGate", "QuantumState", "RunSettings", "fidelity", "run", "state_to_dict",
+    "ChannelNoise", "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate",
+    "Outcome", "PlacedGate", "QuantumState", "RunSettings", "Superposition", "fidelity", "run", "state_to_dict",
 ]
 
 # As a library, QuikQuak leaves printing log records to the app's event log or the caller's own handlers.

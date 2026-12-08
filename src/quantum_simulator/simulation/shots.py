@@ -23,7 +23,7 @@ class ShotResult:
 
 def _evolve(circuit: Circuit, settings: RunSettings) -> Generator[None, None, SimulatedState]:
     state = prepare_state(circuit, settings)
-    for _ in apply_gates(state, circuit, settings.p, settings.idle_noise):
+    for _ in apply_gates(state, circuit, settings.p, settings.idle_noise, settings.channels):
         yield
     return state
 
@@ -39,7 +39,7 @@ def shot_steps(circuit: Circuit, settings: RunSettings, shots: int) -> Generator
         raise ValueError("The shot count must be a positive integer.")
 
     rng = np.random.default_rng(settings.seed)
-    if settings.p == 0 or settings.density:
+    if not settings.noisy or settings.density:
         state = yield from _evolve(circuit, settings)
         exact = state.probabilities_of(basis=settings.basis)
         return ShotResult(rng.multinomial(shots, exact), exact)

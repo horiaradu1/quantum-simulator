@@ -5,7 +5,7 @@ from pathlib import Path
 
 from openqasm3 import ast, dumps
 
-from ..circuits.circuit import Circuit
+from ..circuits.circuit import Circuit, Superposition
 from ..circuits.gate_catalog import GATE_CATALOG
 from ..circuits.gate_library import CircuitGate, ControlledGate, GateDefinition
 from ..serialization.text_file import write_text
@@ -60,15 +60,32 @@ def _register_qubit(index: int) -> ast.IndexedIdentifier:
     return ast.IndexedIdentifier(ast.Identifier("q"), [[ast.IntegerLiteral(index)]])
 
 
+def _superposition_statements(superposition: Superposition, qubit: Qubit) -> list[ast.QuantumGate]:
+    """Prepare the wire's superposition from |0> with Ry and Rz, up to a global phase, skipping zero angles."""
+    theta, phi = superposition.bloch_angles
+    statements = []
+    if theta:
+        statements.append(_gate_call("RY", [qubit], angle=theta))
+    if phi:
+        statements.append(_gate_call("RZ", [qubit], angle=phi))
+    return statements
+
+
 def circuit_program(circuit: Circuit) -> ast.Program:
-    """Build gate definitions, initial-state preparation and placed gates in execution order."""
+    """Build gate definitions, initial-state preparation and placed gates in execution order.
+
+    A wire that starts in a superposition is prepared by rotations, so it matches up to a global phase.
+    """
     statements: list[ast.Statement] = [ast.Include("stdgates.inc")]
     library = circuit.gate_library()
     for definition in library.definitions_for(gate.name for gate in circuit.gates):
         statements.append(_gate_definition(definition))
     statements.append(ast.QubitDeclaration(ast.Identifier("q"), ast.IntegerLiteral(circuit.qubits)))
+    superpositions = {superposition.wire: superposition for superposition in circuit.initial_superpositions}
     for index, bit in enumerate(circuit.initial_bits):
-        if bit == "1":
+        if index in superpositions:
+            statements.extend(_superposition_statements(superpositions[index], _register_qubit(index)))
+        elif bit == "1":
             statements.append(_gate_call("X", [_register_qubit(index)]))
     for gate in circuit.execution_order():
         qubits = [_register_qubit(wire) for wire in gate.wires]

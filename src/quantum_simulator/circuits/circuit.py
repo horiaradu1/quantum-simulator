@@ -1,7 +1,12 @@
 """Describe and validate the gates placed in a circuit."""
 
+import cmath
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
 
 from .gate_library import (
     MAX_QUBITS,
@@ -10,6 +15,8 @@ from .gate_library import (
     GateOperation,
     checked_angle,
 )
+
+_NORMALIZATION_TOLERANCE = 1e-8
 
 
 def validate_cell(step: int, wire: int, qubits: int) -> None:
@@ -45,6 +52,64 @@ class PlacedGate:
         return first.start < second.stop and second.start < first.stop
 
 
+@dataclass(frozen=True)
+class Superposition:
+    """A wire's starting state alpha|0> + beta|1>, which replaces the wire's bit in the circuit's initial bits.
+
+    The amplitudes must be normalized, so |alpha|^2 + |beta|^2 = 1.
+    """
+
+    wire: int
+    alpha: complex
+    beta: complex
+
+    def __post_init__(self):
+        if type(self.wire) is not int or self.wire < 0:
+            raise ValueError("A superposition wire must be a non-negative integer.")
+        try:
+            alpha, beta = complex(self.alpha), complex(self.beta)
+        except (TypeError, ValueError):
+            raise ValueError(f"The amplitudes of q{self.wire} must be numbers.") from None
+        if not (cmath.isfinite(alpha) and cmath.isfinite(beta)):
+            raise ValueError(f"The amplitudes of q{self.wire} must be finite numbers.")
+        norm_squared = abs(alpha) ** 2 + abs(beta) ** 2
+        if abs(norm_squared - 1) > _NORMALIZATION_TOLERANCE:
+            raise ValueError(
+                f"The amplitudes of q{self.wire} must satisfy |alpha|^2 + |beta|^2 = 1, not {norm_squared:g}."
+            )
+        object.__setattr__(self, "alpha", alpha)
+        object.__setattr__(self, "beta", beta)
+
+    @classmethod
+    def normalized(cls, wire: int, alpha: complex, beta: complex) -> "Superposition":
+        """Scale the amplitudes to unit length. Raise ValueError if both are zero or not finite."""
+        alpha, beta = complex(alpha), complex(beta)
+        length = math.hypot(abs(alpha), abs(beta))
+        if length == 0 or not math.isfinite(length):
+            raise ValueError(f"The amplitudes of q{wire} must be finite and not both zero.")
+        return cls(wire, alpha / length, beta / length)
+
+    @property
+    def bloch_angles(self) -> tuple[float, float]:
+        """The polar angle theta and relative phase phi of cos(theta/2)|0> + e^(i phi) sin(theta/2)|1>.
+
+        The state equals this up to a global phase, so Ry(theta) and then Rz(phi) prepare it from |0>.
+        The phase is 0 when either amplitude is 0, because it has no meaning there.
+        """
+        theta = 2 * math.atan2(abs(self.beta), abs(self.alpha))
+        if self.alpha == 0 or self.beta == 0:
+            return theta, 0.0
+        return theta, cmath.phase(self.beta / self.alpha)
+
+    @property
+    def preparation_matrix(self) -> NDArray[np.complex128]:
+        """A unitary that turns |0> into this state: its first column holds alpha and beta."""
+        return np.array([
+            [self.alpha, -self.beta.conjugate()],
+            [self.beta,   self.alpha.conjugate()],
+        ], dtype=complex)
+
+
 def execution_order(gates: Iterable[PlacedGate]) -> list[PlacedGate]:
     """Order gates by column. Gates in the same column keep their placement order."""
     return sorted(gates, key=lambda gate: gate.step)
@@ -65,13 +130,17 @@ def place_in_columns(operations: Iterable[GateOperation], qubits: int) -> tuple[
 
 @dataclass(frozen=True)
 class Circuit:
-    """A validated register, starting bits and placed gates with their custom definitions."""
+    """A validated register, starting bits and placed gates with their custom definitions.
+
+    A wire listed in initial_superpositions starts in its superposition instead of its bit.
+    """
 
     qubits: int
     initial_bits: str
     gates: tuple[PlacedGate, ...] = ()
     column_count: int | None = None
     definitions: tuple[GateDefinition, ...] = ()
+    initial_superpositions: tuple[Superposition, ...] = ()
 
     def __post_init__(self):
         self._check_register()
@@ -111,6 +180,18 @@ class Circuit:
         is_bit_string = isinstance(self.initial_bits, str) and set(self.initial_bits) <= {"0", "1"}
         if not is_bit_string or len(self.initial_bits) != self.qubits:
             raise ValueError(f'"initial_bits" must be {self.qubits} characters, each 0 or 1.')
+        self._check_superpositions()
+
+    def _check_superpositions(self) -> None:
+        if not all(isinstance(superposition, Superposition) for superposition in self.initial_superpositions):
+            raise ValueError('"superpositions" must be a list of superpositions.')
+        wires = [superposition.wire for superposition in self.initial_superpositions]
+        if any(wire >= self.qubits for wire in wires):
+            raise ValueError(f"Superposition wires must be integers from 0 to {self.qubits - 1}.")
+        if len(set(wires)) != len(wires):
+            raise ValueError("Each wire can have only one superposition.")
+        ordered = sorted(self.initial_superpositions, key=lambda superposition: superposition.wire)
+        object.__setattr__(self, "initial_superpositions", tuple(ordered))
 
     def _check_gate(self, gate: PlacedGate, library: GateLibrary) -> None:
         location = f"columns[{gate.step}]"
