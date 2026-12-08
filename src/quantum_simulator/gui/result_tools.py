@@ -71,6 +71,9 @@ class MatrixViewer(QDialog):
         layout.addLayout(self._boxes_layout)
         layout.addWidget(self.table)
         layout.addWidget(self.purity_label)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
         self.resize(500, 340)
         self.set_state(state)
 

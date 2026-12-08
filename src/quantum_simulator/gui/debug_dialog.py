@@ -6,6 +6,7 @@ from time import perf_counter
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
+    QDialogButtonBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -78,6 +79,9 @@ class DebugDialog(QDialog):
         split.addWidget(tabs)
         split.setStretchFactor(1, 2)
         layout.addWidget(split, 2)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
         self.navigate(0)
 
     def navigate(self, step: int):
