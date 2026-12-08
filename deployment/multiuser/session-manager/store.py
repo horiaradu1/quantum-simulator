@@ -71,6 +71,20 @@ class SlotStore:
                 (time.time(), slot),
             )
 
+    def reset_all_in_use(self) -> list[int]:
+        """Detach every assigned or resetting slot from its session and restart its reset clock."""
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                UPDATE slots SET state = 'resetting', session_hash = NULL, assigned_at = NULL,
+                                 reset_requested_at = ?
+                WHERE state IN ('assigned', 'resetting')
+                RETURNING slot
+                """,
+                (time.time(),),
+            ).fetchall()
+        return sorted(slot for (slot,) in rows)
+
     def finish_reset(self, slot: int) -> None:
         with self._connect() as db:
             db.execute(

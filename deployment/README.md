@@ -72,7 +72,7 @@ docker compose -f deployment/docker-compose.yml cp quikquak:/data/exports ./expo
 
 - **No login.** `SELKIES_ENABLE_BASIC_AUTH` is `false` in [docker-compose.yml](docker-compose.yml) while the port is bound to localhost. Before exposing it, set it to `true` and set `SELKIES_BASIC_AUTH_PASSWORD`, or use the [multi-user deployment](multiuser/README.md).
 - **Display size**: the screen follows the browser window at the monitor's native resolution, up to 3840x2160. On a monitor with Windows display scaling, such as 150%, the app is sharp but smaller than on the desktop, because Qt reads the DPI only at startup.
-- **CPU use**: each session encodes H.264 in software at up to 60 fps. Measure it before sizing EC2 instances for 10 sessions. `--framerate` and `--encoder=jpeg` are the main knobs.
+- **CPU use**: each session encodes H.264 in software at up to 60 fps. Measure it before sizing EC2 instances, see [resource limits](multiuser/AWS.md#resource-limits). `--framerate` and `--encoder=jpeg` are the main knobs.
 - **IBM Quantum and Amazon Braket keys are not saved.** The container has no OS credential store, so **Connect** works but reports that the key was not saved. Enter the key again in each session.
 - **Local AI assistant**: Ollama is not in the image. Run it on the host and set the server to `http://host.docker.internal:11434` in the assistant dialog. On Linux hosts, Ollama must listen on an address the container can reach (`OLLAMA_HOST=0.0.0.0`).
 - A second browser tab joins the same session.

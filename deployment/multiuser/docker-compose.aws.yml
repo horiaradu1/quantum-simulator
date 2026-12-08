@@ -2,15 +2,16 @@
 # docker compose -f deployment/multiuser/docker-compose.yml -f deployment/multiuser/docker-compose.aws.yml up -d
 services:
   gateway:
-    # Port 80 only redirects to HTTPS; certbot borrows it briefly to renew the certificate.
+    # Port 80 redirects to HTTPS and serves certbot's answers from /var/lib/quikquak/acme.
     ports: !override
       - "80:8080"
       - "443:8443"
     environment:
-      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in deployment/multiuser/.env}
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME, a DNS name or IPv4 address, in deployment/multiuser/.env}
     volumes:
       - ./gateway/https.conf.template:/etc/nginx/templates/default.conf.template:ro
       - /etc/quikquak/certs:/etc/nginx/certs:ro
+      - /var/lib/quikquak/acme:/var/www/acme:ro
 
   session-manager:
     environment:

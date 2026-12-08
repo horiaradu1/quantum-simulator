@@ -18,4 +18,5 @@ RUN useradd --system --uid 10001 manager \
 USER manager
 
 # One process keeps a single slot-check thread; threads serve the gateway's auth subrequests.
-CMD ["gunicorn", "--workers=1", "--threads=16", "--bind=0.0.0.0:8000", "app:app"]
+# 32 threads leave room for 15 users' page loads while wrong passwords each hold one for 1 second.
+CMD ["gunicorn", "--workers=1", "--threads=32", "--bind=0.0.0.0:8000", "app:app"]

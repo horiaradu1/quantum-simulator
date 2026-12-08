@@ -13,7 +13,8 @@ browser --> gateway (nginx, 127.0.0.1:8000) --auth--> session-manager (Flask + S
 - **Sign-in**: [session-manager](session-manager/app.py) checks the password, reserves a free simulator in one atomic SQLite update and sets an HttpOnly cookie holding a random 256-bit token. Only the token's SHA-256 is stored.
 - **Routing**: for every request, including WebSockets and file transfers, the [gateway](gateway/routes.conf) asks the session manager which simulator the cookie owns and proxies only there. Without a valid cookie it redirects to the sign-in page. A refresh keeps the same simulator.
 - **Release and reset**: signing out, or no keyboard or mouse input for `IDLE_TIMEOUT_MINUTES`, ends the session. The simulator's [control agent](../control_agent.py) then stops its container, Docker restarts it from the read-only image with empty in-memory storage, and the slot is free again once Selkies answers.
-- **Full pool**: the sign-in page shows how many sessions are active, and the next user sees "All N simulators are in use" until a slot frees.
+- **Full pool**: the sign-in page shows active and maximum sessions, such as `3/15 active sessions`, and the next user sees "All N simulators are in use" until a slot frees.
+- **Restart or update**: when the session manager starts, it ends every session its database still holds and resets those simulators, so no allocation survives recreated containers.
 - **Open streams**: a reset restarts the container, which closes its WebSockets within a second. The released cookie is refused, so an old browser cannot reach the simulator once it is reassigned.
 
 Selkies' `SUBFOLDER` option is not used. Routing by cookie keeps every simulator at `/`, so URLs cannot be guessed or shared between users.
@@ -32,14 +33,14 @@ From the repository root:
 
 | Setting | Default | Use |
 |---|---|---|
-| `SESSIONS` | 2 | Simulators in the pool, 2-10. Keep `COMPOSE_PROFILES=sessions-${SESSIONS}` |
+| `SESSIONS` | 2 | Simulators in the pool, 2-15. Keep `COMPOSE_PROFILES=sessions-${SESSIONS}` |
 | `IDLE_TIMEOUT_MINUTES` | 30 | Minutes without input before a session ends |
 | `SESSION_CPUS`, `SESSION_MEMORY`, `SESSION_STORAGE` | 2, 2g, 512m | Limits per simulator. Storage is the in-memory `/data` |
 | `GATEWAY_PORT` | 8000 | Port on 127.0.0.1 |
 | `UPLOAD_LIMIT` | 100m | Largest upload |
 | `ALLOWED_ORIGINS` | localhost and 127.0.0.1 on the gateway port | Browser origins allowed to sign in and connect |
 | `COOKIE_SECURE` | false | Secure `__Host-` cookie, for HTTPS |
-| `PUBLIC_HOSTNAME` | none | AWS only, see [AWS.md](AWS.md) |
+| `PUBLIC_HOSTNAME` | none | AWS only, a DNS name or IPv4 address, see [AWS.md](AWS.md) |
 
 App limits such as the maximum qubits come from [../quikquak.toml](../quikquak.toml), shared with the single-user deployment. Each simulator picks up changes at its next reset or after `docker compose -f deployment/multiuser/docker-compose.yml restart`.
 
@@ -51,7 +52,9 @@ docker compose -f deployment/multiuser/docker-compose.yml logs -f session-manage
 docker compose -f deployment/multiuser/docker-compose.yml down
 ```
 
-Open <http://localhost:8000/> and sign out at <http://localhost:8000/_session/logout>. After changing the password, run `docker compose -f deployment/multiuser/docker-compose.yml restart session-manager`. `down -v` also forgets the active sessions.
+Open <http://localhost:8000/> and sign out at <http://localhost:8000/_session/logout>. After changing the password, run `docker compose -f deployment/multiuser/docker-compose.yml restart session-manager`, which also ends all sessions.
+
+The pool can hold up to 15 simulators, `quikquak-1` to `quikquak-15` in [docker-compose.yml](docker-compose.yml). To allow more, add simulator services and networks there, add the networks to the gateway and session manager, and raise `MAX_SESSIONS`. The firewall already matches every `qq-sim-*` bridge.
 
 ## Files
 

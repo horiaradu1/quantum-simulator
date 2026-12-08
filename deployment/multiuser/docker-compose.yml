@@ -68,8 +68,9 @@ services:
       - /etc/nginx/conf.d:uid=101,gid=101
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [control, session-1, session-2, session-3, session-4, session-5,
-               session-6, session-7, session-8, session-9, session-10]
+    networks: [control, session-1, session-2, session-3, session-4, session-5, session-6, session-7,
+               session-8, session-9, session-10, session-11, session-12, session-13, session-14,
+               session-15]
 
   session-manager:
     build: ./session-manager
@@ -77,6 +78,8 @@ services:
     restart: always
     environment:
       SESSIONS: ${SESSIONS:-2}
+      # The simulators defined below: quikquak-1 to quikquak-15.
+      MAX_SESSIONS: "15"
       IDLE_TIMEOUT_MINUTES: ${IDLE_TIMEOUT_MINUTES:-30}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:${GATEWAY_PORT:-8000},http://127.0.0.1:${GATEWAY_PORT:-8000}}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -87,11 +90,14 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [control, session-1, session-2, session-3, session-4, session-5,
-               session-6, session-7, session-8, session-9, session-10]
+    networks: [control, session-1, session-2, session-3, session-4, session-5, session-6, session-7,
+               session-8, session-9, session-10, session-11, session-12, session-13, session-14,
+               session-15]
 
   # Each simulator has a network of its own, shared only with the gateway and session manager,
-  # so simulators cannot reach each other. Profiles start simulators 3-10 when SESSIONS asks for them.
+  # so simulators cannot reach each other. Profiles start simulators 3-15 when SESSIONS asks for them.
+  # To add slots, add services, networks and the gateway and session-manager network entries,
+  # then raise MAX_SESSIONS.
   quikquak-1:
     <<: *simulator
     build:
@@ -103,36 +109,56 @@ services:
     networks: [session-2]
   quikquak-3:
     <<: *simulator
-    profiles: [sessions-3, sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-3, sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-3]
   quikquak-4:
     <<: *simulator
-    profiles: [sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-4]
   quikquak-5:
     <<: *simulator
-    profiles: [sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-5]
   quikquak-6:
     <<: *simulator
-    profiles: [sessions-6, sessions-7, sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-6]
   quikquak-7:
     <<: *simulator
-    profiles: [sessions-7, sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-7]
   quikquak-8:
     <<: *simulator
-    profiles: [sessions-8, sessions-9, sessions-10]
+    profiles: [sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-8]
   quikquak-9:
     <<: *simulator
-    profiles: [sessions-9, sessions-10]
+    profiles: [sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-9]
   quikquak-10:
     <<: *simulator
-    profiles: [sessions-10]
+    profiles: [sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
     networks: [session-10]
+  quikquak-11:
+    <<: *simulator
+    profiles: [sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-11]
+  quikquak-12:
+    <<: *simulator
+    profiles: [sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-12]
+  quikquak-13:
+    <<: *simulator
+    profiles: [sessions-13, sessions-14, sessions-15]
+    networks: [session-13]
+  quikquak-14:
+    <<: *simulator
+    profiles: [sessions-14, sessions-15]
+    networks: [session-14]
+  quikquak-15:
+    <<: *simulator
+    profiles: [sessions-15]
+    networks: [session-15]
 
 # Fixed bridge names let the host firewall (aws/simulator-firewall.sh) recognise simulator traffic.
 networks:
@@ -157,6 +183,16 @@ networks:
     driver_opts: {com.docker.network.bridge.name: qq-sim-9}
   session-10:
     driver_opts: {com.docker.network.bridge.name: qq-sim-10}
+  session-11:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-11}
+  session-12:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-12}
+  session-13:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-13}
+  session-14:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-14}
+  session-15:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-15}
 
 volumes:
   sessions:

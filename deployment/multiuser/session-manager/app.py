@@ -20,6 +20,8 @@ import simulators
 from store import SlotStore
 
 SESSIONS = int(os.environ.get("SESSIONS", "2"))
+# The number of simulator services defined in docker-compose.yml.
+MAX_SESSIONS = int(os.environ["MAX_SESSIONS"])
 IDLE_TIMEOUT_SECONDS = 60 * float(os.environ.get("IDLE_TIMEOUT_MINUTES", "30"))
 RESET_RETRY_SECONDS = 60
 CHECK_INTERVAL_SECONDS = 5
@@ -30,13 +32,16 @@ COOKIE_NAME = "__Host-quikquak_session" if COOKIE_SECURE else "quikquak_session"
 PASSWORD_HASH = Path(os.environ.get("PASSWORD_HASH_FILE", "/run/secrets/password_hash")).read_text().strip()
 DATABASE = os.environ.get("DATABASE", "/var/lib/session-manager/sessions.db")
 
-if not 1 <= SESSIONS <= 10:
-    raise SystemExit("SESSIONS must be between 1 and 10, the simulators defined in docker-compose.yml.")
+if not 1 <= SESSIONS <= MAX_SESSIONS:
+    raise SystemExit(f"SESSIONS must be between 1 and {MAX_SESSIONS}, the simulators defined in docker-compose.yml.")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("session-manager")
 app = Flask(__name__)
 store = SlotStore(DATABASE, SESSIONS)
+# Sessions from before a restart or update may point at recreated simulators, or at ones still
+# holding a previous user's files. End them before serving; run_checks resets their simulators.
+slots_held_before_start = store.reset_all_in_use()
 
 
 def token_hash(token: str) -> str:
@@ -148,6 +153,9 @@ def check_slots() -> None:
 
 
 def run_checks() -> None:
+    for slot in slots_held_before_start:
+        simulators.request_reset(slot)
+        log.info("slot %d was in use before this start; resetting", slot)
     while True:
         try:
             check_slots()

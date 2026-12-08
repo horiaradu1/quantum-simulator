@@ -1,7 +1,7 @@
 #!/bin/sh
 # Host firewall for the multi-user deployment. Run as root after Docker starts; running it again is safe.
 # Simulators keep internet access but cannot open connections to this host, instance metadata
-# (169.254.169.254) or private networks. docker-compose.yml names their bridges qq-sim-1 to qq-sim-10.
+# (169.254.169.254) or private networks. docker-compose.yml names their bridges qq-sim-1, qq-sim-2 and so on.
 set -eu
 SIMULATOR_BRIDGES=qq-sim+
 
