@@ -93,7 +93,7 @@ from .channel_dialog import ChannelDialog
 from .circuit_view import CircuitView
 from .debug_dialog import DebugDialog
 from .decoherence_dialog import DecoherenceDialog
-from .export_dialogs import save_ibm_script, save_png, save_qasm, save_sdk_script
+from .export_dialogs import save_ibm_script, save_png, save_qasm, save_results, save_sdk_script
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
 from .gate_button import GateButton
@@ -520,7 +520,15 @@ class SimulatorWindow(QMainWindow):
         self.simulator_message.setAccessibleName("Simulator support")
         self.simulator_message.setWordWrap(True)
         self.simulator_message.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        controls.addWidget(self.simulator_message, 1)
+        self.result_summary = QLabel()
+        self.result_summary.setObjectName("resultSummary")
+        self.result_summary.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.result_summary.setWordWrap(True)
+        messages = QVBoxLayout()
+        messages.setSpacing(2)
+        messages.addWidget(self.result_summary)
+        messages.addWidget(self.simulator_message)
+        controls.addLayout(messages, 1)
         return controls
 
     def _build_gate_palette(self) -> QHBoxLayout:
@@ -597,15 +605,21 @@ class SimulatorWindow(QMainWindow):
         self.shot_plots_button.clicked.connect(self._show_shot_plots)
         self.basis_inputs_button = QPushButton("Run all basis inputs...")
         self.basis_inputs_button.clicked.connect(self._show_basis_inputs)
-        for button in (self.matrix_button, self.compare_button, self.shot_plots_button, self.basis_inputs_button):
+        self.export_results_button = QPushButton("Export CSV...")
+        self.export_results_button.setToolTip("Save the outcomes shown below as a CSV file.")
+        self.export_results_button.clicked.connect(self._export_results)
+        result_buttons = (
+            self.matrix_button,
+            self.compare_button,
+            self.shot_plots_button,
+            self.basis_inputs_button,
+            self.export_results_button,
+        )
+        for button in result_buttons:
             tools.addWidget(button)
 
         layout.addLayout(heading)
         layout.addLayout(tools)
-        self.result_summary = QLabel()
-        self.result_summary.setObjectName("resultSummary")
-        self.result_summary.setWordWrap(True)
-        layout.addWidget(self.result_summary)
         self.results_table = OutcomesTable()
         self.bloch_sphere = BlochSphere()
         self.result_tabs = QTabWidget()
@@ -1411,6 +1425,7 @@ class SimulatorWindow(QMainWindow):
             self._update_run_availability()
             return
         self.matrix_button.setEnabled(False)
+        self.export_results_button.setEnabled(False)
         self.circuit_view.set_wire_results(())
         self.circuit_view.set_initial_state("")
         self.circuit_view.set_noise_flips(())
@@ -1542,11 +1557,12 @@ class SimulatorWindow(QMainWindow):
         detail = self.result_summary.text()
         if last is not None:
             outcome = describe_outcome(last.wires, last.bits, last.basis, debug.state.n_qubits)
-            detail = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[last.basis]}"
+            detail = f"Measured {outcome} in {_BASIS_DESCRIPTIONS[last.basis]}"
         self.result_summary.setText(f"Step {step} of {total} - {operation} - {detail}")
         self.back_button.setEnabled(step > 0)
         self.next_button.setEnabled(step < total)
         self.matrix_button.setEnabled(True)
+        self.export_results_button.setEnabled(True)
         self.measure_button.setEnabled(True)
         if self._debug_matrix is not None and self._debug_matrix.isVisible():
             self._debug_matrix.set_state(debug.state)
@@ -1617,6 +1633,7 @@ class SimulatorWindow(QMainWindow):
         self.measure_button.setEnabled(self._measure_note() is None)
         self._show_measure_target()
         self.matrix_button.setEnabled(True)
+        self.export_results_button.setEnabled(True)
 
     def _view_matrix(self) -> None:
         try:
@@ -1635,6 +1652,13 @@ class SimulatorWindow(QMainWindow):
             return
         dialog.exec()
         dialog.deleteLater()
+
+    def _export_results(self) -> None:
+        if self.debug_session is not None:
+            state = self.debug_session.state
+        else:
+            state = self.session.results.current.state
+        save_results(self, state, self.saved_exports / f"{self._circuit_name}_results.csv")
 
     def _compare_states(self) -> None:
         """Compare two results. While the editor has unrun changes, the current result is labelled Last run."""
@@ -1704,7 +1728,7 @@ class SimulatorWindow(QMainWindow):
         elif self.session.result is not None:
             bits = self.session.measure(wires, basis)
             outcome = describe_outcome(wires, bits, basis, self.session.result.n_qubits)
-            message = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[basis]}"
+            message = f"Measured {outcome} in {_BASIS_DESCRIPTIONS[basis]}"
             self._run_steps = self._show_measurement(message)
         else:
             return

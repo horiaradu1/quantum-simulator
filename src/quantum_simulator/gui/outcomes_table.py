@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from ..quantum import SimulatedState
 from ..quantum.density_state import DensityMatrixState
+from ..serialization.results_csv import MIN_SHOWN_PROBABILITY, result_rows
 
 _DISPLAY_TOLERANCE = 1e-12
 _AMPLITUDE_COLUMN = 1
@@ -38,22 +39,12 @@ def probability_text(probability: float) -> str:
     return f"{percent:.2f}%"
 
 
-def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
-    """Each basis label with its amplitude and probability. A density matrix has no amplitudes."""
-    if isinstance(state, DensityMatrixState):
-        for basis_index, probability in enumerate(state.probabilities):
-            yield format(basis_index, f"0{state.n_qubits}b"), None, float(probability)
-    else:
-        for outcome in state.outcomes():
-            yield outcome.basis, outcome.amplitude, outcome.probability
-
-
 class OutcomesTable(QTableWidget):
     """Display basis labels, amplitudes, probabilities and phases for the current state."""
 
     def __init__(self):
         super().__init__(0, 4)
-        self.setHorizontalHeaderLabels(["0/1 basis state", "Amplitude", "Probability", "Phase (deg)"])
+        self.setHorizontalHeaderLabels(["State", "Amplitude", "Prob", "Phase"])
         self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.verticalHeader().hide()
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -72,8 +63,8 @@ class OutcomesTable(QTableWidget):
         self.setColumnHidden(_PHASE_COLUMN, is_density)
         outcome_count = 0
         self.setRowCount(2**state.n_qubits)
-        for basis, amplitude, probability in _result_rows(state):
-            if probability > _DISPLAY_TOLERANCE**2:
+        for basis, amplitude, probability in result_rows(state):
+            if probability > MIN_SHOWN_PROBABILITY:
                 self._set_outcome_row(outcome_count, basis, amplitude, probability)
                 outcome_count += 1
             yield

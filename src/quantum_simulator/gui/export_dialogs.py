@@ -1,4 +1,4 @@
-"""Choose a destination and export the editor circuit as an image, OpenQASM or Python."""
+"""Choose a destination and export the editor circuit as an image, OpenQASM or Python, or the result as CSV."""
 
 import logging
 from collections.abc import Callable
@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from ..circuits.circuit import Circuit
 from ..integrations.qasm_file import export_qasm
+from ..quantum import SimulatedState
+from ..serialization.results_csv import save_results_csv
 from ..serialization.text_file import write_text
 from ..simulation.simulators import Simulator, adapter, check_size
 from .circuit_view import circuit_image
@@ -67,6 +69,20 @@ def save_qasm(parent: QWidget, circuit: Circuit, suggested: Path) -> None:
         QMessageBox.warning(parent, title, str(error))
         return
     logger.info("Exported OpenQASM 3 to %s", path)
+
+
+def save_results(parent: QWidget, state: SimulatedState, suggested: Path) -> None:
+    title = "Export results as CSV"
+    path = _destination(parent, title, suggested, "CSV files (*.csv)")
+    if path is None:
+        return
+    try:
+        save_results_csv(path, state)
+    except OSError as error:
+        logger.warning("%s failed", title, exc_info=error)
+        QMessageBox.warning(parent, title, f"Could not save {path.name}: {error.strerror or error}.")
+        return
+    logger.info("Exported results to %s", path)
 
 
 def _save_script(parent: QWidget, title: str, suggested: Path, source: Callable[[], str]) -> None:

@@ -72,7 +72,7 @@ class TestDebugMode(WindowTestCase):
         self.step(window.next_button)
         self.assertEqual(self.wire_results(), ["50% 0 | 50% 1"] * 2)
         self.assertEqual(self.hover_tooltips("Mixed"), [MIXED_STATE_TOOLTIP] * 2)
-        self.assertEqual(window.results_table.horizontalHeaderItem(0).text(), "0/1 basis state")
+        self.assertEqual(window.results_table.horizontalHeaderItem(0).text(), "State")
         window.seed.setText("123")
         self.assertFalse(window.next_button.isEnabled())
         self.assertIsNone(window.circuit_view._debug_column)

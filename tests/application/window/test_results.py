@@ -1,5 +1,6 @@
 """Inspect run settings, measurements, state comparisons and plots."""
 
+import csv
 import gc
 import weakref
 from threading import Event
@@ -126,7 +127,7 @@ class TestRunSettings(WindowTestCase):
         # H on both qubits leaves this Bell pair unchanged, so its +/- outcomes agree too.
         window.measure_button.click()
         self.assertIn(table.item(0, 0).text(), ("00", "11"))
-        self.assertRegex(window.result_summary.text(), r"^Measured \|(\+\+|--)> in the \+/- basis")
+        self.assertRegex(window.result_summary.text(), r"^Measured \|(\+\+|--)> in \+/- basis")
 
         path = self.data_directory / "density.json"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
@@ -434,7 +435,7 @@ class TestMeasureAndCompare(WindowTestCase):
 
         window.measure_button.click()
         summary = window.result_summary.text()
-        self.assertRegex(summary, r"^Measured q0 = [01] in the 0/1 basis$")
+        self.assertRegex(summary, r"^Measured q0 = [01] in 0/1 basis$")
         bit = summary.removeprefix("Measured q0 = ")[0]
         self.assertEqual(self.wire_results(), [bit, bit, "50% 0 | 50% 1"])
         self.assertEqual(self.wire_shots(), {0: f"Measured {bit} (0/1)"})
@@ -680,3 +681,34 @@ class TestSuperpositionAndChannels(WindowTestCase):
         with patch.object(TomographyDialog, "exec", rebuild_and_sweep):
             window.tomography_button.click()
         self.assertEqual(len(opened), 1)
+
+
+class TestResultExport(WindowTestCase):
+    """Save the shown result as a CSV file."""
+
+    def test_export_results_as_csv(self):
+        """Export CSV saves each nonzero outcome with its amplitude, probability and phase, and only probabilities for a density matrix."""
+        window = self.window
+        window.qubit_count.setValue(1)
+        self.assertFalse(window.export_results_button.isEnabled())
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("S", 1, 0)
+        window.run_button.click()
+        self.wait_for_editor()
+
+        path = self.data_directory / "results.csv"
+        with patch.object(QFileDialog, "exec", return_value=True), patch.object(
+            QFileDialog, "selectedFiles", return_value=[str(path)]
+        ):
+            window.export_results_button.click()
+            header, *rows = csv.reader(path.read_text(encoding="utf-8").splitlines())
+            self.assertEqual(header, ["State", "Real", "Imag", "Prob", "Phase (deg)"])
+            self.assertEqual([row[0] for row in rows], ["|0>", "|1>"])
+            numbers = [[float(cell) for cell in row[1:]] for row in rows]
+            assert_allclose(numbers, [[2**-0.5, 0, 0.5, 0], [0, 2**-0.5, 0.5, 90]], atol=1e-9)
+
+            window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+            window.run_button.click()
+            self.wait_for_editor()
+            window.export_results_button.click()
+            self.assertEqual(path.read_text(encoding="utf-8"), "State,Real,Imag,Prob,Phase (deg)\n|0>,,,0.5,\n|1>,,,0.5,\n")

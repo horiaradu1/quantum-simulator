@@ -72,7 +72,7 @@ QLabel#hint, QLabel[checkStatus="pending"] { color: $muted; }
 QLabel[checkStatus] { font-weight: 700; }
 QLabel[checkStatus="passed"] { color: $success; }
 QLabel[checkStatus="failed"] { color: $failure; }
-QLabel#resultSummary { color: $heading; font-size: 22px; font-weight: 700; }
+QLabel#resultSummary { color: $heading; font-size: 20px; font-weight: 700; }
 QPushButton {
     background: $surface; border: 1px solid $input_border; border-radius: 5px;
     min-height: 28px; padding: 0 10px; font-weight: 600;

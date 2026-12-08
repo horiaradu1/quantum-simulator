@@ -82,6 +82,7 @@ See [density-matrix comparison](docs/known-issues.md#backend-comparison-in-densi
 - **Compare states...:** Calculate fidelity between current, previous or imported states.
 - **Simulation plots...:** Compare shot frequencies with exact probabilities when available. Run up to 1,000,000 shots.
 - **Run all basis inputs...:** Evaluate every computational basis input and reconstruct the circuit matrix for ideal state-vector simulations.
+- **Export CSV...:** Save the shown outcomes as a CSV file.
 
 ### Quantum noise
 
