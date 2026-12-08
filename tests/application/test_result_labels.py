@@ -8,6 +8,7 @@ from quantum_simulator.gui.result_labels import (
     MIXED_STATE_TOOLTIP,
     PURE_STATE_TOOLTIP,
     describe_outcome,
+    with_purity,
     wire_result_labels,
 )
 
@@ -40,10 +41,15 @@ class TestResultLabels(unittest.TestCase):
                     gates = tuple(PlacedGate(i, name, (0,)) for i, name in enumerate(names))
                     state = run(Circuit(1, initial, gates), settings)
                     wire = wire_result_labels(state)[0]
-                    self.assertEqual((wire.state, wire.state_tooltip), (expected, PURE_STATE_TOOLTIP))
+                    self.assertEqual(
+                        (wire.state, wire.state_tooltip), (expected, with_purity(PURE_STATE_TOOLTIP, 1.0))
+                    )
             bell = Circuit(2, "00", (PlacedGate(0, "H", (0,)), PlacedGate(1, "CNOT", (0, 1))))
             wires = wire_result_labels(run(bell, settings))
-            self.assertEqual([(wire.state, wire.state_tooltip) for wire in wires], [("Mixed", MIXED_STATE_TOOLTIP)] * 2)
+            self.assertEqual(
+                [(wire.state, wire.state_tooltip) for wire in wires],
+                [("Mixed", with_purity(MIXED_STATE_TOOLTIP, 0.5))] * 2,
+            )
 
     def test_measurement_outcomes_are_described_briefly(self):
         """A full measurement is shown as a ket, and a partial one names the measured wires and the basis."""

@@ -8,7 +8,7 @@ from PySide6.QtTest import QTest
 
 from quantum_simulator import run
 from quantum_simulator.gui.debug_dialog import DebugDialog
-from quantum_simulator.gui.result_labels import MIXED_STATE_TOOLTIP, PURE_STATE_TOOLTIP
+from quantum_simulator.gui.result_labels import MIXED_STATE_TOOLTIP, PURE_STATE_TOOLTIP, with_purity
 
 from .case import WindowTestCase
 
@@ -68,10 +68,10 @@ class TestDebugMode(WindowTestCase):
         self.assertTrue(window.last_seed_label.text().isdigit())
         self.step(window.next_button)
         self.assertEqual(self.wire_results(), ["50% 0 | 50% 1", "0"])
-        self.assertEqual(self.hover_tooltips("State |+>"), [PURE_STATE_TOOLTIP])
+        self.assertEqual(self.hover_tooltips("State |+>"), [with_purity(PURE_STATE_TOOLTIP, 1.0)])
         self.step(window.next_button)
         self.assertEqual(self.wire_results(), ["50% 0 | 50% 1"] * 2)
-        self.assertEqual(self.hover_tooltips("Mixed"), [MIXED_STATE_TOOLTIP] * 2)
+        self.assertEqual(self.hover_tooltips("Mixed"), [with_purity(MIXED_STATE_TOOLTIP, 0.5)] * 2)
         self.assertEqual(window.results_table.horizontalHeaderItem(0).text(), "State")
         window.seed.setText("123")
         self.assertFalse(window.next_button.isEnabled())

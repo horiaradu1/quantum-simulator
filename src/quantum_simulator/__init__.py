@@ -12,6 +12,7 @@ from .circuits.gate_library import (
 from .quantum.channels import ChannelNoise
 from .quantum.density_state import DensityMatrixState
 from .quantum.fidelity import fidelity
+from .quantum.purity import purity, reduced_purity
 from .quantum.state import Outcome, QuantumState
 from .serialization.state_document import state_to_dict
 from .simulation.runner import run
@@ -19,7 +20,8 @@ from .simulation.settings import RunSettings
 
 __all__ = [
     "ChannelNoise", "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate",
-    "Outcome", "PlacedGate", "QuantumState", "RunSettings", "Superposition", "fidelity", "run", "state_to_dict",
+    "Outcome", "PlacedGate", "QuantumState", "RunSettings", "Superposition", "fidelity", "purity", "reduced_purity",
+    "run", "state_to_dict",
 ]
 
 # As a library, QuikQuak leaves printing log records to the app's event log or the caller's own handlers.

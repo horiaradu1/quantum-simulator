@@ -20,6 +20,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from .density_state import DensityMatrixState
+from .purity import purity
 from .state import QuantumState
 
 BASES = ("X", "Y", "Z")
@@ -71,13 +72,15 @@ class TomographyResult:
 
 @dataclass(frozen=True)
 class Comparison:
-    """How close a reconstructed matrix is to the exact one, and the entropy of each, in bits."""
+    """How close a reconstructed matrix is to the exact one, with the entropy (in bits) and purity of each."""
 
     fidelity: float
     trace_distance: float
     frobenius_distance: float
     entropy: float
     exact_entropy: float
+    purity: float
+    exact_purity: float
 
 
 @dataclass(frozen=True)
@@ -147,14 +150,7 @@ def tomography(
 
 def exact_density_matrix(state: QuantumState | DensityMatrixState, qubits: Sequence[int]) -> NDArray[np.complex128]:
     """The exact reduced density matrix of the listed qubits, the first listed being the leftmost bit."""
-    wires = _check_qubits(state, qubits)
-    if isinstance(state, DensityMatrixState):
-        return state.density_matrix(*wires)
-    n_qubits = state.n_qubits
-    tensor = state.amplitudes.reshape((2,) * n_qubits)
-    rest = [axis for axis in range(n_qubits) if axis not in wires]
-    matrix = np.transpose(tensor, list(wires) + rest).reshape(2 ** len(wires), -1)
-    return matrix @ matrix.conj().T
+    return state.density_matrix(*_check_qubits(state, qubits))
 
 
 def von_neumann_entropy(rho: ArrayLike, base: float = 2.0) -> float:
@@ -183,11 +179,14 @@ def compare(rho: ArrayLike, exact: ArrayLike) -> Comparison:
         frobenius_distance=float(np.linalg.norm(rho - exact)),
         entropy=von_neumann_entropy(rho),
         exact_entropy=von_neumann_entropy(exact),
+        purity=purity(rho),
+        exact_purity=purity(exact),
     )
 
 
 def two_qubit_entropies(rho: ArrayLike) -> dict[str, float]:
     """S(AB), S(A), S(B) and the mutual information S(A) + S(B) - S(AB) of a two-qubit matrix, in bits.
+    The purities Tr(rho^2) of AB, A and B are included as P_AB, P_A and P_B.
 
     For a pure two-qubit state S(A) is the entanglement entropy. For a classical mixture S(AB) is not 0.
     """
@@ -195,10 +194,21 @@ def two_qubit_entropies(rho: ArrayLike) -> dict[str, float]:
     if matrix.shape != (4, 4):
         raise ValueError("Provide a two-qubit density matrix.")
     tensor = matrix.reshape(2, 2, 2, 2)
-    first = np.einsum("ajbj->ab", tensor)
-    second = np.einsum("iaib->ab", tensor)
-    joint, entropy_first, entropy_second = (von_neumann_entropy(m) for m in (matrix, first, second))
-    return {"AB": joint, "A": entropy_first, "B": entropy_second, "mutual": entropy_first + entropy_second - joint}
+    # Matrix indices are (row A, row B, column A, column B).
+    first = np.trace(tensor, axis1=1, axis2=3)
+    second = np.trace(tensor, axis1=0, axis2=2)
+    joint = von_neumann_entropy(matrix)
+    entropy_first = von_neumann_entropy(first)
+    entropy_second = von_neumann_entropy(second)
+    return {
+        "AB": joint,
+        "A": entropy_first,
+        "B": entropy_second,
+        "mutual": entropy_first + entropy_second - joint,
+        "P_AB": purity(matrix),
+        "P_A": purity(first),
+        "P_B": purity(second),
+    }
 
 
 def shot_sweep(

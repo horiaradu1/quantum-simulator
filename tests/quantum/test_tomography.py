@@ -6,6 +6,7 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 from quantum_simulator.quantum.density_state import DensityMatrixState
+from quantum_simulator.quantum.purity import purity
 from quantum_simulator.quantum.state import QuantumState
 from quantum_simulator.quantum.tomography import (
     compare,
@@ -166,8 +167,8 @@ class TestEntropy(unittest.TestCase):
     def test_product_and_mixture(self):
         examples = example_states()
         product_parts = two_qubit_entropies(examples["Product state"].density_matrix(0, 1))
-        for value in product_parts.values():
-            self.assertAlmostEqual(value, 0.0, places=8)
+        for key in ("AB", "A", "B", "mutual"):
+            self.assertAlmostEqual(product_parts[key], 0.0, places=8)
         mixture = two_qubit_entropies(examples["Classical mixture"].density_matrix(0, 1))
         self.assertAlmostEqual(mixture["AB"], 1.0)
         self.assertAlmostEqual(mixture["mutual"], 1.0)
@@ -193,6 +194,34 @@ class TestEntropy(unittest.TestCase):
     def test_reconstructed_entropy_method(self):
         result = tomography(bell_state(), (0,), 20000, rng=3)
         self.assertAlmostEqual(result.entropy(), 1.0, places=2)
+
+
+class TestPurityInTomography(unittest.TestCase):
+    def test_two_qubit_purities(self):
+        """A Bell pair is pure with each qubit fully mixed, a product state is pure everywhere, a mixture has purity 1/2."""
+        bell = two_qubit_entropies(exact_density_matrix(bell_state(), (0, 1)))
+        self.assertAlmostEqual(bell["P_AB"], 1.0)
+        self.assertAlmostEqual(bell["P_A"], 0.5)
+        self.assertAlmostEqual(bell["P_B"], 0.5)
+        examples = example_states()
+        product = two_qubit_entropies(examples["Product state"].density_matrix(0, 1))
+        for key in ("P_AB", "P_A", "P_B"):
+            self.assertAlmostEqual(product[key], 1.0, msg=key)
+        mixture = two_qubit_entropies(examples["Classical mixture"].density_matrix(0, 1))
+        self.assertAlmostEqual(mixture["P_AB"], 0.5)
+
+    def test_purity_and_entropy_agree_on_which_states_are_pure(self):
+        """The examples have purity 1 exactly when their entropy is 0."""
+        for state in example_states().values():
+            rho = state.density_matrix(0, 1)
+            self.assertEqual(abs(purity(rho) - 1) < 1e-9, von_neumann_entropy(rho) < 1e-9)
+
+    def test_compare_reports_purity(self):
+        """The comparison gives the purity of the reconstructed matrix and of the exact one."""
+        rho = example_states()["Classical mixture"].density_matrix(0, 1)
+        measured = compare(rho, np.eye(4) / 4)
+        self.assertAlmostEqual(measured.purity, 0.5)
+        self.assertAlmostEqual(measured.exact_purity, 0.25)
 
 
 class TestErrorMeasures(unittest.TestCase):

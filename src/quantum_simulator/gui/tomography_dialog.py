@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from ..quantum.purity import purity
 from ..quantum.tomography import (
     SweepPoint,
     TomographyResult,
@@ -40,15 +41,16 @@ def format_matrix(matrix) -> str:
 
 
 def format_entropies(label: str, rho) -> list[str]:
-    """Entropy lines for one matrix: S, and for two qubits S(A), S(B) and the mutual information."""
+    """Entropy and purity lines for one matrix, and for two qubits S(A), S(B), the mutual information and purities."""
     rho = np.asarray(rho)
-    lines = [f"{label}: S = {von_neumann_entropy(rho):.4f} bits"]
+    lines = [f"{label}: S = {von_neumann_entropy(rho):.4f} bits, purity Tr(rho^2) = {purity(rho):.4f}"]
     if rho.shape == (4, 4):
         parts = two_qubit_entropies(rho)
         lines.append(
             f"   S(A) = {parts['A']:.4f}, S(B) = {parts['B']:.4f}, S(AB) = {parts['AB']:.4f}, "
             f"mutual information = {parts['mutual']:.4f} bits"
         )
+        lines.append(f"   purity of A = {parts['P_A']:.4f}, of B = {parts['P_B']:.4f}")
     return lines
 
 

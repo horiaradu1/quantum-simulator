@@ -2,6 +2,9 @@
 
 ## 2026-12-08
 
+- Density matrix viewer: tick qubits to show their reduced matrix; shows purity Tr(rho^2).
+- Purity in wire tooltips, tomography and decoherence results.
+- Three-qubit bit-flip and phase-flip codes (library only).
 - Circuit and results sit side by side; the result message sits under Measure all. Outcome columns: State, Amplitude, Prob, Phase.
 - Export CSV... saves the shown outcomes.
 - Noise channels (bit-phase flip, depolarizing, amplitude and phase damping) for density matrices, with per-wire, gate and column rules.

@@ -7,6 +7,7 @@ from math import hypot
 from ..application.result_history import RecordedMeasurement, ResultSnapshot
 from ..quantum import SimulatedState
 from ..quantum.bloch import coordinates
+from ..quantum.purity import purity
 from ..quantum.state import Basis
 
 # More selected wires than this are listed as ranges, so outcome descriptions stay short.
@@ -16,6 +17,11 @@ PURE_STATE_TOOLTIP = "A single state vector describes this qubit. Measurement pr
 MIXED_STATE_TOOLTIP = (
     "This qubit has a mixed reduced state. Entanglement or averaging over noise can produce a mixed state."
 )
+
+
+def with_purity(tooltip: str, value: float) -> str:
+    """Add the purity Tr(rho^2) of a wire's reduced state to its explanation."""
+    return f"{tooltip}\nPurity Tr(rho^2) = {value:.3f}"
 
 
 @dataclass(frozen=True)
@@ -51,7 +57,7 @@ def wire_result_labels(state: SimulatedState) -> list[WireResult]:
         else:
             name = "Pure"
         # The four named states are pure too, so they share the Pure explanation.
-        tooltip = MIXED_STATE_TOOLTIP if name == "Mixed" else PURE_STATE_TOOLTIP
+        tooltip = with_purity(MIXED_STATE_TOOLTIP if name == "Mixed" else PURE_STATE_TOOLTIP, purity(matrix))
 
         if one < tolerance:
             probabilities = "0"

@@ -10,11 +10,13 @@ from threading import Event
 from PySide6.QtCore import QSignalBlocker, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
     QTableWidget,
     QTableWidgetItem,
@@ -25,8 +27,9 @@ from PySide6.QtWidgets import (
 from ..application.circuit_run import run_circuit_file
 from ..application.result_history import ResultHistory, ResultSnapshot
 from ..config import LIMITS
-from ..quantum.density_state import DensityMatrixState
+from ..quantum import SimulatedState
 from ..quantum.fidelity import fidelity
+from ..quantum.purity import purity
 from .result_labels import describe_result
 
 MAX_MATRIX_VIEW_QUBITS = min(LIMITS.max_matrix_view_qubits, LIMITS.max_density_qubits)
@@ -47,28 +50,71 @@ def _entry_text(entry: complex) -> str:
 
 
 class MatrixViewer(QDialog):
-    """Display complex density entries. The cell in row <i| and column |j> is <i|rho|j>."""
+    """Display complex density entries and the purity of the register, or of the checked qubits with the rest traced out.
+
+    The cell in row <i| and column |j> is <i|rho|j>. Reduced rows and columns follow the order of the checked qubits.
+    """
 
     def __init__(self, state, parent):
         if state.n_qubits > MAX_MATRIX_VIEW_QUBITS:
             raise ValueError(f"The matrix viewer supports up to {MAX_MATRIX_VIEW_QUBITS} qubits.")
         super().__init__(parent)
         self.setWindowTitle("Density matrix")
+        self.qubit_boxes: list[QCheckBox] = []
+        self._boxes_layout = QHBoxLayout()
+        self._boxes_layout.addStretch()
         self.table = QTableWidget(self)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        QVBoxLayout(self).addWidget(self.table)
-        self.resize(500, 300)
+        self.purity_label = QLabel()
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Qubits to show (the unchecked ones are traced out):"))
+        layout.addLayout(self._boxes_layout)
+        layout.addWidget(self.table)
+        layout.addWidget(self.purity_label)
+        self.resize(500, 340)
         self.set_state(state)
 
-    def set_state(self, state):
-        """Refresh all entries for the paused register."""
-        if not isinstance(state, DensityMatrixState):
-            state = DensityMatrixState.from_state(state)
-        matrix = state.density_matrix()
+    def set_state(self, state: SimulatedState):
+        """Refresh all entries for the paused register, keeping the chosen qubits."""
+        self._state = state
+        if len(self.qubit_boxes) != state.n_qubits:
+            self._rebuild_qubit_boxes(state.n_qubits)
+        self._show_matrix()
+
+    def chosen_qubits(self) -> list[int]:
+        """The checked qubits, in wire order."""
+        return [wire for wire, box in enumerate(self.qubit_boxes) if box.isChecked()]
+
+    def _rebuild_qubit_boxes(self, n_qubits):
+        for box in self.qubit_boxes:
+            self._boxes_layout.removeWidget(box)
+            box.deleteLater()
+        self.qubit_boxes = []
+        for wire in range(n_qubits):
+            box = QCheckBox(f"q{wire}")
+            box.setChecked(True)
+            box.toggled.connect(self._show_matrix)
+            self._boxes_layout.insertWidget(wire, box)
+            self.qubit_boxes.append(box)
+
+    def _show_matrix(self, _checked: bool = True):
+        state = self._state
         table = self.table
+        chosen = self.chosen_qubits()
+        if not chosen:
+            self.setWindowTitle("Density matrix")
+            table.setRowCount(0)
+            table.setColumnCount(0)
+            self.purity_label.setText("Choose at least one qubit.")
+            return
+        everything = len(chosen) == state.n_qubits
+        names = " ".join(f"q{wire}" for wire in chosen)
+        self.setWindowTitle("Density matrix" if everything else f"Reduced density matrix of {names}")
+        matrix = state.density_matrix() if everything else state.density_matrix(*chosen)
+        self.purity_label.setText(f"Purity Tr(rho^2) = {purity(matrix):.4f}")
         table.setRowCount(len(matrix))
         table.setColumnCount(len(matrix))
-        labels = [format(i, f"0{state.n_qubits}b") for i in range(len(matrix))]
+        labels = [format(i, f"0{len(chosen)}b") for i in range(len(matrix))]
         table.setVerticalHeaderLabels([f"<{label}|" for label in labels])
         table.setHorizontalHeaderLabels([f"|{label}>" for label in labels])
         for i, row in enumerate(matrix):

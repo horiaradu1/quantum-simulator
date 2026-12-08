@@ -139,6 +139,33 @@ class TestRunSettings(WindowTestCase):
         self.assertTrue(window.simulation_mode.currentData())
         self.assertEqual(window.measure_basis.currentData(), "hadamard")
 
+    def test_matrix_viewer_traces_out_unchecked_qubits(self):
+        """On a Bell pair the viewer shows the 4x4 matrix with purity 1, and unchecking q1 shows q0 alone as I/2 with purity 0.5."""
+        window = self.window
+        window.circuit_view.gate_dropped.emit("H", 0, 0)
+        window.circuit_view.gate_dropped.emit("CNOT", 1, 0)
+        window.circuit_view.gate_dropped.emit("CNOT", 1, 1)
+        window.run_button.click()
+        self.wait_for_editor()
+        seen = {}
+
+        def inspect(dialog):
+            table = dialog.findChild(QTableWidget)
+            seen["full"] = (table.rowCount(), dialog.purity_label.text())
+            dialog.qubit_boxes[1].setChecked(False)
+            seen["q0"] = (table.rowCount(), table.item(0, 0).text(), table.item(0, 1).text(), dialog.purity_label.text())
+            seen["title"] = dialog.windowTitle()
+            dialog.qubit_boxes[0].setChecked(False)
+            seen["none"] = (table.rowCount(), dialog.purity_label.text())
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(MatrixViewer, "exec", inspect):
+            window.matrix_button.click()
+        self.assertEqual(seen["full"], (4, "Purity Tr(rho^2) = 1.0000"))
+        self.assertEqual(seen["q0"], (2, "0.5", "0", "Purity Tr(rho^2) = 0.5000"))
+        self.assertEqual(seen["title"], "Reduced density matrix of q0")
+        self.assertEqual(seen["none"], (0, "Choose at least one qubit."))
+
     def test_inspect_matrix_and_wire_probabilities(self):
         """The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit."""
         window = self.window
@@ -670,6 +697,7 @@ class TestSuperpositionAndChannels(WindowTestCase):
             result = dialog.run_tomography()
             self.assertGreater(result.fidelity(window.session.result), 0.95)
             self.assertIn("Fidelity", dialog.output.toPlainText())
+            self.assertIn("purity of A = 0.5", dialog.output.toPlainText())
 
             dialog.source.setCurrentIndex(dialog.source.findData("Classical mixture"))
             dialog.sweep_counts.setText("100, 1000")

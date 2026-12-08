@@ -82,9 +82,14 @@ class QuantumState:
         """Return the Bloch coordinates of one wire."""
         return bloch.bloch_vector(self, wire)
 
-    def density_matrix(self, wire: int) -> NDArray[np.complex128]:
-        """Return one wire's reduced matrix, tracing out the other wires."""
-        wires = validate_wires((wire,), self.n_qubits)
+    def density_matrix(self, wire: int | None = None, *other_wires: int) -> NDArray[np.complex128]:
+        """Return |psi><psi|, or the reduced matrix of the listed wires with every other wire traced out.
+
+        The rows and columns of a reduced matrix follow the listed wire order, as in DensityMatrixState.
+        """
+        if wire is None and not other_wires:
+            return np.outer(self._amplitudes, self._amplitudes.conj())
+        wires = validate_wires((wire, *other_wires), self.n_qubits)
         groups = self._measurement_groups(wires, "computational")
         # Summing A[i, k] A[j, k]* over spectator bits k traces them out of |psi><psi|.
         return groups @ groups.conj().T

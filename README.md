@@ -3,7 +3,6 @@
 A quantum circuit simulator developed as a team project for the Introduction to Quantum Computing course.
 
 - [Assignment PDF](docs/assignment/IQC_QuantumSimulatorTasks.pdf)
-- [Assignment task tracker](docs/tasks.md)
 - [Course reference materials](docs/references/README.md)
 - [Known issues](docs/known-issues.md)
 
@@ -25,6 +24,8 @@ uv run --locked python -c "import quantum_simulator"
 ```sh
 uv run --locked python -m quantum_simulator
 ```
+
+If the app reports a Cocoa platform plugin (`cocoa_plugin`) error on macOS, run `./run-macos.sh` from the repository root.
 
 Simulation limits can be configured in [quikquak.toml](quikquak.toml). Restart the application after changing them.
 
@@ -103,8 +104,6 @@ Supported configurable noise channels:
 - Phase damping
 
 State-vector simulation produces individual stochastic noise trajectories. Density-matrix simulation calculates the exact ensemble evolution.
-
-See [simulator conventions](docs/tasks.md#simulator-conventions) for the noise application rules.
 
 ### Custom gates
 
@@ -451,7 +450,6 @@ quantum-simulator/
 |-- docs/
 |   |-- assignment/
 |   |-- references/
-|   |-- tasks.md
 |   `-- known-issues.md
 |-- data/
 |   |-- circuits/
@@ -489,7 +487,6 @@ The quantum engine is independent of the GUI.
 |---|---|
 | `docs/assignment/` | Original project assignment |
 | `docs/references/` | Course and laboratory materials |
-| `docs/tasks.md` | Assignment requirements and implementation status |
 | `docs/known-issues.md` | Known limitations and open issues |
 
 ### Local data
