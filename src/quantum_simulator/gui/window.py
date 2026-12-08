@@ -85,6 +85,7 @@ from ..simulation.simulators import (
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .assistant_dialog import AssistantDialog
 from .backend_comparison_dialog import BackendComparisonDialog
+from .basis_inputs_dialog import MAX_BASIS_TABLE_QUBITS, BasisInputsDialog
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .braket_algorithm_dialog import BraketAlgorithmDialog
@@ -553,7 +554,9 @@ class SimulatorWindow(QMainWindow):
         self.compare_button.clicked.connect(self._compare_states)
         self.shot_plots_button = QPushButton("Simulation plots...")
         self.shot_plots_button.clicked.connect(self._show_shot_plots)
-        for button in (self.matrix_button, self.compare_button, self.shot_plots_button):
+        self.basis_inputs_button = QPushButton("Run all basis inputs...")
+        self.basis_inputs_button.clicked.connect(self._show_basis_inputs)
+        for button in (self.matrix_button, self.compare_button, self.shot_plots_button, self.basis_inputs_button):
             tools.addWidget(button)
         tools.addStretch()
 
@@ -1349,6 +1352,17 @@ class SimulatorWindow(QMainWindow):
         shots_note = simulator.unsupported_note(Action.SHOTS)
         self.shot_plots_button.setEnabled(valid_basis and shots_note is None)
         self.shot_plots_button.setToolTip(shots_note or "")
+        basis_check = check_run(simulator, self.session.run_settings)
+        state_limit = MAX_DENSITY_QUBITS if self.session.run_settings.density else MAX_STATE_QUBITS
+        basis_limit = min(MAX_BASIS_TABLE_QUBITS, state_limit)
+        self.basis_inputs_button.setEnabled(basis_check.can_run and self.session.qubits <= basis_limit)
+        if self.session.qubits > basis_limit:
+            basis_hint = f"The basis-input table supports up to {basis_limit} qubits in this mode."
+        elif not basis_check.can_run:
+            basis_hint = basis_check.message
+        else:
+            basis_hint = "Run the circuit once for every 0/1 input and compare the outputs."
+        self.basis_inputs_button.setToolTip(basis_hint)
         if self.session.result is not None or self.results_table.rowCount():
             return
         if valid_basis:
@@ -1563,6 +1577,12 @@ class SimulatorWindow(QMainWindow):
     def _show_shot_plots(self) -> None:
         circuit = self.session.circuit(self.initial_state.text())
         dialog = ShotPlotsDialog(circuit, self.session.run_settings, self.session.simulator, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _show_basis_inputs(self) -> None:
+        circuit = self.session.circuit("0" * self.session.qubits)
+        dialog = BasisInputsDialog(circuit, self.session.run_settings, self.session.simulator, self)
         dialog.exec()
         dialog.deleteLater()
 

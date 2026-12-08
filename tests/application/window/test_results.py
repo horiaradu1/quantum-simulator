@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QGraphicsSimpleTextItem, QMe
 from quantum_simulator import Circuit, MatrixGate, PlacedGate, RunSettings, run
 from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.gui import result_tools
+from quantum_simulator.gui.basis_inputs_dialog import MAX_BASIS_TABLE_QUBITS, BasisInputsDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.serialization.circuit_file import (
@@ -24,6 +25,72 @@ from quantum_simulator.serialization.circuit_file import (
 )
 
 from .case import TEST_CIRCUITS, WindowTestCase
+
+
+class TestBasisInputs(WindowTestCase):
+    """Inspect every computational-basis input from the Results panel."""
+
+    def test_basis_sweep_preserves_editor_result_and_shows_phase(self):
+        """Each input gets its own output column, including relative phases, while the editor keeps its run."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        self.drop_gate("S", 2, 1)
+        window.initial_state.setValue(2)
+        window.run_button.click()
+        self.wait_for_editor()
+        snapshot = window.session.results.current
+
+        def inspect(dialog):
+            try:
+                self.wait_for_comparison(dialog)
+                table = dialog.table
+                self.assertEqual(table.horizontalHeaderItem(2).text(), "In 10")
+                self.assertEqual(table.verticalHeaderItem(3).text(), "Out 11")
+                probabilities = [
+                    [table.item(row, column).text() for column in range(4)] for row in range(4)
+                ]
+                self.assertEqual(probabilities, [
+                    ["50.00%", "0.00%", "50.00%", "0.00%"],
+                    ["0.00%", "50.00%", "0.00%", "50.00%"],
+                    ["0.00%", "50.00%", "0.00%", "50.00%"],
+                    ["50.00%", "0.00%", "50.00%", "0.00%"],
+                ])
+                dialog.view.setCurrentText("Amplitude")
+                self.assertEqual(table.item(3, 0).text(), "0.0000+0.7071i")
+                self.assertEqual(table.item(3, 2).text(), "0.0000-0.7071i")
+            finally:
+                dialog.reject()
+
+        with patch.object(BasisInputsDialog, "exec", inspect):
+            window.basis_inputs_button.click()
+        self.assertEqual(window.initial_state.text(), "10")
+        self.assertIs(window.session.results.current, snapshot)
+        self.assertIsNone(window.session.results.previous)
+
+    def test_noisy_density_sweep_and_size_limit(self):
+        """A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled."""
+        window = self.window
+        window.qubit_count.setValue(1)
+        self.drop_gate("X", 0, 0)
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+        window.noise_probability.setValue(0.25)
+
+        def inspect(dialog):
+            try:
+                self.wait_for_comparison(dialog)
+                self.assertEqual(dialog.view.count(), 1)
+                self.assertEqual(dialog.table.item(0, 0).text(), "25.00%")
+                self.assertEqual(dialog.table.item(0, 1).text(), "75.00%")
+            finally:
+                dialog.reject()
+
+        with patch.object(BasisInputsDialog, "exec", inspect):
+            window.basis_inputs_button.click()
+        window.qubit_count.setValue(MAX_BASIS_TABLE_QUBITS + 1)
+        self.assertFalse(window.basis_inputs_button.isEnabled())
+        self.assertIn(f"{MAX_BASIS_TABLE_QUBITS} qubits", window.basis_inputs_button.toolTip())
 
 
 class TestRunSettings(WindowTestCase):

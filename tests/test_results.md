@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 205 tests run
+**Passed** - 207 tests run
 
-205 passed, 0 failed
+207 passed, 0 failed
 
 ## Quantum tests
 
@@ -564,20 +564,22 @@
 
 ### Results
 
-- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L394)**
-- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L434)**
-- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L475)**
-- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L341)**
-- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L372)**
-- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L260)**
-- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L287)**
-- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L32)**
-- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L62)**
-- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L155)**
-- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L171)**
-- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L99)**
-- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L215)**
-- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L146)**
+- <a id="test_basis_sweep_preserves_editor_result_and_shows_phase"></a>[PASS] **[Each input gets its own output column, including relative phases, while the editor keeps its run.](application/window/test_results.py#L33)**
+- <a id="test_noisy_density_sweep_and_size_limit"></a>[PASS] **[A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled.](application/window/test_results.py#L72)**
+- <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L461)**
+- <a id="test_compare_previous_and_current_results"></a>[PASS] **[Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original.](application/window/test_results.py#L501)**
+- <a id="test_compare_with_imported_circuits"></a>[PASS] **[Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact.](application/window/test_results.py#L542)**
+- <a id="test_measure_one_bell_wire_chosen_on_the_circuit"></a>[PASS] **[Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%.](application/window/test_results.py#L408)**
+- <a id="test_wire_choice_lasts_until_a_new_circuit"></a>[PASS] **[Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit.](application/window/test_results.py#L439)**
+- <a id="test_select_qubit_and_measure_with_bloch_sphere_open"></a>[PASS] **[The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state.](application/window/test_results.py#L327)**
+- <a id="test_shot_plot_compares_bell_outcomes"></a>[PASS] **[The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result.](application/window/test_results.py#L354)**
+- <a id="test_density_run_measured_in_plus_minus_basis_and_reopened"></a>[PASS] **[A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file.](application/window/test_results.py#L99)**
+- <a id="test_inspect_matrix_and_wire_probabilities"></a>[PASS] **[The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit.](application/window/test_results.py#L129)**
+- <a id="test_mode_switch_preserves_loaded_noise"></a>[PASS] **[Changing only the simulation mode keeps a small noise probability through save, reopen and run.](application/window/test_results.py#L222)**
+- <a id="test_noisy_state_vector_run_is_labelled"></a>[PASS] **[Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit.](application/window/test_results.py#L238)**
+- <a id="test_run_shows_each_wire_starting_state"></a>[PASS] **[Starting bits shown on the wires stay through settings changes and clear on wire or gate edits.](application/window/test_results.py#L166)**
+- <a id="test_seed_replays_a_noisy_run"></a>[PASS] **[A random run shows its seed, and typing that seed replays the run and saves it with the circuit.](application/window/test_results.py#L282)**
+- <a id="test_wire_returned_to_zero_reads_zero"></a>[PASS] **[After two Hadamards, q0 shows 0 despite rounding errors.](application/window/test_results.py#L213)**
 
 ### Window
 
