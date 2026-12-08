@@ -17,7 +17,7 @@ class TestQasmFile(unittest.TestCase):
     """Round-trip exported circuits through Qiskit's OpenQASM 3 importer."""
 
     def test_dense_matrix_definitions(self):
-        """One-, two- and three-wire OpenQASM definitions preserve every matrix entry and phase."""
+        """One-, two- and three-wire matrix gates exported to OpenQASM keep every entry and phase."""
         rng = np.random.default_rng(42)
         with TemporaryDirectory() as directory:
             path = Path(directory) / "matrix.qasm"
@@ -32,7 +32,7 @@ class TestQasmFile(unittest.TestCase):
                     np.testing.assert_allclose(Operator(imported).data, matrix, atol=1e-10)
 
     def test_controlled_custom_matrix_preserves_wire_order_and_phase(self):
-        """A controlled composite on reordered wires preserves the matrix's relative phase."""
+        """A controlled custom gate on reordered wires keeps its relative phase in OpenQASM."""
         matrix = MatrixGate("Matrix", 1j * np.array([
             [0, 0, 1, 0],
             [0, 0, 0, 1],
@@ -59,7 +59,7 @@ class TestQasmFile(unittest.TestCase):
         self.assertTrue(Statevector.from_instruction(imported).equiv(expected))
 
     def test_controlled_phase_gates(self):
-        """CS and CT keep their pi / 2 and pi / 4 phases, also with an added control."""
+        """CS and CT keep their pi/2 and pi/4 phases in OpenQASM, also with an extra control."""
         controlled = ControlledGate("ControlT", "CT", 3)
         circuit = Circuit(3, "000", (
             PlacedGate(0, "H", (0,)),

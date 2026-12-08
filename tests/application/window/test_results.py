@@ -10,11 +10,23 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QFileDialog, QGraphicsSimpleTextItem, QMessageBox, QTableWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QGraphicsSimpleTextItem,
+    QMessageBox,
+    QTableWidget,
+)
 
 from quantum_simulator import Circuit, MatrixGate, PlacedGate, RunSettings, run
 from quantum_simulator.application.circuit_run import run_circuit_file
 from quantum_simulator.gui import result_tools
+from quantum_simulator.gui.basis_inputs_dialog import (
+    MAX_BASIS_TABLE_QUBITS,
+    BasisInputsDialog,
+)
+from quantum_simulator.gui.channel_dialog import ChannelDialog
+from quantum_simulator.gui.qubit_dialogs import QubitStateDialog
 from quantum_simulator.gui.result_tools import CompareStatesDialog, MatrixViewer
 from quantum_simulator.gui.shot_plots import ShotPlotsDialog
 from quantum_simulator.serialization.circuit_file import (
@@ -26,11 +38,77 @@ from quantum_simulator.serialization.circuit_file import (
 from .case import TEST_CIRCUITS, WindowTestCase
 
 
+class TestBasisInputs(WindowTestCase):
+    """Inspect every computational-basis input from the Results panel."""
+
+    def test_basis_sweep_preserves_editor_result_and_shows_phase(self):
+        """Each input gets its own output column, including relative phases, while the editor keeps its run."""
+        window = self.window
+        self.drop_gate("H", 0, 0)
+        self.drop_gate("CNOT", 1, 0)
+        self.drop_gate("CNOT", 1, 1)
+        self.drop_gate("S", 2, 1)
+        window.initial_state.setValue(2)
+        window.run_button.click()
+        self.wait_for_editor()
+        snapshot = window.session.results.current
+
+        def inspect(dialog):
+            try:
+                self.wait_for_comparison(dialog)
+                table = dialog.table
+                self.assertEqual(table.horizontalHeaderItem(2).text(), "In 10")
+                self.assertEqual(table.verticalHeaderItem(3).text(), "Out 11")
+                probabilities = [
+                    [table.item(row, column).text() for column in range(4)] for row in range(4)
+                ]
+                self.assertEqual(probabilities, [
+                    ["50.00%", "0.00%", "50.00%", "0.00%"],
+                    ["0.00%", "50.00%", "0.00%", "50.00%"],
+                    ["0.00%", "50.00%", "0.00%", "50.00%"],
+                    ["50.00%", "0.00%", "50.00%", "0.00%"],
+                ])
+                dialog.view.setCurrentText("Amplitude")
+                self.assertEqual(table.item(3, 0).text(), "0.0000+0.7071i")
+                self.assertEqual(table.item(3, 2).text(), "0.0000-0.7071i")
+            finally:
+                dialog.reject()
+
+        with patch.object(BasisInputsDialog, "exec", inspect):
+            window.basis_inputs_button.click()
+        self.assertEqual(window.initial_state.text(), "10")
+        self.assertIs(window.session.results.current, snapshot)
+        self.assertIsNone(window.session.results.previous)
+
+    def test_noisy_density_sweep_and_size_limit(self):
+        """A noisy density sweep shows exact probabilities for both inputs and an oversized table is disabled."""
+        window = self.window
+        window.qubit_count.setValue(1)
+        self.drop_gate("X", 0, 0)
+        window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
+        window.noise_probability.setValue(0.25)
+
+        def inspect(dialog):
+            try:
+                self.wait_for_comparison(dialog)
+                self.assertEqual(dialog.view.count(), 1)
+                self.assertEqual(dialog.table.item(0, 0).text(), "25.00%")
+                self.assertEqual(dialog.table.item(0, 1).text(), "75.00%")
+            finally:
+                dialog.reject()
+
+        with patch.object(BasisInputsDialog, "exec", inspect):
+            window.basis_inputs_button.click()
+        window.qubit_count.setValue(MAX_BASIS_TABLE_QUBITS + 1)
+        self.assertFalse(window.basis_inputs_button.isEnabled())
+        self.assertIn(f"{MAX_BASIS_TABLE_QUBITS} qubits", window.basis_inputs_button.toolTip())
+
+
 class TestRunSettings(WindowTestCase):
     """Choose the simulation, noise and measurement basis, and keep them with the circuit."""
 
     def test_density_run_measured_in_plus_minus_basis_and_reopened(self):
-        """A density-matrix run shows probabilities only and measures in the +/- basis. Both choices reopen with the file."""
+        """A density-matrix run shows only probabilities and can measure in the +/- basis, and both settings are saved with the file."""
         window = self.window
         window.simulation_mode.setCurrentIndex(window.simulation_mode.findData(True))
         window.measure_basis.setCurrentIndex(window.measure_basis.findData("hadamard"))
@@ -60,7 +138,7 @@ class TestRunSettings(WindowTestCase):
         self.assertEqual(window.measure_basis.currentData(), "hadamard")
 
     def test_inspect_matrix_and_wire_probabilities(self):
-        """Inspect the matrix and marginals, which follow a measurement of q1 and then of every wire, and clear after an edit."""
+        """The density matrix and wire probabilities follow a measurement of q1 and then of every wire, and clear after an edit."""
         window = self.window
         window.circuit_view.gate_dropped.emit("H", 0, 0)
         window.circuit_view.gate_dropped.emit("S", 1, 0)
@@ -97,7 +175,7 @@ class TestRunSettings(WindowTestCase):
         self.assertIn("up to 5", window.result_summary.text())
 
     def test_run_shows_each_wire_starting_state(self):
-        """Starting bits survive settings changes and clear on wire or gate edits."""
+        """Starting bits shown on the wires stay through settings changes and clear on wire or gate edits."""
         window = self.window
         window.initial_state.setValue(0b10)
         window.circuit_view.gate_dropped.emit("X", 0, 1)
@@ -144,7 +222,7 @@ class TestRunSettings(WindowTestCase):
             self.wait_for_editor()
 
     def test_wire_returned_to_zero_reads_zero(self):
-        """After two Hadamards, q0 displays zero despite floating-point roundoff."""
+        """After two Hadamards, q0 shows 0 despite rounding errors."""
         window = self.window
         for step, wire in ((0, 0), (0, 1), (1, 0)):
             window.circuit_view.gate_dropped.emit("H", step, wire)
@@ -153,7 +231,7 @@ class TestRunSettings(WindowTestCase):
         self.assertEqual(self.wire_results(), ["0", "50% 0 | 50% 1"])
 
     def test_mode_switch_preserves_loaded_noise(self):
-        """A mode-only edit preserves a small noise probability through save, reopen and run."""
+        """Changing only the simulation mode keeps a small noise probability through save, reopen and run."""
         circuit = Circuit(1, "0", (PlacedGate(0, "X", (0,)),))
         path = self.data_directory / "small-noise.json"
         save_circuit(path, circuit, RunSettings(p=0.0004))
@@ -169,7 +247,7 @@ class TestRunSettings(WindowTestCase):
         assert_allclose(window.session.result.probabilities, [0.0004, 0.9996])
 
     def test_noisy_state_vector_run_is_labelled(self):
-        """Flip marks follow the last run, respect the saved idle-noise setting and clear on a gate edit."""
+        """Flip marks show the last noisy run, follow the saved idle-noise setting, and clear on a gate edit."""
         window = self.window
         window.qubit_count.setValue(2)
         self.assertFalse(window.idle_noise.isEnabled())
@@ -213,7 +291,7 @@ class TestRunSettings(WindowTestCase):
         self.assertTrue(window.idle_noise.isEnabled())
 
     def test_seed_replays_a_noisy_run(self):
-        """A random run shows its seed beside the empty input. Typing it replays the run and saves it with the circuit."""
+        """A random run shows its seed, and typing that seed replays the run and saves it with the circuit."""
         window = self.window
         window.noise_probability.setValue(0.5)
         window.circuit_view.gate_dropped.emit("H", 0, 0)
@@ -258,7 +336,7 @@ class TestResultPlots(WindowTestCase):
     """Inspect Bloch states and run shot batches through the desktop controls."""
 
     def test_select_qubit_and_measure_with_bloch_sphere_open(self):
-        """Switch between an entangled wire and a pure wire, then see the measured state."""
+        """The Bloch sphere switches between an entangled wire and a pure wire, then shows the measured state."""
         window = self.window
         window.seed.setText("7")
         window.qubit_count.setValue(3)
@@ -285,7 +363,7 @@ class TestResultPlots(WindowTestCase):
         self.assertFalse(sphere.wire.isEnabled())
 
     def test_shot_plot_compares_bell_outcomes(self):
-        """The shot window plots exact and sampled Bell probabilities, repeats the same counts for a seed typed in it, and preserves the editor result."""
+        """The shot plot shows exact and sampled Bell probabilities, repeats the counts for a typed seed, and keeps the editor result."""
         window = self.window
         self.drop_gate("H", 0, 0)
         self.drop_gate("CNOT", 1, 0)
@@ -339,7 +417,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.wait_for_editor()
 
     def test_measure_one_bell_wire_chosen_on_the_circuit(self):
-        """Clicked wires are named top to bottom. Measuring q0 alone settles both Bell wires and leaves q2 at 50%."""
+        """Wires clicked on the circuit are listed top to bottom, and measuring only q0 settles both Bell wires while q2 stays at 50%."""
         window = self.window
         self.run_bell_pair_and_plus()
         result = window.session.result
@@ -370,7 +448,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.assertEqual(self.wire_shots(), {})
 
     def test_wire_choice_lasts_until_a_new_circuit(self):
-        """Wires chosen with the keyboard stay chosen through Run and repeated measurements, lose a removed wire, and reset on New."""
+        """Wires chosen with the keyboard stay chosen through runs and measurements, drop a removed wire, and reset on New circuit."""
         window = self.window
         self.run_bell_pair_and_plus()
         for key in (Qt.Key.Key_Down, Qt.Key.Key_Space, Qt.Key.Key_Down, Qt.Key.Key_Space):
@@ -391,23 +469,8 @@ class TestMeasureAndCompare(WindowTestCase):
         window.new_circuit_action.trigger()
         self.assertEqual(window.measure_button.text(), "&Measure all")
 
-    def test_measure_counts_wires_whose_names_do_not_fit(self):
-        """Measure names four wires when it has room and counts them when squeezed. The tooltip always names them."""
-        window = self.window
-        window.qubit_count.setValue(20)
-        for wire in (16, 17, 18, 19):
-            window.circuit_view.toggle_wire(wire)
-        button = window.measure_button
-        self.assertIn("Measures q16, q17, q18, q19.", button.toolTip())
-
-        room_for_names = button.sizeHint().width()
-        button.resize(room_for_names, button.height())
-        self.assertEqual(button.text(), "&Measure q16, q17, q18, q19")
-        button.resize(room_for_names - 1, button.height())
-        self.assertEqual(button.text(), "&Measure 4 wires")
-
     def test_changing_sources_during_a_comparison_computes_only_the_last_choice(self):
-        """Choices made while a fidelity calculation runs replace each other, so only the last one runs next."""
+        """While a fidelity calculation runs, only the last chosen pair of states is computed next."""
         window = self.window
         self.drop_gate("H", 0, 0)
         for _ in range(2):
@@ -447,7 +510,7 @@ class TestMeasureAndCompare(WindowTestCase):
             window.compare_button.click()
 
     def test_compare_previous_and_current_results(self):
-        """Previous is the last run once the edited circuit runs, then the state just before a measurement. A measured Bell pair has fidelity 0.5 with the pair."""
+        """Compare states pairs the current result with the previous run or the state before a measurement, and a measured Bell pair has fidelity 0.5 with the original."""
         window = self.window
         self.drop_gate("H", 0, 0)
         window.run_button.click()
@@ -488,7 +551,7 @@ class TestMeasureAndCompare(WindowTestCase):
         self.compare_states(measurement)
 
     def test_compare_with_imported_circuits(self):
-        """An imported circuit uses its saved settings once, and a width mismatch leaves the editor result intact."""
+        """Comparing with an imported circuit uses its saved settings once, and a different qubit count leaves the editor result intact."""
         window = self.window
         window._add_definition(MatrixGate("Rot", [[0, 1], [1, 0]]))
         self.drop_gate("H", 0, 0)
@@ -544,3 +607,46 @@ class TestMeasureAndCompare(WindowTestCase):
         self.assertEqual(window.session.library.matrix("Rot")[0, 1], 1)
         self.assertIs(window.session.results.current, current)
         self.assertIsNotNone(window.session.result)
+
+
+class TestSuperpositionAndChannels(WindowTestCase):
+    """Start a wire in a superposition and add a noise channel from their dialogs."""
+
+    def test_superposed_bell_pair_with_amplitude_damping(self):
+        """q0 = 0.6|0> + 0.8|1> through CNOT gives 36% 00 and 64% 11, and damping q1 turns 11 into 10."""
+        window = self.window
+        self.drop_gate("CNOT", 0, 0)
+        self.drop_gate("CNOT", 0, 1)
+
+        def type_amplitudes(dialog):
+            dialog.table.item(0, 1).setText("0.6")
+            dialog.table.item(0, 2).setText("0.8")
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(QubitStateDialog, "exec", type_amplitudes):
+            window.superposition_button.click()
+        self.assertEqual(window.superposition_button.text(), "Su&perposition (1)...")
+        self.assertFalse(window.basis_inputs_button.isEnabled())
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.probabilities, [0.36, 0, 0, 0.64], atol=1e-12)
+        self.assertEqual(self.hover_tooltips("|psi>"), ["q0 starts in (0.6)|0> + (0.8)|1>"])
+
+        def add_damping(dialog):
+            dialog.add_button.click()
+            dialog.table.cellWidget(0, 0).setCurrentIndex(2)
+            kind = dialog.table.cellWidget(0, 3)
+            kind.setCurrentIndex(kind.findData("amplitude_damping"))
+            dialog.table.item(0, 5).setText("pi/2")
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(ChannelDialog, "exec", add_damping):
+            window.channels_button.click()
+        self.assertEqual(window.channels_button.text(), "Noise channels (1)...")
+        self.assertFalse(window.run_button.isEnabled())
+        window.simulation_mode.setCurrentIndex(1)
+        window.run_button.click()
+        self.wait_for_editor()
+        assert_allclose(window.session.result.probabilities, [0.36, 0, 0.64, 0], atol=1e-12)

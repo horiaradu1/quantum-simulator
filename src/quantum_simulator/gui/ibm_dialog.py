@@ -1,15 +1,11 @@
 """Submit the editor circuit to an IBM Quantum device, and open jobs by ID to check their status and counts."""
 
-from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
 from keyring.errors import KeyringError
-from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QComboBox,
     QDialog,
@@ -17,15 +13,11 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
 )
 
@@ -41,8 +33,9 @@ from ..integrations.hardware.ibm import (
     run_script,
     saved_account,
 )
+from .arrow_spin_box import ArrowSpinBox
+from .hardware_widgets import RequestRunner, counts_table, show_counts
 
-_CHECK_INTERVAL_MS = 50
 _MAX_SHOTS = 100_000
 _UNFINISHED = {"SUBMITTED", "INITIALIZING", "QUEUED", "RUNNING"}
 _COMPILED_CIRCUIT_HINT = "Compiled to the device's native gates and qubits, so it looks different but gives the same result."
@@ -61,13 +54,6 @@ class IbmDialog(QDialog):
         self._circuit = circuit
         self._export_folder = export_folder
         self._connection: IbmConnection | None = None
-        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ibm")
-        self._task: Future | None = None
-        self._task_name = ""
-        self._show_task_result: Callable = lambda result: None
-        self._timer = QTimer(self)
-        self._timer.setInterval(_CHECK_INTERVAL_MS)
-        self._timer.timeout.connect(self._finish_task)
 
         self.api_key = QLineEdit()
         self.api_key.setEchoMode(QLineEdit.EchoMode.Password)
@@ -91,7 +77,7 @@ class IbmDialog(QDialog):
         device_row = QHBoxLayout()
         device_row.addWidget(self.device, 1)
         device_row.addWidget(self.refresh_button)
-        self.shots = QSpinBox()
+        self.shots = ArrowSpinBox()
         self.shots.setRange(1, _MAX_SHOTS)
         self.shots.setValue(DEFAULT_SHOTS)
         self.submit_button = QPushButton("&Submit circuit")
@@ -147,11 +133,8 @@ class IbmDialog(QDialog):
 
         self.status = QLabel("Enter your IBM Quantum API key and connect.")
         self.status.setWordWrap(True)
-        self.counts = QTableWidget(0, 3)
-        self.counts.setHorizontalHeaderLabels(["Outcome (bit 0 left)", "Count", "Share of shots"])
-        self.counts.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.counts.verticalHeader().hide()
-        self.counts.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.counts = counts_table()
+        self._requests = RequestRunner(self, "IBM Quantum", self.status.setText, self._update_buttons)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -173,12 +156,11 @@ class IbmDialog(QDialog):
     @property
     def busy(self) -> bool:
         """Whether a request to IBM Quantum is still running."""
-        return self._task is not None
+        return self._requests.busy
 
     def done(self, result: int) -> None:
         """Close without waiting for a running request. Its result is dropped."""
-        self._timer.stop()
-        self._worker.shutdown(wait=False, cancel_futures=True)
+        self._requests.stop()
         super().done(result)
 
     def _connect(self) -> None:
@@ -202,7 +184,7 @@ class IbmDialog(QDialog):
                 message += f" The key was not saved: {error}"
             self.status.setText(message)
 
-        self._start("Connecting", sign_in, show_devices)
+        self._requests.start("Connecting", sign_in, show_devices)
 
     def _show_devices(self, devices: list[Device]) -> None:
         selected = self.device.currentData()
@@ -216,7 +198,7 @@ class IbmDialog(QDialog):
         self.status.setText(f"Available devices: {len(devices)}.")
 
     def _refresh_devices(self) -> None:
-        self._start("Refreshing devices", self._connection.devices, self._show_devices)
+        self._requests.start("Refreshing devices", self._connection.devices, self._show_devices)
 
     def _list_jobs(self) -> None:
         def show(entries):
@@ -226,7 +208,7 @@ class IbmDialog(QDialog):
             self.history.setCurrentIndex(-1)
             self.status.setText(f"Jobs in this instance: {len(entries)}.")
 
-        self._start("Loading jobs", self._connection.jobs, show)
+        self._requests.start("Loading jobs", self._connection.jobs, show)
 
     def _view_circuit(self) -> None:
         job_id = self.job_id.text().strip()
@@ -249,7 +231,7 @@ class IbmDialog(QDialog):
             self.status.setText(f"Retrieved inputs for {job_id}.")
             viewer.exec()
 
-        self._start("Retrieving circuit", lambda: connection.job_circuits(job_id), show)
+        self._requests.start("Retrieving circuit", lambda: connection.job_circuits(job_id), show)
 
     def _export(self) -> None:
         with suppress(OSError):
@@ -300,11 +282,11 @@ class IbmDialog(QDialog):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self._start("Submitting", lambda: connection.submit(circuit, device, shots), self._show_job)
+        self._requests.start("Submitting", lambda: connection.submit(circuit, device, shots), self._show_job)
 
     def _open_job(self) -> None:
         connection, job_id = self._connection, self.job_id.text().strip()
-        self._start("Opening the job", lambda: connection.job(job_id), self._show_job)
+        self._requests.start("Opening the job", lambda: connection.job(job_id), self._show_job)
 
     def _copy_job_id(self) -> None:
         QApplication.clipboard().setText(self.job_id.text().strip())
@@ -318,39 +300,10 @@ class IbmDialog(QDialog):
         elif report.status == "DONE" and report.counts is None:
             message += " No single measurement histogram is available."
         self.status.setText(message)
-
-        counts = sorted((report.counts or {}).items(), key=lambda item: (-item[1], item[0]))
-        total = sum(count for _, count in counts)
-        self.counts.setRowCount(len(counts))
-        for row, (outcome, count) in enumerate(counts):
-            self.counts.setItem(row, 0, QTableWidgetItem(outcome))
-            self.counts.setItem(row, 1, QTableWidgetItem(str(count)))
-            self.counts.setItem(row, 2, QTableWidgetItem(f"{count / total:.2%}"))
-
-    def _start(self, name: str, request: Callable, show_result: Callable) -> None:
-        """Run the request on the worker, then pass its result to show_result on the GUI thread."""
-        self._task_name = name
-        self._show_task_result = show_result
-        self._task = self._worker.submit(request)
-        self.status.setText(f"{name}...")
-        self._update_buttons()
-        self._timer.start()
-
-    def _finish_task(self) -> None:
-        if not self._task.done():
-            return
-        self._timer.stop()
-        task, self._task = self._task, None
-        try:
-            result = task.result()
-        except Exception as error:
-            self.status.setText(f"{self._task_name} failed: {error}")
-        else:
-            self._show_task_result(result)
-        self._update_buttons()
+        show_counts(self.counts, report.counts)
 
     def _update_buttons(self) -> None:
-        idle = self._task is None
+        idle = not self._requests.busy
         connected = self._connection is not None
         has_job_id = bool(self.job_id.text().strip())
         self.connect_button.setEnabled(idle)

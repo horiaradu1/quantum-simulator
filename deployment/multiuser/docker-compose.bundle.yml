@@ -1,0 +1,6 @@
+# Exported bundle only (see AWS.md): run the loaded images without their build contexts.
+services:
+  session-manager:
+    build: !reset null
+  quikquak-1:
+    build: !reset null

@@ -20,7 +20,7 @@ class TestDensityState(unittest.TestCase):
     """Check density matrices against the state vectors they describe."""
 
     def test_controlled_gate_matches_kronecker_product(self):
-        """A Y on q0 controlled by q2 acts on both amplitudes and off-diagonal coherences."""
+        """Y on q0 controlled by q2 matches the matrix built with Kronecker products, for a state vector and a mixed state."""
         identity = np.eye(2)
         pauli_y = np.array([
             [0, -1j],
@@ -42,7 +42,7 @@ class TestDensityState(unittest.TestCase):
         assert_allclose(density.density_matrix(), full_gate @ rho @ full_gate.conj().T)
 
     def test_partial_trace_with_reordered_wires(self):
-        """Tracing out q1 sums its two diagonal blocks in the requested q2, q0 order."""
+        """The density matrix of q2 and q0, in that order, is the full matrix with q1 traced out."""
         amplitudes = np.array([1, 2j, 3j, 4, 5j, 6, 7, 8j])
         amplitudes /= np.linalg.norm(amplitudes)
         rho = np.outer(amplitudes, amplitudes.conj())
@@ -55,7 +55,7 @@ class TestDensityState(unittest.TestCase):
         assert_allclose(density.probabilities_of(2, 0), expected.diagonal().real)
 
     def test_kraus_channel_on_one_bell_wire(self):
-        """Damping q1 transfers population from |11> to |10> and reduces Bell coherence."""
+        """Amplitude damping on one Bell qubit moves probability from |11> to |10> and shrinks the off-diagonal terms."""
         p = 0.36
         no_decay = np.diag([1, sqrt(1 - p)])
         decay = np.array([
@@ -73,7 +73,7 @@ class TestDensityState(unittest.TestCase):
         assert_allclose(state.density_matrix(), expected, atol=1e-12)
 
     def test_gates_match_the_state_vector(self):
-        """Gates on reversed, non-adjacent and controlled wires give |psi><psi| of the same state vector."""
+        """Gates on a density matrix give |psi><psi| of the same gates on a state vector."""
         operations = (
             ("H", (0,), ()),
             ("T", (2,), (0,)),
@@ -91,7 +91,7 @@ class TestDensityState(unittest.TestCase):
         assert_allclose(density.density_matrix(), np.outer(amplitudes, amplitudes.conj()), atol=1e-12)
 
     def test_measuring_one_qubit_of_a_bell_pair(self):
-        """Each qubit of a Bell pair alone is maximally mixed. Measuring q0 leaves q1 holding the same bit."""
+        """Each qubit of a Bell pair alone is fully mixed, and measuring q0 leaves q1 with the same bit."""
         for seed in range(4):
             with self.subTest(seed=seed):
                 state = bell_pair(seed)
@@ -104,7 +104,7 @@ class TestDensityState(unittest.TestCase):
                 self.assertEqual(state.measure(1), bit)
 
     def test_matrix_inspection_and_fidelity_validation(self):
-        """Inspection preserves complex coherences and fidelity rejects an unphysical target."""
+        """Reading the density matrix gives a copy, and fidelity rejects an invalid matrix or a different qubit count."""
         state = DensityMatrixState(1)
         state.apply_gate("H", 0)
         state.apply_gate("S", 0)
@@ -122,7 +122,7 @@ class TestDensityState(unittest.TestCase):
             fidelity(vector, state)
 
     def test_fidelity(self):
-        """A global phase gives fidelity 1. |0> gives 0 against |1>, and 1/2 against |+> or the maximally mixed state."""
+        """Fidelity is 1 after a global phase, 0 between |0> and |1>, and 1/2 between |0> and |+> or a fully mixed qubit."""
         vector = QuantumState(2)
         vector.apply_gate("H", 0)
         vector.apply_gate("CNOT", 0, 1)
@@ -136,7 +136,7 @@ class TestDensityState(unittest.TestCase):
         self.assertAlmostEqual(zero.fidelity(np.eye(2) / 2), 0.5)
 
     def test_fidelity_of_noncommuting_mixed_states(self):
-        """Two mixed qubits obey F = Tr(rho sigma) + 2 sqrt(det(rho) det(sigma))."""
+        """Fidelity of two mixed one-qubit states matches the value worked out by hand, 0.82."""
         rho = np.array([
             [0.5, 0.3],
             [0.3, 0.5],

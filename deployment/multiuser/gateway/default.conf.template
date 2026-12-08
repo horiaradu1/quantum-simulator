@@ -1,0 +1,20 @@
+# Development gateway: plain HTTP on 127.0.0.1 (see docker-compose.yml).
+# ${UPLOAD_LIMIT} is filled in by the nginx image at startup; nginx variables use $name.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ""      close;
+}
+
+# Password attempts per client address. Only POSTs count, so loading the form is free.
+map $request_method $sign_in_client {
+    POST    $binary_remote_addr;
+    default "";
+}
+limit_req_zone $sign_in_client zone=sign_in:1m rate=10r/m;
+
+server {
+    listen 8080;
+    client_max_body_size ${UPLOAD_LIMIT};
+    include /etc/nginx/quikquak/routes.conf;
+}

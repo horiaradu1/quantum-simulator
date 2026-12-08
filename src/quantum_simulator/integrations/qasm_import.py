@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from openqasm3 import ast, parse
 from openqasm3.parser import QASM3ParsingError
 
-from ..circuits.circuit import MAX_QUBITS, Circuit, PlacedGate
+from ..circuits.circuit import MAX_QUBITS, Circuit, place_in_columns
 from ..circuits.gate_library import (
     MAX_MATRIX_WIRES,
     CircuitGate,
@@ -166,9 +166,8 @@ class _Reader:
             more = [f"...and {len(problems) - len(shown)} more."] if len(problems) > len(shown) else []
             raise QasmImportError("\n".join(["The circuit cannot be imported:", *shown, *more]))
         try:
-            return Circuit(
-                self.qubits, "0" * self.qubits, tuple(self._placements()), definitions=self.library.user_definitions
-            )
+            gates = place_in_columns(self.calls, self.qubits)
+            return Circuit(self.qubits, "0" * self.qubits, gates, definitions=self.library.user_definitions)
         except ValueError as error:
             raise QasmImportError(f"The circuit cannot be imported: {error}") from None
 
@@ -341,18 +340,6 @@ class _Reader:
         gate_id, angle = self._resolve(gate, len(targets))
         for operation in self.library.matrix_operations(gate_id, targets, angle):
             yield operation.matrix, operation.targets, operation.controls
-
-    def _placements(self) -> list[PlacedGate]:
-        """Place each call in the first column after every earlier call that crosses its wires."""
-        next_free_column = [0] * self.qubits
-        placements = []
-        for call in self.calls:
-            span = range(min(call.wires), max(call.wires) + 1)
-            column = max(next_free_column[wire] for wire in span)
-            for wire in span:
-                next_free_column[wire] = column + 1
-            placements.append(PlacedGate(column, call.gate, call.wires, call.angle))
-        return placements
 
 
 def _is_one_control(modifiers: Sequence[ast.QuantumGateModifier]) -> bool:

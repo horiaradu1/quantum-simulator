@@ -10,6 +10,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -17,7 +18,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
-    QSpinBox,
     QVBoxLayout,
 )
 
@@ -26,8 +26,8 @@ from ..config import LIMITS
 from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.shots import ShotResult, shot_steps
 from ..simulation.simulators import QUIKQUAK, Simulator, shots_on
+from .arrow_spin_box import ArrowSpinBox
 from .seed_field import SeedField
-from .styles import ACCENT
 
 _MAX_PLOTTED_OUTCOMES = LIMITS.max_plotted_outcomes
 _WORKER_WAIT_SECONDS = 0.005
@@ -52,10 +52,13 @@ class ShotPlotsDialog(QDialog):
 
         basis = "0/1" if settings.basis == "computational" else "+/-"
         mode = "Density matrix" if settings.density else "State vector"
-        idle = " (including idle wires)" if settings.p and settings.idle_noise else ""
-        context = QLabel(f"{simulator.name}  |  {mode}  |  {basis} basis  |  Noise p = {settings.p:g}{idle}")
+        noise = f"Noise p = {settings.p:g}"
+        if settings.channels:
+            noise += f", {len(settings.channels)} noise {'channel' if len(settings.channels) == 1 else 'channels'}"
+        idle = " (including idle wires)" if settings.noisy and settings.idle_noise else ""
+        context = QLabel(f"{simulator.name}  |  {mode}  |  {basis} basis  |  {noise}{idle}")
 
-        self.shots = QSpinBox()
+        self.shots = ArrowSpinBox()
         self.shots.setRange(1, LIMITS.max_plot_shots)
         self.shots.setValue(LIMITS.default_plot_shots)
         shots_label = QLabel("&Shots")
@@ -79,7 +82,8 @@ class ShotPlotsDialog(QDialog):
 
         self.summary = QLabel("Choose a shot count and run the circuit.")
         self.summary.setWordWrap(True)
-        self.canvas = FigureCanvasQTAgg(Figure(layout="constrained"))
+        background = self.palette().color(QPalette.ColorRole.Base).name()
+        self.canvas = FigureCanvasQTAgg(Figure(layout="constrained", facecolor=background))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -169,20 +173,28 @@ class ShotPlotsDialog(QDialog):
         self.summary.setText(summary)
 
         axes = self.canvas.figure.add_subplot()
+        palette = self.palette()
+        role = QPalette.ColorRole
+        text = palette.color(role.Text).name()
+        accent = palette.color(role.Accent).name()
+        axes.set_facecolor(self.canvas.figure.get_facecolor())
         positions = np.arange(len(labels))
         if exact is not None:
             axes.bar(positions - 0.19, exact, width=0.38, color="#aaa0da", label="Exact probability")
             positions_observed = positions + 0.19
         else:
             positions_observed = positions
-        axes.bar(positions_observed, frequencies, width=0.38, color=ACCENT, label="Observed frequency")
+        axes.bar(positions_observed, frequencies, width=0.38, color=accent, label="Observed frequency")
         tick_labels = [f"{label} ({count:,})" for label, count in zip(labels, counts)]
         angle = 45 if len(tick_labels) > 5 or self._circuit.qubits > 6 else 0
         axes.set_xticks(positions, tick_labels, rotation=angle, ha="right" if angle else "center")
-        axes.set_xlabel("Outcome (shot count)")
+        axes.set_xlabel("Outcome (shot count)", color=text)
         axes.set_ylim(0, 1.05)
         axes.yaxis.set_major_formatter(PercentFormatter(1))
         axes.set_axisbelow(True)
-        axes.grid(axis="y", alpha=0.2)
-        axes.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.5, 1.13), frameon=False)
+        axes.tick_params(colors=text)
+        for spine in axes.spines.values():
+            spine.set_color(text)
+        axes.grid(axis="y", color=text, alpha=0.2)
+        axes.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.5, 1.13), frameon=False, labelcolor=text)
         self.canvas.draw_idle()

@@ -1,13 +1,21 @@
 """Apply circuit editing rules for any frontend."""
 
+import logging
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from copy import deepcopy
 from dataclasses import replace
 from enum import Enum, auto
 from pathlib import Path
+from time import perf_counter
 
-from ..circuits.circuit import Circuit, PlacedGate, execution_order, validate_cell
+from ..circuits.circuit import (
+    Circuit,
+    PlacedGate,
+    Superposition,
+    execution_order,
+    validate_cell,
+)
 from ..circuits.gate_library import (
     CircuitGate,
     GateDefinition,
@@ -24,6 +32,8 @@ from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.simulators import QUIKQUAK, Action, Simulator, run_on
 from .result_history import RecordedMeasurement, ResultHistory
 
+logger = logging.getLogger(__name__)
+
 _DEFAULT_GATE = "H"
 _WORKER_WAIT_SECONDS = 0.005
 
@@ -39,11 +49,15 @@ class Placement(Enum):
 
 
 class EditorSession:
-    """Manage circuit edits, pending placements and run history. The simulator choice persists across documents."""
+    """Manage circuit edits, pending placements and run history. The simulator choice persists across documents.
+
+    The initial bits live in the frontend, but the wires that start in a superposition live here.
+    """
 
     def __init__(self, qubits: int):
         self.qubits = qubits
         self.gates: list[PlacedGate] = []
+        self.superpositions: tuple[Superposition, ...] = ()
         self.selected_gate = _DEFAULT_GATE
         self.pending_step: int | None = None
         self.pending_wires: tuple[int, ...] = ()
@@ -98,10 +112,24 @@ class EditorSession:
             self.modified = True
         self.qubits = qubits
         self.gates = [gate for gate in self.gates if max(gate.wires) < qubits]
+        self.superpositions = tuple(s for s in self.superpositions if s.wire < qubits)
+        if self.settings is not None and any(c.wire is not None and c.wire >= qubits for c in self.settings.channels):
+            kept = tuple(c for c in self.settings.channels if c.wire is None or c.wire < qubits)
+            self.settings = replace(self.settings, channels=kept)
         if not self.fits(self.selected_gate):
             self.selected_gate = _DEFAULT_GATE
         self.reset_placement()
         self.invalidate_result()
+
+    def set_superpositions(self, superpositions: Iterable[Superposition]) -> None:
+        """Replace the wires that start in a superposition. Every other wire starts in its bit.
+
+        Raise ValueError, changing nothing, if a wire is outside the register or listed twice.
+        """
+        chosen = tuple(superpositions)
+        Circuit(self.qubits, "0" * self.qubits, initial_superpositions=chosen)
+        self.superpositions = tuple(sorted(chosen, key=lambda superposition: superposition.wire))
+        self.modified = True
 
     def select_gate(self, gate_id: str) -> None:
         self.selected_gate = gate_id
@@ -183,6 +211,7 @@ class EditorSession:
         """Replace whatever is open with an empty, unsaved circuit on the same number of qubits."""
         self.open_gate = None
         self.gates = []
+        self.superpositions = ()
         self._column_count = 0
         self.settings = None
         self.modified = False
@@ -202,6 +231,7 @@ class EditorSession:
         self.open_gate = None
         self.qubits = circuit.qubits
         self.gates = [replace(gate, name=gate_import.new_name(gate.name)) for gate in circuit.gates]
+        self.superpositions = circuit.initial_superpositions
         self._column_count = circuit.column_count
         self.settings = settings
         self.modified = bool(gate_import.replaced_by_local)
@@ -306,6 +336,7 @@ class EditorSession:
             PlacedGate(step, operation.gate, operation.wires, operation.angle)
             for step, operation in enumerate(gate.operations)
         ]
+        self.superpositions = ()
         self._column_count = 0
         self.settings = None
         self.modified = False
@@ -330,9 +361,11 @@ class EditorSession:
         return gate
 
     def circuit(self, initial_bits: str) -> Circuit:
-        """Return the placed gates and the user gates they need. A gate still waiting for wires is left out."""
+        """Return the placed gates, superpositions and the user gates they need. A gate still waiting for wires is left out."""
         definitions = self.library.definitions_for(gate.name for gate in self.gates)
-        return Circuit(self.qubits, initial_bits, tuple(self.gates), self.column_count, definitions)
+        return Circuit(
+            self.qubits, initial_bits, tuple(self.gates), self.column_count, definitions, self.superpositions,
+        )
 
     def run_steps(self, initial_bits: str, name: str = "Untitled") -> Iterator[None]:
         """Capture the circuit and settings now. Yield between native gates or while an SDK runs.
@@ -340,13 +373,20 @@ class EditorSession:
         """
         self.invalidate_result()
         circuit = self.circuit(initial_bits)
-        return self._run_circuit(circuit, name, self.simulator, self.run_settings, self._run_number)
+        settings = self.run_settings
+        logger.info(
+            "Run %s on %s: qubits=%d gates=%d mode=%s p=%g seed=%s",
+            name, self.simulator.name, circuit.qubits, len(circuit.gates),
+            "density" if settings.density else "state", settings.p, settings.seed,
+        )
+        return self._run_circuit(circuit, name, self.simulator, settings, self._run_number)
 
     def _run_circuit(
         self, circuit: Circuit, name: str, simulator: Simulator, settings: RunSettings, run_number: int
     ) -> Iterator[None]:
         if run_number != self._run_number:
             return
+        started = perf_counter()
         noise_flips = []
         if simulator is not QUIKQUAK:
             external_run = self._worker.submit(run_on, simulator, circuit, settings)
@@ -362,7 +402,7 @@ class EditorSession:
         else:
             settings = with_drawn_seed(settings)
             state = prepare_state(circuit, settings)
-            for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise):
+            for gate, flips in apply_gates(state, circuit, settings.p, settings.idle_noise, settings.channels):
                 if flips:
                     noise_flips.append((gate, flips))
                 yield
@@ -371,6 +411,7 @@ class EditorSession:
         self.result = state
         self.noise_flips = noise_flips
         self.results.record_run(state, name, settings, simulator)
+        logger.info("Run %s finished on %s in %.0f ms", name, simulator.name, (perf_counter() - started) * 1000)
 
     def measure(self, wires: Sequence[int], basis: Basis) -> str:
         """Return outcome bits in wire order, measuring all wires by default.
@@ -383,4 +424,6 @@ class EditorSession:
         bits = measured.measure(*wires, basis=basis)
         self.result = measured
         self.results.record_measurement(measured, RecordedMeasurement(tuple(wires), bits, basis))
+        measured_wires = ", ".join(f"q{wire}" for wire in wires) or "all wires"
+        logger.info("Measured %s in the %s basis: %s", measured_wires, basis, bits)
         return bits

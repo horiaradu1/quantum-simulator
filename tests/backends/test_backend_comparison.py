@@ -27,7 +27,7 @@ class TestBackendComparison(unittest.TestCase):
     """Check state agreement and per-backend status."""
 
     def test_every_simulator_matches_quikquak(self):
-        """All backends agree on wire order, relative phase and a non-adjacent controlled gate."""
+        """Every simulator matches QuikQuak on wire order, relative phase and a non-adjacent controlled gate."""
         circuits = {
             "asymmetric wire pattern": ASYMMETRIC_WIRES,
             "rotation with relative phase": RELATIVE_PHASE,
@@ -49,7 +49,7 @@ class TestBackendComparison(unittest.TestCase):
                     assert_allclose(result.state.amplitudes, expected * phase, atol=1e-10)
 
     def test_global_phase_is_reported_but_a_relative_phase_differs(self):
-        """A global phase matches. A relative phase flip changes the state."""
+        """A global phase still counts as a match, but a flipped relative phase does not."""
         cirq = adapter(CIRQ)
         final_state = cirq.final_state
 
@@ -73,7 +73,7 @@ class TestBackendComparison(unittest.TestCase):
         assert_allclose(flipped.state.probabilities_of(), run(RELATIVE_PHASE).probabilities_of(), atol=1e-12)
 
     def test_density_reference_compares_with_the_density_matrix(self):
-        """An ideal state vector matches its density matrix."""
+        """A noise-free state vector matches its own density matrix."""
         results = list(compare_backends(NON_ADJACENT_CONTROLLED_GATE, RunSettings(density=True), [QISKIT, CIRQ]))
         for result in results[1:]:
             with self.subTest(simulator=result.simulator.name):
@@ -81,7 +81,7 @@ class TestBackendComparison(unittest.TestCase):
                 self.assertIsNone(result.global_phase)
 
     def test_aer_compares_noise_as_a_density_matrix(self):
-        """With noise, Qiskit Aer's density matrix matches QuikQuak's. A noisy state vector is one random run, so Aer skips it."""
+        """With noise, Aer's density matrix matches QuikQuak's, and a noisy state vector is skipped as one random run."""
         _, exact = compare_backends(NON_ADJACENT_CONTROLLED_GATE, RunSettings(density=True, p=0.1), [QISKIT_AER])
         self.assertEqual(exact.status, Status.MATCHES, exact.reason)
         _, random_run = compare_backends(NON_ADJACENT_CONTROLLED_GATE, RunSettings(p=0.1), [QISKIT_AER])
@@ -89,7 +89,7 @@ class TestBackendComparison(unittest.TestCase):
         self.assertIn("Choose Density matrix", random_run.reason)
 
     def test_runs_that_cannot_compare_say_why(self):
-        """Distinguish unsupported runs, SDK failures and a missing reference result."""
+        """The comparison says why a run was skipped: unsupported settings, an SDK error or no reference result."""
         _, noisy = compare_backends(ASYMMETRIC_WIRES, RunSettings(p=0.1), [QISKIT])
         self.assertEqual((noisy.status, noisy.reason), (Status.SKIPPED, "No noise simulation. Set Noise p to 0 to compare."))
 

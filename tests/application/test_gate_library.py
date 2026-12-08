@@ -30,7 +30,7 @@ class TestMatrixGates(unittest.TestCase):
     """Check which matrices become gates and that a named matrix acts like the matrix itself."""
 
     def test_rounded_unitaries_are_accepted_and_others_rejected(self):
-        """Rounded H passes validation. Invalid matrices and conflicting gate names are rejected."""
+        """A rounded H matrix is accepted, while non-unitary matrices and duplicate names are rejected."""
         # Both the eight-digit and four-digit Hadamard coefficients meet the tolerance.
         for entry in (0.70710678, 0.7071):
             with self.subTest(entry=entry):
@@ -54,7 +54,7 @@ class TestMatrixGates(unittest.TestCase):
                 define()
 
     def test_cells_accept_numbers_and_simple_expressions(self):
-        """Matrix cells evaluate supported complex expressions and reject unknown names and invalid arithmetic."""
+        """Matrix cells accept numbers and expressions like 1/sqrt(2) and exp(i*pi/4), and reject unknown names, division by zero and code."""
         values = {
             "0.5-0.5i": 0.5 - 0.5j,
             "-i": -1j,
@@ -77,7 +77,7 @@ class TestMatrixGates(unittest.TestCase):
                 parse_complex(text)
 
     def test_two_wire_matrix_gate_on_reversed_wires(self):
-        """A named two-wire matrix on q3 and q0 matches applying the matrix to those wires directly."""
+        """A two-wire matrix gate on q3 and q0 gives the same state as applying the matrix to those wires directly."""
         # CY written out, so swapping its wires changes the result.
         matrix = [
             [1, 0,  0,   0],
@@ -99,7 +99,7 @@ class TestCircuitGatesAndImports(unittest.TestCase):
     """Check how gates from circuits are validated, and how imported gates are reused or renamed."""
 
     def test_malformed_circuit_gates_are_rejected(self):
-        """Gates from circuits with unknown gates, measurements, bad wires, no operations or a cycle are rejected."""
+        """A gate built from a circuit is rejected if it has unknown gates, measurements, bad wires, no gates or contains itself."""
         def circuit_gate(gate_id, *operations, wire_count=2):
             return CircuitGate(gate_id, wire_count, tuple(GateOperation(gate, wires) for gate, wires in operations))
 
@@ -122,7 +122,7 @@ class TestCircuitGatesAndImports(unittest.TestCase):
                 define()
 
     def test_import_reuses_identical_gates_and_renames_conflicts(self):
-        """An identical gate is reused. A clash renames the incoming gate, with gates built on it following, or uses the local gate."""
+        """Importing an identical gate reuses it. On a name clash the incoming gate is renamed, with the gates built on it, or the local gate is kept."""
         flip = MatrixGate("Flip", [[0, 1], [1, 0]])
         local = GateLibrary([flip, MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]]), ControlledGate("CRot", "Rot", 2)])
         incoming = (

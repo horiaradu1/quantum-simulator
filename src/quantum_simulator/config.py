@@ -9,7 +9,7 @@ from pathlib import Path
 class Limits:
     """Resource and display limits shared by the simulator and its frontends."""
 
-    max_qubits: int = 100
+    max_qubits: int = 200
 
     max_state_qubits: int = 20
     max_density_qubits: int = 10

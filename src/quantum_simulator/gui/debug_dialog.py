@@ -56,7 +56,7 @@ class DebugDialog(QDialog):
         self.view = CircuitView(library=circuit.gate_library(), editable=False)
         self.view.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
         self.view.render_circuit(n_qubits=circuit.qubits, gates=circuit.gates, column_count=circuit.column_count)
-        self.view.set_initial_state(circuit.initial_bits)
+        self.view.set_initial_state(circuit.initial_bits, circuit.initial_superpositions)
         layout.addWidget(self.view, 1)
 
         self.timeline = QListWidget()

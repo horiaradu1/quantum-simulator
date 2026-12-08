@@ -113,7 +113,7 @@ def describe_result(snapshot: ResultSnapshot) -> str:
     parts = [snapshot.name, origin, snapshot.simulator.name, f"{qubits} {'qubit' if qubits == 1 else 'qubits'}"]
     if snapshot.settings.density:
         parts.append("density matrix")
-    elif snapshot.settings.p > 0:
+    elif snapshot.settings.noisy:
         seed = "" if snapshot.settings.seed is None else f", seed {snapshot.settings.seed}"
         parts.append(f"noisy state vector{seed}")
     if snapshot.measurements:

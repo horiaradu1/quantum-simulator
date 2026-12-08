@@ -15,17 +15,20 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 from quantum_simulator import (
+    ChannelNoise,
     Circuit,
     CircuitGate,
     GateOperation,
     PlacedGate,
     RunSettings,
+    Superposition,
     run,
 )
+from quantum_simulator.application.circuit_run import run_basis_inputs
 from quantum_simulator.quantum.density_state import MAX_DENSITY_QUBITS
 from quantum_simulator.server import MAX_REQUEST_BYTES, SimulationHandler, create_server
 from quantum_simulator.simulation.shots import shot_steps
-from quantum_simulator.simulation.simulators import QISKIT, run_on
+from quantum_simulator.simulation.simulators import QISKIT, QUIKQUAK, check_run, run_on
 
 BELL_DOCUMENT = {
     "kind": "circuit",
@@ -43,19 +46,30 @@ class TestPythonRun(unittest.TestCase):
     """Run circuits with the Python call that the desktop app also uses."""
 
     def test_columns_run_in_order(self):
-        """Gates run by column, not in the order they were placed."""
+        """Gates run column by column, not in the order they were placed."""
         # H then X keeps |+>. X then H would give |->.
         circuit = Circuit(1, "0", (PlacedGate(1, "X", (0,)), PlacedGate(0, "H", (0,))))
         assert_allclose(run(circuit).amplitudes, np.array([1, 1]) / sqrt(2))
 
     def test_qiskit_refuses_settings_it_cannot_run(self):
-        """Called directly, an external simulator such as Qiskit rejects noise and a density matrix instead of returning an ideal state."""
+        """Qiskit called directly rejects noise and density-matrix settings instead of ignoring them."""
         circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
         with self.assertRaisesRegex(ValueError, "set Noise p to 0 and choose State vector"):
             run_on(QISKIT, circuit, RunSettings(p=1, density=True))
 
+    def test_channels_and_superpositions_only_run_where_supported(self):
+        """Noise channels run only on QuikQuak's density matrix, and Run all basis inputs refuses a superposed wire."""
+        channels = (ChannelNoise("phase_damping", (0.3,)),)
+        self.assertIn("clear the noise channels", check_run(QISKIT, RunSettings(density=True, channels=channels)).message)
+        self.assertFalse(check_run(QUIKQUAK, RunSettings(channels=channels)).can_run)
+        self.assertTrue(check_run(QUIKQUAK, RunSettings(density=True, channels=channels)).can_run)
+
+        superposed = Circuit(1, "0", initial_superpositions=(Superposition(0, 0.6, 0.8),))
+        with self.assertRaisesRegex(ValueError, "Clear the superpositions"):
+            next(run_basis_inputs(superposed, RunSettings(), QUIKQUAK))
+
     def test_simulator_and_server_import_without_qt(self):
-        """The simulator, editor session and server import while Qt is blocked."""
+        """The simulator, editor and server load without Qt."""
         script = (
             "import sys; sys.modules['PySide6'] = None; "
             "import quantum_simulator.application.editor, quantum_simulator.server"
@@ -75,7 +89,7 @@ class TestShotRuns(unittest.TestCase):
         return finished.exception.value
 
     def test_shots_use_selected_measurement_basis(self):
-        """H on zero always yields plus in the Hadamard basis in both simulation modes."""
+        """Shots of H|0> always read + in the +/- basis, in both simulation modes."""
         circuit = Circuit(1, "0", (PlacedGate(0, "H", (0,)),))
         for density in (False, True):
             with self.subTest(density=density):
@@ -84,7 +98,7 @@ class TestShotRuns(unittest.TestCase):
                 assert_allclose(result.exact, [1, 0], atol=1e-12)
 
     def test_trajectories_draw_fresh_noise_and_replay_by_seed(self):
-        """Noise after Z on zero gives both bit values and the same counts when replayed."""
+        """Noisy shots after Z on |0> give both bit values, and the same seed repeats the counts."""
         circuit = Circuit(1, "0", (PlacedGate(0, "Z", (0,)),))
         settings = RunSettings(seed=7, p=0.25)
         result = self.collect_shots(circuit, settings, 1200)
@@ -95,7 +109,7 @@ class TestShotRuns(unittest.TestCase):
         assert_allclose(result.counts / 1200, result.exact, atol=0.05)
 
     def test_shots_above_density_limit(self):
-        """Wide noisy state-vector circuits still return counts when the exact reference cannot fit."""
+        """Noisy shots still work on circuits too wide for the exact density matrix."""
         width = MAX_DENSITY_QUBITS + 1
         circuit = Circuit(width, "0" * width, (PlacedGate(0, "Z", (0,)),))
         result = self.collect_shots(circuit, RunSettings(seed=5, p=1), 5)
@@ -132,7 +146,7 @@ class TestHttpServer(unittest.TestCase):
                 return error.code, json.load(error)
 
     def test_bell_state_matches_python(self):
-        """The server returns every Bell-state outcome at full precision, as the Python run does."""
+        """The HTTP server returns the Bell state at full precision, the same as running it in Python."""
         status, body = self.post(BELL_DOCUMENT)
         self.assertEqual(status, 200)
 
@@ -143,7 +157,7 @@ class TestHttpServer(unittest.TestCase):
         assert_allclose([outcome["probability"] for outcome in outcomes], [0.5, 0, 0, 0.5])
 
     def test_measure_returned_state_twice(self):
-        """HTTP measurement retains every wire and repeats in the same basis on a second request."""
+        """Measuring through HTTP keeps every wire, and measuring again in the same basis repeats the result."""
         for density in (False, True):
             for basis in ("computational", "hadamard"):
                 status, state = self.post(BELL_DOCUMENT | {"settings": {"density": density, "basis": basis}})
@@ -161,7 +175,7 @@ class TestHttpServer(unittest.TestCase):
                     self.assertEqual(status, 400)
 
     def test_circuit_gate_in_a_request(self):
-        """A request defining a Bell gate from a circuit on q3 and q1 gives the same state as the Python definition."""
+        """A Bell gate defined in an HTTP request and placed on q3 and q1 gives the same state as in Python."""
         bell = CircuitGate("Bell", 2, (GateOperation("H", (0,)), GateOperation("CNOT", (0, 1))))
         circuit = Circuit(4, "0000", (PlacedGate(0, "Bell", (3, 1)),), definitions=(bell,))
         document = circuit.to_dict()
@@ -176,7 +190,7 @@ class TestHttpServer(unittest.TestCase):
         assert_array_equal(amplitudes, run(circuit).amplitudes)
 
     def test_density_request_returns_probabilities_and_matrix(self):
-        """A density-matrix run returns each outcome's probability and the matrix, since it has no amplitudes."""
+        """An HTTP density-matrix run returns each outcome's probability and the matrix, but no amplitudes."""
         status, body = self.post(BELL_DOCUMENT | {"settings": {"density": True}})
         self.assertEqual(status, 200)
         self.assertEqual(body["kind"], "density")
@@ -185,7 +199,7 @@ class TestHttpServer(unittest.TestCase):
         assert_allclose(matrix, [[0.5, 0, 0, 0.5], [0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0, 0, 0.5]], atol=1e-12)
 
     def test_invalid_requests_return_an_error(self):
-        """Invalid circuits and settings, and registers too large for the chosen simulation, return status 400."""
+        """Invalid circuits, invalid settings or too many qubits get HTTP status 400."""
         cases = {
             "unknown gate": {"columns": [[{"gate": "CNOT10", "wires": [0, 1]}]]},
             "missing wire": {"columns": [[{"gate": "CNOT", "wires": [0]}]]},
@@ -213,7 +227,7 @@ class TestCircuitModel(unittest.TestCase):
     """Check the circuit data accepted before simulation."""
 
     def test_invalid_wires_are_rejected_before_running(self):
-        """Document import and Python construction reject invalid wires at placement validation."""
+        """Invalid wires are rejected when a circuit is loaded or built, before it runs."""
         for wires in ((0, 0), (0, 2), (-1, 1), (True, False), (0, 1.0)):
             with self.subTest(wires=wires):
                 document = BELL_DOCUMENT | {"columns": [[{"gate": "CNOT", "wires": list(wires)}]]}
@@ -223,7 +237,7 @@ class TestCircuitModel(unittest.TestCase):
                     Circuit(2, "00", (PlacedGate(0, "CNOT", wires),))
 
     def test_column_count_preserves_empty_columns(self):
-        """Leading, internal and trailing empty columns retain their positions on import."""
+        """Empty columns at the start, middle and end keep their places when a circuit is loaded."""
         h, cnot = BELL_DOCUMENT["columns"]
         cases = (([], []), ([[], []], []), ([[], h, [], cnot, [], []], [1, 3]))
         for columns, occupied_steps in cases:
@@ -237,7 +251,7 @@ class TestRequestLength(unittest.TestCase):
     """Check framing errors before the handler touches the request stream."""
 
     def test_bad_lengths_are_rejected_before_read(self):
-        """Missing, malformed, ambiguous and oversized lengths get a client error before reading."""
+        """Requests with a missing, malformed, conflicting or oversized length get an error before the body is read."""
         cases = (
             ([], 411),
             (["-1"], 400),

@@ -22,7 +22,7 @@ from ..circuits.circuit import Circuit
 from ..circuits.gate_catalog import format_angle
 from ..simulation.settings import RunSettings
 from ..simulation.simulators import SIMULATORS
-from .outcomes_table import amplitude_text
+from .outcomes_table import amplitude_text, probability_text
 
 _MAX_OUTCOME_ROWS = 256
 _SHOWN_PROBABILITY = 1e-24
@@ -153,7 +153,7 @@ class BackendComparisonDialog(QDialog):
             return ["-"] * len(outcomes)
         if self._density:
             probabilities = result.state.probabilities_of()
-            return [f"{probabilities[outcome]:.2%}" for outcome in outcomes]
+            return [probability_text(probabilities[outcome]) for outcome in outcomes]
         amplitudes = result.state.amplitudes
         return [amplitude_text(amplitudes[outcome]) for outcome in outcomes]
 

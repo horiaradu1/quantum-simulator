@@ -1,10 +1,8 @@
 """Provide the arrow buttons shared by the qubit count, binary state and noise inputs."""
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPolygonF
+from PySide6.QtGui import QPainter, QPalette, QPolygonF
 from PySide6.QtWidgets import QAbstractSpinBox, QProxyStyle, QSpinBox, QStyle
-
-from .styles import ACCENT
 
 
 class _SpinArrowStyle(QProxyStyle):
@@ -24,7 +22,7 @@ class _SpinArrowStyle(QProxyStyle):
             center + QPointF(4.5, -direction * 2.5),
             center + QPointF(0, direction * 2.5),
         ])
-        color = QColor(ACCENT)
+        color = option.palette.color(QPalette.ColorRole.Accent)
         if not option.state & QStyle.StateFlag.State_Enabled:
             color.setAlpha(120)
 

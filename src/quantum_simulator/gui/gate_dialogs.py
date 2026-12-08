@@ -39,10 +39,8 @@ _MAX_NAME_LENGTH = 8
 _WIRE_COUNT_WIDTH = 64
 _MIN_DIALOG_WIDTH = 560
 _PASSED, _FAILED, _NOT_CHECKED = "OK", "X", "-"
-_MARK_COLORS = {_PASSED: "#2e7d32", _FAILED: "#c62828", _NOT_CHECKED: "#8a8198"}
 _UNREADABLE_CELL_STYLE = "border: 1px solid #c62828; border-radius: 3px;"
 _CELL_WIDTH = 96
-_REFERENCE_COLOR = "#60576f"
 
 # Everything a matrix cell accepts, with examples. The dialog evaluates each example,
 # so the values it shows always match what the parser does.
@@ -61,7 +59,7 @@ _CELL_INPUTS = (
 def _example(text: str) -> str:
     """An example input in bold, followed by its value when that differs from the text."""
     value = format_complex(parse_complex(text))
-    example = f'<span style="color: #382967; font-weight: 600;">{escape(text)}</span>'
+    example = f"<b>{escape(text)}</b>"
     return example if value == text else f"{example} = {escape(value)}"
 
 
@@ -75,7 +73,7 @@ def _input_reference() -> QWidget:
     layout.setColumnStretch(1, 1)
     for row, (kind, examples) in enumerate(_CELL_INPUTS):
         kind_label = QLabel(kind)
-        kind_label.setStyleSheet(f"color: {_REFERENCE_COLOR};")
+        kind_label.setObjectName("hint")
         layout.addWidget(kind_label, row, 0)
         layout.addWidget(QLabel(",&nbsp;&nbsp; ".join(_example(text) for text in examples)), row, 1)
 
@@ -85,7 +83,7 @@ def _input_reference() -> QWidget:
     )
     for offset, note in enumerate(notes):
         note_label = QLabel(note)
-        note_label.setStyleSheet(f"color: {_REFERENCE_COLOR};")
+        note_label.setObjectName("hint")
         layout.addWidget(note_label, len(_CELL_INPUTS) + offset, 0, 1, 2)
     return reference
 
@@ -108,6 +106,7 @@ class Checklist(QWidget):
         self.details: dict[str, QLabel] = {}
         for row, title in enumerate(titles):
             mark = QLabel(_NOT_CHECKED)
+            mark.setProperty("checkStatus", "pending")
             mark.setFixedWidth(mark.fontMetrics().horizontalAdvance('OK') + 6)
             title_label = QLabel(title)
             title_label.setStyleSheet("font-weight: 600;")
@@ -124,9 +123,12 @@ class Checklist(QWidget):
 
     def set_result(self, title: str, passed: bool | None, detail: str) -> None:
         """Show a check as passed, failed, or not checked yet (None)."""
-        mark = {True: _PASSED, False: _FAILED, None: _NOT_CHECKED}[passed]
-        self._marks[title].setText(mark)
-        self._marks[title].setStyleSheet(f"color: {_MARK_COLORS[mark]}; font-weight: 700;")
+        text, status = {True: (_PASSED, "passed"), False: (_FAILED, "failed"), None: (_NOT_CHECKED, "pending")}[passed]
+        mark = self._marks[title]
+        mark.setText(text)
+        mark.setProperty("checkStatus", status)
+        mark.style().unpolish(mark)
+        mark.style().polish(mark)
         self.details[title].setText(detail)
 
 
@@ -282,7 +284,7 @@ class MatrixGateDialog(_DefinitionDialog):
     @staticmethod
     def _value_label() -> QLabel:
         label = QLabel()
-        label.setStyleSheet("color: #60576f;")
+        label.setObjectName("hint")
         font = label.font()
         font.setPointSize(font.pointSize() - 1)
         label.setFont(font)

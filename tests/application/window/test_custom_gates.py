@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox, QTableWidget
 
 from quantum_simulator import Circuit, ControlledGate, MatrixGate, PlacedGate, run
 from quantum_simulator.circuits.gate_library import (
@@ -19,6 +19,7 @@ from quantum_simulator.gui.gate_dialogs import (
     MatrixGateDialog,
 )
 from quantum_simulator.gui.gate_manager import GateManagerDialog
+from quantum_simulator.gui.circuit_view import CircuitView
 from quantum_simulator.gui.window import SimulatorWindow
 from quantum_simulator.serialization.circuit_file import save_circuit
 from quantum_simulator.serialization.gate_file import load_gates, save_gates
@@ -30,7 +31,7 @@ class TestUserGates(WindowTestCase):
     """Define gates through the Gates menu and use them in the circuit."""
 
     def test_define_open_edit_and_save_gate(self):
-        """A saved gate from a circuit opens for editing and saves back to its own file, and an older circuit can use mine."""
+        """A saved gate can be opened, edited and saved back to its own file, and a circuit with the old version can use the edited one."""
         window = self.window
         window.qubit_count.setValue(1)
         self.drop_gate("H", 0, 0)
@@ -90,7 +91,7 @@ class TestUserGates(WindowTestCase):
         assert_array_equal(run(window.session.circuit("00")).amplitudes, [0, 0, 0, 1])
 
     def test_define_matrix_gate_place_and_run(self):
-        """A typed matrix becomes a palette gate that runs like its matrix. A nonunitary one cannot be added."""
+        """A typed matrix becomes a palette gate that runs like its matrix, and a non-unitary matrix is refused."""
         window = self.window
 
         def fill_cells(dialog, rows):
@@ -125,7 +126,7 @@ class TestUserGates(WindowTestCase):
         assert_allclose(window.session.result.amplitudes, [0.6, 0, 0.8, 0], atol=1e-12)
 
     def test_create_or_create_and_save(self):
-        """Create adds an unsaved gate. Create and save... stays open after a cancel or failed write, then saves the gate with its base."""
+        """Create adds the gate to the palette, and Create and save also writes it to a file, retrying after a cancel or failed write."""
         window = self.window
         self.create_gate(MatrixGateDialog, window.new_matrix_gate_action, "Rot")
         self.assertEqual(window.session.unsaved_gates, {"Rot"})
@@ -173,7 +174,7 @@ class TestGateFiles(WindowTestCase):
     """Open and save gate files through the File menu, resolve name clashes, and warn about unsaved gates."""
 
     def test_name_conflicts_and_bad_gate_files(self):
-        """A clashing gate in an opened circuit is renamed or replaced by mine. A cancel or a bad gate file changes nothing."""
+        """A gate in an opened circuit with the same name as mine is renamed or replaced, and Cancel or a bad file changes nothing."""
         window = self.window
         window._add_definition(MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]]))
         broken = self.data_directory / "broken.json"
@@ -229,7 +230,7 @@ class TestGateFiles(WindowTestCase):
         self.assertTrue(window.session.modified)
 
     def test_opening_a_gate_follows_the_gate_chosen(self):
-        """Use mine with a local matrix gate keeps the open circuit and edits nothing. Cancel leaves the palette alone."""
+        """Opening a gate whose name is taken does nothing on Cancel, and Use mine keeps the open circuit unchanged."""
         window = self.window
         window._add_definition(MatrixGate("Inner", [[0, 1], [1, 0]]))
         self.drop_gate("H", 0, 0)
@@ -255,7 +256,7 @@ class TestGateFiles(WindowTestCase):
         self.assertEqual(window.session.gates, [PlacedGate(0, "H", (0,))])
 
     def test_saving_a_gate_keeps_the_other_gates_in_its_file(self):
-        """Editing one of two independent gates in a file and saving it rewrites only that gate."""
+        """Saving one gate from a file of two rewrites only that gate."""
         window = self.window
         first = CircuitGate("First", 1, (GateOperation("H", (0,)),))
         second = CircuitGate("Second", 1, (GateOperation("X", (0,)),))
@@ -278,7 +279,7 @@ class TestGateFiles(WindowTestCase):
         self.assertEqual(saved["First"].operations, (GateOperation("H", (0,)), GateOperation("Z", (0,))))
 
     def test_overwriting_last_saved_copy_restores_close_warning(self):
-        """A gate survives overwriting one copy, but losing its last file triggers the close warning."""
+        """If the only saved copy of a gate is overwritten, closing warns about losing the gate again."""
         window = self.window
         window._add_definition(MatrixGate("Flip", [[0, 1], [1, 0]]))
         window._add_definition(MatrixGate("Phase", [[1, 0], [0, -1]]))
@@ -302,7 +303,7 @@ class TestGateFiles(WindowTestCase):
         self.assertTrue(window.isVisible())
 
     def test_closing_asks_about_gates_saved_nowhere(self):
-        """Closing asks before losing a custom gate that no saved file holds. Saving a circuit that uses it settles it."""
+        """Closing asks before losing a custom gate that no file holds, and saving a circuit that uses it is enough."""
         window = self.window
         window._add_definition(MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]]))
         window._add_definition(MatrixGate("Flip", [[0, 1], [1, 0]]))
@@ -328,8 +329,43 @@ class TestGateFiles(WindowTestCase):
 class TestGateManager(WindowTestCase):
     """Inspect gates and delete custom ones through Gates -> Manage gates."""
 
+    def test_visualize_nested_controlled_gate(self):
+        """The diagram expands a nested circuit on mapped wires with its controls, angle and matrix block."""
+        session = self.window.session
+        session.library.add(
+            MatrixGate("Flip", [[0, 1], [1, 0]]),
+            CircuitGate("Inner", 2, (GateOperation("RY", (1,), 0.5), GateOperation("CNOT", (1, 0)))),
+            CircuitGate("Outer", 2, (GateOperation("Inner", (1, 0)), GateOperation("Flip", (1,)))),
+            ControlledGate("COuter", "Outer", 3),
+        )
+        manager = GateManagerDialog(session, self.window)
+        self.addCleanup(manager.deleteLater)
+        self.assertTrue(manager.visualize_button.isHidden())
+        manager.select_gate("COuter")
+        self.assertFalse(manager.visualize_button.isHidden())
+
+        opened = []
+
+        def inspect(dialog):
+            opened.append(dialog.windowTitle())
+            diagram = dialog.findChild(CircuitView)
+            self.assertIsNone(dialog.findChild(QTableWidget))
+            self.assertFalse(diagram._editable)
+            gates = diagram._gates
+            self.assertEqual(gates, (
+                PlacedGate(0, "RY", (0, 1), 0.5),
+                PlacedGate(1, "CNOT", (0, 1, 2)),
+                PlacedGate(2, "Flip", (0, 2)),
+            ))
+            self.assertEqual(diagram._enclosing_controls, dict.fromkeys(gates, 1))
+
+        with patch.object(QDialog, "exec", inspect):
+            manager.visualize_button.click()
+        self.assertEqual(opened, ["Gate diagram — COuter"])
+        self.assertEqual(session.gates, [])
+
     def test_custom_gate_can_be_deleted_only_after_removing_it(self):
-        """A placed custom gate shows its matrix but cannot be deleted until it is removed from the circuit."""
+        """A placed custom gate shows its matrix but can be deleted only after it is removed from the circuit."""
         window = self.window
         window._add_definition(MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]]))
         self.drop_gate("Rot", 0, 0)
@@ -354,7 +390,7 @@ class TestGateManager(WindowTestCase):
         self.assertNotIn("Rot", window.session.library)
 
     def test_large_gate_shows_a_note_instead_of_its_matrix(self):
-        """A six-wire gate shows a note instead of building its 64x64 matrix table."""
+        """A six-wire gate shows a note instead of its 64x64 matrix."""
         session = self.window.session
         session.library.add(
             MatrixGate("U3", np.eye(8)),

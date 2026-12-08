@@ -22,13 +22,13 @@ from PySide6.QtWidgets import (
 
 from ..application.editor import EditorSession
 from ..application.gate_expressions import format_complex
-from ..circuits.circuit import PlacedGate
+from ..circuits.circuit import PlacedGate, place_in_columns
+from ..circuits.gate_library import GateOperation
 from ..config import LIMITS
 from .circuit_view import CircuitView
 
 _GATE_ID_ROLE = Qt.ItemDataRole.UserRole
 _LIST_WIDTH = 170
-_NOTE_COLOR = "#60576f"
 _PREVIEW_MARGIN = 8
 _MAX_SHOWN_MATRIX_WIRES = min(LIMITS.max_gate_preview_wires, LIMITS.max_state_qubits)
 
@@ -56,7 +56,7 @@ class GateManagerDialog(QDialog):
         self.gate_list = QListWidget()
         self.gate_list.setFixedWidth(_LIST_WIDTH)
         self.title = QLabel()
-        self.title.setStyleSheet("font-size: 17px; font-weight: 700; color: #382967;")
+        self.title.setObjectName("sectionTitle")
         self.description = QLabel()
         self.description.setWordWrap(True)
         self.wires = QLabel()
@@ -70,9 +70,11 @@ class GateManagerDialog(QDialog):
         self.matrix.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.matrix.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.matrix_note = QLabel()
-        self.matrix_note.setStyleSheet(f"color: {_NOTE_COLOR};")
+        self.matrix_note.setObjectName("hint")
 
         self.usage = QLabel()
+        self.visualize_button = QPushButton("Visualize gate")
+        self.visualize_button.clicked.connect(self._visualize_selected)
         self.delete_button = QPushButton("Delete gate")
         self.delete_button.clicked.connect(self._delete_selected)
         self.save_button = QPushButton("Save gate as...")
@@ -80,7 +82,7 @@ class GateManagerDialog(QDialog):
         if save_gate is not None:
             self.save_button.clicked.connect(lambda: save_gate(self._selected_gate()))
         self.delete_reason = QLabel()
-        self.delete_reason.setStyleSheet(f"color: {_NOTE_COLOR};")
+        self.delete_reason.setObjectName("hint")
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
 
@@ -107,6 +109,7 @@ class GateManagerDialog(QDialog):
 
         details.addWidget(self.usage)
         delete_row = QHBoxLayout()
+        delete_row.addWidget(self.visualize_button)
         delete_row.addWidget(self.save_button)
         delete_row.addWidget(self.delete_button)
         delete_row.addWidget(self.delete_reason, 1)
@@ -166,6 +169,7 @@ class GateManagerDialog(QDialog):
         self.title.setText(spec.label)
         self.description.setText(spec.description)
         self.wires.setText(f"Wires: {spec.wire_count}")
+        self.visualize_button.setVisible(not library.is_builtin(gate_id))
         self._show_symbol(gate_id, spec.wire_count)
         self._show_matrix(gate_id, spec.wire_count)
         self._show_usage(gate_id)
@@ -177,6 +181,32 @@ class GateManagerDialog(QDialog):
         column_end = (self.preview.cell_center(0, 0).x() + self.preview.cell_center(1, 0).x()) / 2
         bottom = self.preview.cell_center(0, wire_count).y()
         self.preview.setFixedSize(round(column_end) + _PREVIEW_MARGIN, round(bottom))
+
+    def _visualize_selected(self) -> None:
+        gate_id = self._selected_gate()
+        library = self._session.library
+        width = library.spec(gate_id).wire_count
+        instructions = list(library.instructions(gate_id, range(width)))
+        operations = (
+            GateOperation(step.gate, step.controls + step.wires, step.angle) for step in instructions
+        )
+        gates = place_in_columns(operations, width)
+        controls = {gate: len(step.controls) for gate, step in zip(gates, instructions, strict=True) if step.controls}
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Gate diagram — {gate_id}")
+        diagram = CircuitView(library=library, editable=False)
+        diagram.setAccessibleName(f"{gate_id} gate diagram")
+        diagram.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        diagram.render_circuit(n_qubits=width, gates=gates, enclosing_controls=controls)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(diagram)
+        layout.addWidget(buttons)
+        dialog.resize(760, 420)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _show_matrix(self, gate_id: str, wire_count: int) -> None:
         size = 2**wire_count

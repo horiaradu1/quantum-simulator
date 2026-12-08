@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-08
+
+- Noise channels (bit-phase flip, depolarizing, amplitude and phase damping) for density matrices, with per-wire, gate and column rules.
+- Superposition start states, tomography and T1/T2 decoherence tool.
+- Fix phase damping's second Kraus operator.
+- Generate native Deutsch–Jozsa, Bernstein–Vazirani, Grover and teleportation circuits from the Algorithms menu.
+- Test report shows circuit images for the quantum circuit tests.
+- build the Amazon Braket Algorithm Library
+- Add Logging
+- Run circuits on Amazon Braket devices
+- Add AI Local assistant with a local Ollama model.
+
 ## 2026-12-07
 
 - Code and comments improvements

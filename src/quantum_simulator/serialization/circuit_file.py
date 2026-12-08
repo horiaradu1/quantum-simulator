@@ -1,14 +1,18 @@
 """Save and open circuit files, and list the shared circuits that ship with the simulator."""
 
+import logging
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from ..circuits.circuit import Circuit
+from ..quantum.channels import check_channel_wires
 from ..simulation.settings import RunSettings
 from .circuit_document import circuit_from_dict, circuit_to_dict
 from .json_file import read_json, write_json
 from .settings_document import settings_from_dict, settings_to_dict
+
+logger = logging.getLogger(__name__)
 
 _SHARED_CIRCUITS = files("quantum_simulator") / "resources" / "circuits"
 
@@ -19,6 +23,7 @@ def save_circuit(path: Path, circuit: Circuit, settings: RunSettings | None = No
     if settings is not None:
         document["settings"] = settings_to_dict(settings)
     write_json(path, document)
+    logger.info("Saved circuit %s", path)
 
 
 def load_circuit(path: Traversable) -> tuple[Circuit, RunSettings | None]:
@@ -27,6 +32,9 @@ def load_circuit(path: Traversable) -> tuple[Circuit, RunSettings | None]:
     circuit = circuit_from_dict(document)
     settings_document = document.get("settings")
     settings = None if settings_document is None else settings_from_dict(settings_document)
+    if settings is not None:
+        check_channel_wires(circuit.qubits, settings.channels)
+    logger.info("Read circuit %s: %d qubits, %d gates", path, circuit.qubits, len(circuit.gates))
     return circuit, settings
 
 

@@ -1,0 +1,24 @@
+# Single QuikQuak instance at http://localhost:8080/
+# Run from the repository root: docker compose -f deployment/docker-compose.yml up --build
+
+services:
+  quikquak:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    image: quikquak-selkies
+    init: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      # No login while bound to localhost. Set to true with SELKIES_BASIC_AUTH_PASSWORD before exposing it.
+      SELKIES_ENABLE_BASIC_AUTH: "false"
+    # Deployment limits replace the repository's quikquak.toml.
+    volumes:
+      - ./quikquak.toml:/app/quikquak.toml:ro
+    # Lets the Local AI assistant reach Ollama on the host at http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    shm_size: 256m
+    stop_grace_period: 10s
+    restart: unless-stopped

@@ -11,7 +11,7 @@ class TestInputValidation(unittest.TestCase):
     """Check that invalid register and gate inputs preserve the current state."""
 
     def test_reject_invalid_gates(self):
-        """Invalid gates leave the state intact."""
+        """Invalid gates are rejected and leave the state unchanged."""
         state = QuantumState(2)
         state.initialize("01")
         identity = [
@@ -44,7 +44,7 @@ class TestInputValidation(unittest.TestCase):
                 assert_array_equal(state.amplitudes, [0, 1, 0, 0])
 
     def test_invalid_initialization(self):
-        """Invalid register sizes are rejected, and invalid input bits preserve the previous state."""
+        """Invalid register sizes are rejected, and invalid starting bits leave the state unchanged."""
         for count in (0, -1, 2.5):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 QuantumState(count)

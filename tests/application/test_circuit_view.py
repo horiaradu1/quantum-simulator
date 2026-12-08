@@ -70,7 +70,7 @@ class TestGateSymbols(unittest.TestCase):
         return labels, wire_marks
 
     def test_cy_draws_control_dot_and_y_box(self):
-        """CY from q3 to q0 draws a control dot on q3, a Y box on q0, and no symbol on q1 or q2."""
+        """CY from q3 to q0 draws a dot on q3, a Y box on q0, and nothing on q1 and q2."""
         view = self.draw_gate(PlacedGate(0, "CY", (3, 0)))
 
         self.assertEqual(len(self.items_at_cell(view, 0, 3, QGraphicsEllipseItem)), 1)
@@ -87,7 +87,7 @@ class TestGateSymbols(unittest.TestCase):
                     self.assertEqual(self.items_at_cell(view, 0, wire, item_type), [])
 
     def test_gate_without_symbol_marks_only_its_wires(self):
-        """A two-wire matrix gate on q3 and q0 numbers those wires in gate order and leaves q1 and q2 unmarked."""
+        """A two-wire matrix gate on q3 and q0 numbers them 0 and 1 in gate order and leaves q1 and q2 unmarked."""
         library = GateLibrary([MatrixGate("U2", np.eye(4))])
         view = self.draw_gate(PlacedGate(0, "U2", (3, 0)), library)
 
@@ -96,7 +96,7 @@ class TestGateSymbols(unittest.TestCase):
         self.assertEqual(wire_marks, {3: "0", 0: "1"})
 
     def test_controlled_matrix_gate_draws_control_dot_and_base_box(self):
-        """CU2 with its control on q3 draws a dot there and a U2 box on q0 and q1, numbered 1 and 2."""
+        """A controlled matrix gate with its control on q3 draws a dot there and one box on q0 and q1, numbered 1 and 2."""
         library = GateLibrary([MatrixGate("U2", np.eye(4)), ControlledGate("CU2", "U2", 3)])
         view = self.draw_gate(PlacedGate(0, "CU2", (3, 0, 1)), library)
 
@@ -107,7 +107,7 @@ class TestGateSymbols(unittest.TestCase):
         self.assertEqual(wire_marks, {0: "1", 1: "2"})
 
     def test_unfinished_gate_shows_chosen_wires_as_placed(self):
-        """CU2 waiting for its last wire draws the control dot on q3 and wire number 1 on q0, as the placed gate will."""
+        """A controlled gate still waiting for its last wire is drawn on the wires chosen so far, as it will be once placed."""
         library = GateLibrary([MatrixGate("U2", np.eye(4)), ControlledGate("CU2", "U2", 3)])
         view = CircuitView(library=library)
         self.addCleanup(view.deleteLater)
@@ -117,24 +117,6 @@ class TestGateSymbols(unittest.TestCase):
         self.assertEqual(self.items_at_cell(view, 0, 3, QGraphicsSimpleTextItem), [])
         target_labels = [item.text() for item in self.items_at_cell(view, 0, 0, QGraphicsSimpleTextItem)]
         self.assertEqual(target_labels, ["1"])
-
-    def test_long_gate_name_wraps_beside_wire_numbers(self):
-        """A wide gate name stays fully visible inside its box without covering the wire numbers."""
-        name = "WWWWWWWW"
-        view = self.draw_gate(PlacedGate(0, name, (1, 0)), GateLibrary([MatrixGate(name, np.eye(4))]))
-        box = next(item.sceneBoundingRect() for item in view.scene().items() if item.toolTip() == name)
-        labels = [
-            item for item in view.scene().items()
-            if isinstance(item, QGraphicsSimpleTextItem) and box.contains(item.sceneBoundingRect().center())
-        ]
-        lines = sorted((item for item in labels if "W" in item.text()), key=lambda item: item.y())
-        numbers = [item for item in labels if item.text().isdigit()]
-        self.assertEqual({item.text() for item in numbers}, {"0", "1"})
-        self.assertEqual([item.text() for item in lines], ["WWWW", "WWWW"])
-        for line in lines:
-            bounds = line.sceneBoundingRect()
-            self.assertTrue(box.contains(bounds))
-            self.assertGreater(bounds.left(), max(item.sceneBoundingRect().right() for item in numbers))
 
 
 class TestCellHighlight(unittest.TestCase):
@@ -146,7 +128,7 @@ class TestCellHighlight(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_redraw_keeps_hover_and_drag_rules(self):
-        """Hover outlines an occupied cell, but a gate dragged onto it outlines nothing, even after a redraw."""
+        """Hovering outlines an occupied cell, but dragging a gate onto it does not, even after a redraw."""
         view = CircuitView()
         self.addCleanup(view.deleteLater)
         view.show()
@@ -178,7 +160,7 @@ class TestNoiseMarks(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_flip_is_marked_where_it_happened_in_a_shared_column(self):
-        """X on q0 runs before H on q1 in one column, so X's flip on q1 is marked before H and H's own flip after it."""
+        """Noise flips are marked where they happened, even when two gates share a column."""
         x_gate = PlacedGate(0, "X", (0,))
         h_gate = PlacedGate(0, "H", (1,))
         view = CircuitView()

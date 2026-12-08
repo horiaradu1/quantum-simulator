@@ -29,7 +29,7 @@ class TestEditorSession(unittest.TestCase):
     """Edit a circuit through the session and check its gates and last result."""
 
     def test_obsolete_runs_cannot_publish_results(self):
-        """Editing or starting a newer run cancels an iterator even before its first step."""
+        """Editing or starting a new run cancels the old run before it shows any results."""
         session = EditorSession(qubits=1)
         session.select_gate("X")
         session.place(0, 0)
@@ -51,7 +51,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertIs(session.result, latest)
 
     def test_older_qiskit_run_cannot_replace_a_newer_one(self):
-        """An obsolete SDK run cannot replace a newer result, and a cancelled queued run never starts."""
+        """An older Qiskit run cannot replace a newer result, and a cancelled queued run never starts."""
         held = Event()
         release = Event()
         run_statevector = Statevector.from_instruction
@@ -85,7 +85,7 @@ class TestEditorSession(unittest.TestCase):
         assert_array_equal(session.result.amplitudes, [1, 0])
 
     def test_invalid_cell_preserves_pending_control(self):
-        """An invalid cell leaves a pending CNOT ready for its original target."""
+        """Clicking an invalid cell keeps a half-placed CNOT waiting for its target."""
         session = EditorSession(qubits=2)
         session.select_gate("CNOT")
         self.assertIs(session.place(0, 0), Placement.WAITING)
@@ -96,7 +96,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertEqual(session.gates, [PlacedGate(0, "CNOT", (0, 1))])
 
     def test_edits_discard_last_result(self):
-        """Placing, removing or clearing gates discards the last run's result."""
+        """Placing, removing or clearing gates discards the last result."""
         session = EditorSession(qubits=2)
         session.place(0, 0)
         for edit in ("place", "remove", "clear"):
@@ -113,7 +113,7 @@ class TestEditorSession(unittest.TestCase):
                 self.assertIsNone(session.result)
 
     def test_history_keeps_the_result_before_each_run_or_measurement(self):
-        """After an edit and a rerun, the earlier run is previous. Measuring keeps the unmeasured state as previous. Failed and cancelled runs change neither."""
+        """The previous result is the run before a rerun, or the state before a measurement. Failed or cancelled runs change neither."""
         session = EditorSession(qubits=2)
         session.place(0, 0)
         _run(session, "00", "Plus")
@@ -147,7 +147,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertIs(session.results.previous.state, unmeasured)
 
     def test_fewer_qubits_remove_gates_on_missing_wires(self):
-        """Lowering the qubit count removes gates on missing wires and reselects H if needed."""
+        """Lowering the qubit count removes gates on missing wires, and selects H if the chosen gate no longer fits."""
         session = EditorSession(qubits=3)
         session.place(0, 0)
         session.select_gate("TOFFOLI")
@@ -160,7 +160,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertEqual(session.selected_gate, "H")
 
     def test_gates_in_use_cannot_be_deleted(self):
-        """A custom gate can be deleted only when no placed gate, controlled gate or gate from a circuit uses it."""
+        """A custom gate can be deleted only when no placed gate or other custom gate uses it."""
         session = EditorSession(qubits=2)
         rotation = MatrixGate("Rot", [[0.6, -0.8], [0.8, 0.6]])
         pair = CircuitGate("Pair", 2, (GateOperation("Rot", (1,)), GateOperation("CNOT", (0, 1))))
@@ -183,7 +183,7 @@ class TestEditorSession(unittest.TestCase):
         self.assertEqual(session.library.user_definitions, ())
 
     def test_gate_is_opened_and_saved_like_a_circuit(self):
-        """Opening a gate replaces the circuit. Saving it changes the gate for every use, and a new circuit replaces it."""
+        """A gate opens in the editor like a circuit, saving it updates every use, and New circuit closes it."""
         session = EditorSession(qubits=2)
         session.library.add(CircuitGate("Inner", 1, (GateOperation("H", (0,)),)))
 

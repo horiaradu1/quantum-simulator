@@ -14,6 +14,7 @@ class SeedField(QLineEdit):
 
     def __init__(self, seed: int | None = None):
         super().__init__("" if seed is None else str(seed))
+        self.setObjectName("seedField")
         self.setPlaceholderText("Random")
         self.setValidator(QIntValidator(0, 2**31 - 1, self))
         self.setFixedWidth(90)

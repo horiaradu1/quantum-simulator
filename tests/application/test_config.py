@@ -19,7 +19,7 @@ class ConfigTests(unittest.TestCase):
         self.path = Path(directory.name) / "quikquak.toml"
 
     def test_optional_overrides(self):
-        """Removing the file restores defaults, and related limits follow partial overrides."""
+        """Without a config file the defaults apply, and limits that depend on an overridden one follow it."""
         self.assertEqual(load_limits(self.path), Limits())
         self.path.write_text("[limits]\nmax_state_qubits = 8\nmax_plot_shots = 100\n")
         limits = load_limits(self.path)
@@ -28,7 +28,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(limits.max_density_qubits, 10)
 
     def test_invalid_overrides(self):
-        """Unknown keys, malformed TOML and unusable values identify the configuration file."""
+        """Unknown keys, broken TOML and invalid values give an error that names the config file."""
         for setting in ("max_qubit = 2", "max_qubits = true", "max_qubits = 0", "max_plot_shots = ",
                         "default_plot_shots = 10\nmax_plot_shots = 5"):
             with self.subTest(setting=setting):
@@ -37,7 +37,7 @@ class ConfigTests(unittest.TestCase):
                     load_limits(self.path)
 
     def test_launch_directory_controls_runtime_limits(self):
-        """A fresh Python process enforces demo limits for circuit, state and matrix creation."""
+        """The config file in the launch folder sets the qubit and matrix limits of a new process."""
         self.path.write_text("[limits]\nmax_qubits = 3\nmax_state_qubits = 2\nmax_density_qubits = 1\nmax_matrix_wires = 4\n")
         script = dedent("""\
             from unittest import TestCase

@@ -1,0 +1,13 @@
+# Used instead of a root .dockerignore because the Dockerfile lives here.
+# Allow only what the image needs, so .venv, data/, .env files and credentials stay out.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!quikquak.toml
+!src/
+!deployment/start.sh
+!deployment/autostart
+!deployment/control_agent.py
+**/__pycache__
+**/*.py[cod]

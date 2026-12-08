@@ -1,0 +1,2 @@
+# Keep LF in files copied into the Linux image, even with core.autocrlf on Windows.
+* text=auto eol=lf

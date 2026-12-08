@@ -1,15 +1,24 @@
-"""Run the suites in topic order and link the checklist results to their tests and assignment checks."""
+"""Run the suites in topic order and link the checklist results to their tests, circuit images and assignment checks."""
 
+import os
 import re
 import sys
 import unittest
 from collections import Counter
 from dataclasses import dataclass, field
+from html import escape
 from inspect import getsourcefile, getsourcelines, unwrap
 from os.path import relpath
 from pathlib import Path
 from textwrap import indent
 from urllib.parse import quote
+
+from PySide6.QtCore import qInstallMessageHandler
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QApplication
+
+from quantum.case import ReportedCircuit
+from quantum_simulator.gui.circuit_view import circuit_image
 
 _REPORT_ICONS = {
     "PASS": "[PASS]",
@@ -22,16 +31,19 @@ _REPORT_ICONS = {
 _CHECK_LABEL = "TO CHECK YOUR OWN CODE: "
 _SUITE_TITLES = {"quantum": "Quantum tests", "application": "Application tests", "backends": "Backend tests"}
 _TASKS_PATH = Path(__file__).resolve().parents[1] / "docs" / "tasks.md"
+_IMAGE_FOLDER = "circuit_images"
+_IMAGE_SCALE = 2
 
 
 @dataclass
 class TestReportEntry:
-    """One test result and the individual input cases shown beneath it."""
+    """One test result, the individual input cases shown beneath it and the circuits it ran."""
 
     description: str
     status: str = "PASS"
     detail: str = ""
     subtests: list[tuple[str, str, str]] = field(default_factory=list)
+    circuits: list[ReportedCircuit] = field(default_factory=list)
 
 
 def _method_name(test) -> str:
@@ -48,23 +60,6 @@ def _assignment_check_tests(tasks_path: Path) -> frozenset[str]:
     # The list ends at the next heading.
     checks = checks.split("\n#", 1)[0]
     return frozenset(re.findall(r"test_results\.md#(test_\w+)", checks))
-
-
-def _task_test_links(tasks_path: Path) -> dict[str, set[str]]:
-    """Collect test modules and individual report anchors cited by each assignment section."""
-    headings = {
-        "### B.": "B. Minor tasks",
-        "#### 1.": "C1. Interactive circuit GUI and debugger",
-        "#### 2.": "C2. Integrations",
-    }
-    links = {title: set() for title in headings.values()}
-    section = None
-    for line in tasks_path.read_text(encoding="utf-8").splitlines():
-        if line.startswith(("### ", "#### ")) and not line.startswith("#### Check your own code"):
-            section = next((title for prefix, title in headings.items() if line.startswith(prefix)), None)
-        elif section and line.startswith("- "):
-            links[section].update(re.findall(r"\]\(\.\./tests/([^)]*)\)", line))
-    return links
 
 
 def _test_source_url(test, destination: Path) -> str | None:
@@ -98,6 +93,57 @@ def _link_label(label: str, url: str | None) -> str:
 
 def _group_title(group: str) -> str:
     return group.removeprefix("test_").replace("_", " ").strip().capitalize()
+
+
+def _print_qt_message(mode, context, message: str) -> None:
+    """Print Qt's warnings except the offscreen platform's notes that it cannot raise windows or pass size hints."""
+    if not message.startswith("This plugin does not support"):
+        print(message, file=sys.stderr)
+
+
+def _start_offscreen_qt() -> None:
+    """Start Qt without windows for the GUI tests and the circuit images.
+
+    Qt's offscreen platform finds no fonts on Windows, so it reads the system fonts and uses Segoe UI as the app does.
+    """
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qInstallMessageHandler(_print_qt_message)
+    on_windows = sys.platform == "win32"
+    if on_windows:
+        windows_folder = Path(os.environ.get("WINDIR", "C:/Windows"))
+        os.environ.setdefault("QT_QPA_FONTDIR", str(windows_folder / "Fonts"))
+    application = QApplication.instance() or QApplication([])
+    if on_windows:
+        application.setFont(QFont("Segoe UI", 9))
+
+
+def _clear_circuit_images(folder: Path) -> None:
+    folder.mkdir(exist_ok=True)
+    for image in folder.glob("*.png"):
+        image.unlink()
+
+
+def _circuit_details(test_name: str, circuits: list[ReportedCircuit], folder: Path) -> str:
+    """Save each circuit as an image and return a collapsed block that shows them, and any compared results, under the test."""
+    items = []
+    for number, reported in enumerate(circuits, start=1):
+        image = circuit_image(reported.circuit, _IMAGE_SCALE)
+        path = folder / f"{test_name}_{number}.png"
+        if not image.save(str(path)):
+            raise OSError(f"Could not save {path}")
+        width = image.width() // _IMAGE_SCALE
+        item = f'<img src="{_IMAGE_FOLDER}/{path.name}" width="{width}" alt="Circuit">'
+        if reported.expected is not None:
+            item += f"<br>Expected: <code>{escape(reported.expected)}</code>"
+        if reported.received is not None:
+            item += f"<br>Received: <code>{escape(reported.received)}</code>"
+        items.append(item)
+    summary = "Circuit" if len(circuits) == 1 else "Circuits"
+    separator = "<br>"
+    if any(reported.expected is not None for reported in circuits):
+        summary += ", expected vs received"
+        separator = "<br><br>"
+    return f"<details><summary>{summary}</summary>{separator.join(items)}</details>"
 
 
 class ChecklistResult(unittest.TextTestResult):
@@ -192,6 +238,12 @@ class ChecklistResult(unittest.TextTestResult):
         super().addUnexpectedSuccess(test)
         self._report(test, "X", "UNEXPECTED PASS", " (unexpected pass)")
 
+    def stopTest(self, test):
+        super().stopTest(test)
+        circuits = getattr(test, "report_circuits", [])
+        if circuits:
+            self._report_entry(test).circuits = circuits
+
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
         if err is None:
@@ -211,25 +263,12 @@ class ChecklistResult(unittest.TextTestResult):
             summary += f", {counts['EXPECTED FAILURE']} expected failures"
         return summary
 
-    def _task_sections(self) -> list[str]:
-        lines = []
-        for title, links in _task_test_links(_TASKS_PATH).items():
-            lines.extend(("", f"## {title}", ""))
-            self.stream.writeln(f"\n{title}")
-            for entries in self._report_groups.values():
-                for test, entry in entries.items():
-                    module = type(test).__module__.replace(".", "/") + ".py"
-                    name = _method_name(test)
-                    if module in links or f"test_results.md#{name}" in links:
-                        status = _REPORT_ICONS[entry.status]
-                        self.stream.writeln(f"{status} {entry.description}")
-                        lines.append(f"- {status} [{entry.description}](#{name})")
-        return lines
-
     def write_markdown(self, destination: Path) -> None:
         outcome = "Passed" if self.wasSuccessful() else "Failed"
         count = f"{self.testsRun} {'test' if self.testsRun == 1 else 'tests'}"
         lines = ["# Test results", "", f"**{outcome}** - {count} run", "", self.outcome_summary()]
+        image_folder = destination.parent / _IMAGE_FOLDER
+        _clear_circuit_images(image_folder)
         previous_section = None
         for (section, title), entries in self._report_groups.items():
             if section != previous_section:
@@ -240,12 +279,15 @@ class ChecklistResult(unittest.TextTestResult):
                 source = _test_source_url(test, destination)
                 label = _link_label(entry.description, source)
                 icon = _REPORT_ICONS[entry.status]
-                lines.append(f"- {_test_anchor(test)}{icon} {self._check_label(test)}**{label}**{entry.detail}")
+                line = f"- {_test_anchor(test)}{icon} {self._check_label(test)}**{label}**{entry.detail}"
+                if entry.circuits:
+                    # On a line of its own, the HTML block would run on into the next entries until a blank line.
+                    line += " " + _circuit_details(_method_name(test), entry.circuits, image_folder)
+                lines.append(line)
                 for status, description, detail in entry.subtests:
                     subtest_label = _link_label(f"`{description}`", source)
                     lines.append(f"  - {_REPORT_ICONS[status]} {subtest_label}{detail}")
 
-        lines.extend(self._task_sections())
 
         failures = [*self.failures, *self.errors]
         if failures:
@@ -272,13 +314,18 @@ class ChecklistRunner(unittest.TextTestRunner):
         return result
 
 
+def _first_test(suite: unittest.TestSuite) -> unittest.TestCase | None:
+    """Find a module suite's first test. A base class such as CircuitTestCase adds an empty suite to the modules that import it."""
+    for item in suite:
+        test = _first_test(item) if isinstance(item, unittest.TestSuite) else item
+        if test is not None:
+            return test
+    return None
+
+
 def _checklist_order(suite: unittest.TestSuite) -> tuple[int, int]:
     first_topics = ("test_gate_properties", "test_gates", "test_circuit_equivalences", "test_circuit_results")
-    # Discovery nests test classes inside each module's suite.
-    test = suite
-    while isinstance(test, unittest.TestSuite):
-        test = next(iter(test), None)
-    package, _, topic = type(test).__module__.partition(".")
+    package, _, topic = type(_first_test(suite)).__module__.partition(".")
     priority = first_topics.index(topic) if topic in first_topics else len(first_topics)
     suites = list(_SUITE_TITLES)
     suite_rank = suites.index(package) if package in suites else len(suites)
@@ -286,6 +333,7 @@ def _checklist_order(suite: unittest.TestSuite) -> tuple[int, int]:
 
 
 def main() -> int:
+    _start_offscreen_qt()
     test_directory = Path(__file__).resolve().parent
     discovered = unittest.defaultTestLoader.discover(str(test_directory))
     suite = unittest.TestSuite(sorted(discovered, key=_checklist_order))

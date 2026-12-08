@@ -1,0 +1,13 @@
+{
+  "kind": "circuit",
+  "qubits": 2,
+  "initial_bits": "00",
+  "columns": [
+    [{"gate": "H", "wires": [0]}],
+    [{"gate": "CNOT", "wires": [0, 1]}],
+    [{"gate": "X", "wires": [0]}],
+    [{"gate": "Z", "wires": [0]}],
+    [{"gate": "CNOT", "wires": [0, 1]}],
+    [{"gate": "H", "wires": [0]}]
+  ]
+}

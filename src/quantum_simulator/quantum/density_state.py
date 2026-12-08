@@ -163,6 +163,80 @@ class DensityMatrixState:
                 coherence = select_bits(self._tensor, [(wire, row_bit), (self.n_qubits + wire, column_bit)])
                 coherence *= 1 - 2 * p
 
+    def bit_phase_flip(self, p: float, *qubits: int) -> None:
+        """Flip both the bit and the phase, equivalent to an Y=i*Z*X with probability p: rho->(1-p)rho+p Y rho Y"""
+        if not 0 <= p <= 1:
+            raise ValueError("p must be between 0 and 1.")
+        operators = [np.sqrt(1 - p) * np.eye(2), np.sqrt(p) * gate_matrix("Y", 1)]
+        for wire in validate_wires(qubits, self.n_qubits):
+            self.apply_channel(operators, wire)
+
+    def depolarizing(self, p: float, *qubits: int) -> None:
+        """A qubit loses all information, becoming fully mixed I/2 with probability p"""
+        if not 0 <= p <= 1:
+            raise ValueError("p must be between 0 and 1")
+        operators = [np.sqrt(p / 4) * gate_matrix(gate, 1) for gate in ("XYZ")] + [np.sqrt(1 - 0.75 * p) * np.eye(2)]
+        for wire in validate_wires(qubits, self.n_qubits):
+            self.apply_channel(operators, wire)
+
+    def amplitude_damping(self, angle: float, *qubits: int) -> None:
+        """For a photon QC, some photons are -lost-"""
+        if not 0 <= angle <= np.pi / 2:
+            raise ValueError("angle must be an angle from 0 to Pi/2")
+        E0 = np.array([
+            [1, 0],
+            [0, np.cos(angle)],
+        ])
+        E1 = np.array([
+            [0, np.sin(angle)],
+            [0, 0],
+        ])
+        operators = [E0, E1]
+        for wire in validate_wires(qubits, self.n_qubits):
+            self.apply_channel(operators, wire)
+
+    def general_amplitude_damping(self, p: float, angle: float, *qubits: int) -> None:
+        """General amplitude damping"""
+        if not 0 <= angle <= np.pi / 2:
+            raise ValueError("angle must be an angle from 0 to Pi/2")
+        if not 0 <= p <= 1:
+            raise ValueError("p must be between 0 and 1")
+        E0 = np.array([
+            [1, 0],
+            [0, np.cos(angle)],
+        ])
+        E1 = np.array([
+            [0, np.sin(angle)],
+            [0, 0],
+        ])
+        E2 = np.array([
+            [np.cos(angle), 0],
+            [0, 1],
+        ])
+        E3 = np.array([
+            [0, 0],
+            [np.sin(angle), 0],
+        ])
+        operators = [np.sqrt(p) * E0, np.sqrt(p) * E1, np.sqrt(1 - p) * E2, np.sqrt(1 - p) * E3]
+        for wire in validate_wires(qubits, self.n_qubits):
+            self.apply_channel(operators, wire)
+
+    def phase_damping(self, angle: float, *qubits: int) -> None:
+        """Loss of information without loss of energy-very very VERY nice"""
+        if not 0 <= angle <= np.pi / 2:
+            raise ValueError("angle must be between 0 and pi/2")
+        E0 = np.array([
+            [1, 0],
+            [0, np.cos(angle)],
+        ])
+        E1 = np.array([
+            [0, 0],
+            [0, np.sin(angle)],
+        ])
+        operators = [E0, E1]
+        for wire in validate_wires(qubits, self.n_qubits):
+            self.apply_channel(operators, wire)
+
     def apply_flip_noise(self, p: float, *qubits: int) -> dict[int, str]:
         """Apply the exact average of independent X and Z flips on each selected wire, defaulting to all wires.
         Return an empty flip record because density evolution averages over all outcomes.

@@ -31,7 +31,7 @@ class TestQasmImport(unittest.TestCase):
     """An imported program keeps its wires, phases and gate definitions, and its gates keep their order in columns."""
 
     def test_exported_circuit_imports_with_the_same_state(self):
-        """Round trips preserve amplitudes and custom gates. Initial bits become X gates."""
+        """An exported circuit imports with the same state and custom gates, and its starting bits become X gates."""
         step = CircuitGate("Step", 2, (
             GateOperation("W", (1, 0)),
             GateOperation("T", (1,)),
@@ -58,7 +58,7 @@ class TestQasmImport(unittest.TestCase):
         assert_allclose(library.matrix("W"), SWAP_WITH_PHASES.matrix, atol=1e-10)
 
     def test_gates_take_the_first_column_after_the_gates_crossing_their_wires(self):
-        """Preserve register order and place gates after earlier gates crossing their wires."""
+        """Imported gates keep the register order and go in the first free column after earlier gates on their wires."""
         circuit = circuit_from_qasm("""OPENQASM 3.0;
 include "stdgates.inc";
 qubit[2] a;
@@ -78,7 +78,7 @@ rz(pi / 4) b;
         ))
 
     def test_unsupported_statements_are_reported_with_their_lines(self):
-        """Report source lines for unsupported statements and syntax errors."""
+        """Unsupported statements and syntax errors are reported with their line numbers."""
         program = """OPENQASM 3.0;
 include "stdgates.inc";
 qubit[2] q;
@@ -98,7 +98,7 @@ sdg q[0];
             circuit_from_qasm("OPENQASM 3.0;\nqubit q;\nh q q;\n")
 
     def test_invalid_registers_and_unsupported_barriers_are_located(self):
-        """Reject oversized registers before allocation and report unsupported operations at the source."""
+        """Oversized registers are rejected before using memory, and unsupported operations are reported where they appear."""
         for statement, reason in (
             ("qubit[2 ** 80] other;", "at most"),
             ("qubit q;", "already declared"),

@@ -24,7 +24,7 @@ class TestGatePlacement(WindowTestCase):
     """Check how wire selections become complete gates in the editor."""
 
     def test_drag_bell_pair_after_removing_a_gate(self):
-        """Dragging H and CNOT after right-clicking away a stray X gives the Python Bell state."""
+        """After right-clicking a stray X away, dragging H and CNOT gives the Bell state."""
         window = self.window
         self.drop_gate("X", 0, 1)
         self.right_click_cell(0, 1)
@@ -42,7 +42,7 @@ class TestGatePlacement(WindowTestCase):
         assert_array_equal(window.session.result.amplitudes, run(bell).amplitudes)
 
     def test_drag_cy_onto_reversed_nonadjacent_wires(self):
-        """Dragging CY from q3 to q0 turns 0001 into +i on 1001. From q0 to q3, 0001 is unchanged."""
+        """Dragging CY from q3 to q0 turns 0001 into i|1001>, and from q0 to q3 leaves 0001 unchanged."""
         window = self.window
         window.qubit_count.setValue(4)
         cases = (
@@ -83,7 +83,7 @@ class TestGatePlacement(WindowTestCase):
         self.assertEqual(window.results_table.item(0, 0).text(), "1110")
 
     def test_restart_toffoli_in_another_step(self):
-        """Choosing a new column restarts Toffoli at its first control."""
+        """Choosing another column restarts Toffoli at its first control."""
         window = self.window
         grid = window.circuit_view
         window.qubit_count.setValue(3)
@@ -104,7 +104,7 @@ class TestRotations(WindowTestCase):
     """Place rotations with their own angles, change one, and keep the angles through saving and export."""
 
     def test_rotation_angles_are_edited_saved_and_exported(self):
-        """Edited rotation angles survive save, reopen and QASM export. Cancelling an angle discards the placement."""
+        """Edited rotation angles survive save, reopen and QASM export, and cancelling the angle discards the gate."""
         window = self.window
         view = window.circuit_view
         answers = [("pi/2", True), ("2*pi", True), ("", False)]
@@ -169,7 +169,7 @@ class TestCircuitFiles(WindowTestCase):
     """Save and open circuits through the File menu."""
 
     def test_export_qasm_keeps_unsaved_editor_state(self):
-        """Export from Integration into the default folder without saving the project."""
+        """QASM export writes the unsaved circuit to the default folder without saving the project."""
         window = self.window
         window.qubit_count.setValue(4)
         window.initial_state.setValue(0b1000)
@@ -192,7 +192,7 @@ class TestCircuitFiles(WindowTestCase):
         self.assertEqual(window.circuit_title.text(), "Circuit: Untitled")
 
     def test_save_new_open_and_run(self):
-        """A saved circuit reopens after New circuit and runs the same, with its name in the heading. An invalid file leaves it open."""
+        """A saved circuit reopens after New circuit and runs the same, and an invalid file leaves it open."""
         window = self.window
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -234,7 +234,7 @@ class TestCircuitFiles(WindowTestCase):
         self.assertEqual(window.session.gates, opened_gates)
 
     def test_opened_circuit_shows_trailing_empty_columns(self):
-        """An opened circuit shows all 30 of its empty columns, so a gate can be dropped in the last one."""
+        """An opened circuit shows all 30 of its empty columns, so a gate can go in the last one."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / "wide.json"
@@ -264,7 +264,7 @@ class TestUnsavedChanges(WindowTestCase):
     """Ask before unsaved edits or placed gates are lost."""
 
     def test_prompt_before_replacing_unsaved_changes(self):
-        """Opening, starting a new circuit or closing asks first. Cancel keeps the circuit, and Don't save goes ahead."""
+        """Open, New circuit and Close ask about unsaved changes. Cancel keeps the circuit, and Don't save goes ahead."""
         window = self.window
         self.drop_gate("H", 0, 0)
         cancel = QMessageBox.StandardButton.Cancel

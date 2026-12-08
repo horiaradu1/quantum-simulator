@@ -1,0 +1,202 @@
+# Multi-user QuikQuak: one sign-in URL, a session manager and a fixed pool of simulators.
+# Run from the repository root: docker compose -f deployment/multiuser/docker-compose.yml up --build
+# Settings come from deployment/multiuser/.env (see example.env); without it, two simulators run.
+name: quikquak-multiuser
+
+x-simulator: &simulator
+  image: quikquak-selkies
+  init: true
+  restart: always
+  # Everything a session writes is in memory and disappears when the container restarts.
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=512m
+    - /home/quikquak:uid=1000,gid=1000,mode=0700,size=256m
+    - /app/data:uid=1000,gid=1000,mode=0755,size=256m
+    - /data:uid=1000,gid=1000,mode=0755,size=${SESSION_STORAGE:-512m}
+  shm_size: 256m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 512
+  cpus: ${SESSION_CPUS:-2}
+  mem_limit: ${SESSION_MEMORY:-2g}
+  stop_grace_period: 10s
+  # Deployment limits replace the repository's quikquak.toml.
+  volumes:
+    - ../quikquak.toml:/app/quikquak.toml:ro
+  environment:
+    QUIKQUAK_CONTROL_PORT: "9000"
+    # The gateway signs users in; Selkies itself serves only the gateway and the session manager.
+    SELKIES_ENABLE_BASIC_AUTH: "false"
+    # Browser uploads land in /data and downloads list it. Saved exports go to /data/exports.
+    SELKIES_FILE_TRANSFERS: upload,download
+    SELKIES_FILE_MANAGER_PATH: /data
+    # The dashboard shows only file transfer, clipboard and fullscreen.
+    SELKIES_UI_SHOW_SIDEBAR: "true"
+    SELKIES_UI_LAYOUT: default
+    SELKIES_UI_SHOW_CORE_BUTTONS: "false"
+    SELKIES_UI_SHOW_LOGO: "false"
+    SELKIES_UI_SIDEBAR_SHOW_VIDEO_SETTINGS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_SCREEN_SETTINGS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_STATS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_SHORTCUTS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_APPS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_SHARING: "false"
+    SELKIES_UI_SIDEBAR_SHOW_GAMEPADS: "false"
+    SELKIES_UI_SIDEBAR_SHOW_WEBCAM: "false"
+    SELKIES_UI_SIDEBAR_SHOW_GAMING_MODE: "false"
+    SELKIES_UI_SIDEBAR_SHOW_TRACKPAD: "false"
+    SELKIES_UI_SIDEBAR_SHOW_KEYBOARD_BUTTON: "false"
+    SELKIES_UI_SIDEBAR_SHOW_SOFT_BUTTONS: "false"
+
+services:
+  gateway:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    restart: always
+    depends_on: [session-manager]
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8080"
+    environment:
+      UPLOAD_LIMIT: ${UPLOAD_LIMIT:-100m}
+    volumes:
+      - ./gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./gateway/routes.conf:/etc/nginx/quikquak/routes.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [control, session-1, session-2, session-3, session-4, session-5, session-6, session-7,
+               session-8, session-9, session-10, session-11, session-12, session-13, session-14,
+               session-15]
+
+  session-manager:
+    build: ./session-manager
+    image: quikquak-session-manager
+    restart: always
+    environment:
+      SESSIONS: ${SESSIONS:-2}
+      # The simulators defined below: quikquak-1 to quikquak-15.
+      MAX_SESSIONS: "15"
+      IDLE_TIMEOUT_MINUTES: ${IDLE_TIMEOUT_MINUTES:-30}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:${GATEWAY_PORT:-8000},http://127.0.0.1:${GATEWAY_PORT:-8000}}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    secrets: [password_hash]
+    volumes:
+      - sessions:/var/lib/session-manager
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [control, session-1, session-2, session-3, session-4, session-5, session-6, session-7,
+               session-8, session-9, session-10, session-11, session-12, session-13, session-14,
+               session-15]
+
+  # Each simulator has a network of its own, shared only with the gateway and session manager,
+  # so simulators cannot reach each other. Profiles start simulators 3-15 when SESSIONS asks for them.
+  # To add slots, add services, networks and the gateway and session-manager network entries,
+  # then raise MAX_SESSIONS.
+  quikquak-1:
+    <<: *simulator
+    build:
+      context: ../..
+      dockerfile: deployment/Dockerfile
+    networks: [session-1]
+  quikquak-2:
+    <<: *simulator
+    networks: [session-2]
+  quikquak-3:
+    <<: *simulator
+    profiles: [sessions-3, sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-3]
+  quikquak-4:
+    <<: *simulator
+    profiles: [sessions-4, sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-4]
+  quikquak-5:
+    <<: *simulator
+    profiles: [sessions-5, sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-5]
+  quikquak-6:
+    <<: *simulator
+    profiles: [sessions-6, sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-6]
+  quikquak-7:
+    <<: *simulator
+    profiles: [sessions-7, sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-7]
+  quikquak-8:
+    <<: *simulator
+    profiles: [sessions-8, sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-8]
+  quikquak-9:
+    <<: *simulator
+    profiles: [sessions-9, sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-9]
+  quikquak-10:
+    <<: *simulator
+    profiles: [sessions-10, sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-10]
+  quikquak-11:
+    <<: *simulator
+    profiles: [sessions-11, sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-11]
+  quikquak-12:
+    <<: *simulator
+    profiles: [sessions-12, sessions-13, sessions-14, sessions-15]
+    networks: [session-12]
+  quikquak-13:
+    <<: *simulator
+    profiles: [sessions-13, sessions-14, sessions-15]
+    networks: [session-13]
+  quikquak-14:
+    <<: *simulator
+    profiles: [sessions-14, sessions-15]
+    networks: [session-14]
+  quikquak-15:
+    <<: *simulator
+    profiles: [sessions-15]
+    networks: [session-15]
+
+# Fixed bridge names let the host firewall (aws/simulator-firewall.sh) recognise simulator traffic.
+networks:
+  control:
+  session-1:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-1}
+  session-2:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-2}
+  session-3:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-3}
+  session-4:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-4}
+  session-5:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-5}
+  session-6:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-6}
+  session-7:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-7}
+  session-8:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-8}
+  session-9:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-9}
+  session-10:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-10}
+  session-11:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-11}
+  session-12:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-12}
+  session-13:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-13}
+  session-14:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-14}
+  session-15:
+    driver_opts: {com.docker.network.bridge.name: qq-sim-15}
+
+volumes:
+  sessions:
+
+secrets:
+  password_hash:
+    file: ./secrets/password_hash

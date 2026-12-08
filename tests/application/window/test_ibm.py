@@ -141,7 +141,7 @@ class TestIbmQuantum(WindowTestCase):
             QTest.qWait(10)
 
     def test_submit_to_a_chosen_device_then_reopen_the_job_by_id(self):
-        """Submit a compiled circuit to the selected device and reopen its job to retrieve counts in wire order."""
+        """A circuit is compiled and sent to the chosen IBM device, and reopening the job by ID gives counts in wire order."""
         self.drop_gate("Y", 0, 0)
 
         def submit(dialog):
@@ -204,7 +204,7 @@ class TestIbmQuantum(WindowTestCase):
         self.use_ibm_dialog(reopen)
 
     def test_api_key_stays_in_the_credential_store(self):
-        """Connect keeps the key in the credential store only: no log line, saved circuit or export contains it. Forget key removes it."""
+        """The IBM API key is kept only in the credential store, never in logs, circuits or exports, and Forget key removes it."""
         window = self.window
         self.drop_gate("H", 0, 0)
         key = "fake-key-7f3a9c"

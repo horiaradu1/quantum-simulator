@@ -19,6 +19,9 @@ A gate from a circuit or a controlled gate counts once.
 A state-vector run draws one random outcome of the noise from its seed.
 A density-matrix run gives the exact average, which many state-vector runs approach.
 
+Noise channels run only in QuikQuak, as density matrices. After each gate, each channel matching the gate's ID and column acts on the gate's wires, or on every wire with `idle_noise`, limited to its own wire if it has one. Channels run in their listed order, after the flips.
+A wire can start in `alpha|0> + beta|1>` instead of its bit. Other simulators prepare it with a matrix gate, so Q# cannot run it. Run all basis inputs is disabled while a wire is superposed.
+
 ## TLDR
 
 * PPT, prezentare feature map , 
@@ -50,7 +53,7 @@ A density-matrix run gives the exact average, which many state-vector runs appro
 
 ### B. Minor tasks (0.5p)
 
-- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py), [unitarity and adjoints](../tests/quantum/test_gate_properties.py), [gate equivalences](../tests/quantum/test_circuit_equivalences.py)
+- ✅ Add the following gates: Y, Z, T, CY, CZ, CT, CS · `_SINGLE_QUBIT_GATES` and `_CONTROLLED_GATES` in [gates.py](../src/quantum_simulator/quantum/gates.py) · [gate matrices](../tests/quantum/test_gates.py), [unitarity](../tests/quantum/test_gate_properties.py), [gate equivalences](../tests/quantum/test_circuit_equivalences.py)
 - ✅ Support for user-defined gates given in matrix form · `MatrixGate` and `GateLibrary` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py), dialog in [gate_dialogs.py](../src/quantum_simulator/gui/gate_dialogs.py) · [matrix entry and validation tests](../tests/application/test_gate_library.py), [invalid inputs](../tests/application/test_validation.py)
 - ✅ Support for user-defined gates given as series of other defined gates · `CircuitGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [composite gate tests](../tests/quantum/test_circuit_gates.py)
 - ✅ Support for Controlled-U gate (where U is any already defined gate) · `ControlledGate` in [gate_library.py](../src/quantum_simulator/circuits/gate_library.py) · [controlled gate tests](../tests/quantum/test_circuit_gates.py)
@@ -98,16 +101,16 @@ OpenQASM 3: https://arxiv.org/abs/2104.14722
 
 #### 6. Quantum noise and error correction
 
-- ⚪ Add the ability to simulate bit-flip, phase-flip, depolarizing and amplitude-damping noise with configurable probabilities
-- ⚪ Allow noise to be assigned to specific qubits and gates, with a clearly defined rule for when it is applied
-- ⚪ Simulate noisy evolution using density matrices or repeated stochastic trajectories, and collect averaged output statistics
+- ✅ Add the ability to simulate bit-flip, phase-flip, depolarizing and amplitude-damping noise with configurable probabilities · Kraus channels in [density_state.py](../src/quantum_simulator/quantum/density_state.py), [channels.py](../src/quantum_simulator/quantum/channels.py), Noise channels... in [channel_dialog.py](../src/quantum_simulator/gui/channel_dialog.py) · [channel tests](../tests/quantum/test_channels.py)
+- ✅ Allow noise to be assigned to specific qubits and gates, with a clearly defined rule for when it is applied · [rule](#simulator-conventions), `ChannelNoise` and `apply_channels()` in [channels.py](../src/quantum_simulator/quantum/channels.py) · [matching gates test](../tests/test_results.md#test_channel_runs_only_after_matching_gates)
+- ✅ Simulate noisy evolution using density matrices or repeated stochastic trajectories, and collect averaged output statistics · channels on density matrices and flip-noise trajectories in [shots.py](../src/quantum_simulator/simulation/shots.py) · [GUI workflow](../tests/test_results.md#test_superposed_bell_pair_with_amplitude_damping), [trajectory test](../tests/test_results.md#test_trajectories_draw_fresh_noise_and_replay_by_seed)
 - ⚪ Implement the three-qubit bit-flip and phase-flip correction codes, including encoding, syndrome extraction, correction and decoding
 - ⚪ Compare protected and unprotected circuits at different noise levels, using arbitrary input states, and demonstrate which errors each code can and cannot correct
 
 #### 7. Quantum algorithms and oracle construction
 
-- ⚪ Implement configurable circuit generators for the Deutsch–Jozsa, Bernstein–Vazirani and Grover algorithms
-- ⚪ Allow the user to define Boolean functions through truth tables or Boolean expressions, and generate the corresponding reversible or phase oracles
-- ⚪ Allow algorithm parameters to be configured, including register size, hidden strings, marked states and the number of Grover iterations
-- ⚪ Display the generated circuits, number of oracle calls and probabilities of obtaining the expected results
-- ⚪ Provide experiments with different inputs and parameters, comparing the simulated results with theoretical predictions and demonstrating cases where an algorithm’s assumptions are not satisfied
+- ✅ Implement configurable circuit generators for the Deutsch–Jozsa, Bernstein–Vazirani and Grover algorithms · `deutsch_jozsa()`, `bernstein_vazirani()` and `grover()` in [basic.py](../src/quantum_simulator/algorithms/basic.py), Algorithms menu in [window.py](../src/quantum_simulator/gui/window.py) · [generator tests](../tests/quantum/algorithms/test_algorithms_generators.py)
+- ✅ Allow the user to define Boolean functions through truth tables or Boolean expressions, and generate the corresponding reversible or phase oracles · `deutsch_jozsa()` builds a reversible oracle from an ordered truth table and `_append_phase_oracle()` builds Grover's phase oracle, both in [basic.py](../src/quantum_simulator/algorithms/basic.py) · [truth table test](../tests/test_results.md#test_deutsch_jozsa_truth_tables)
+- ✅ Allow algorithm parameters to be configured, including register size, hidden strings, marked states and the number of Grover iterations · `_create_*_circuit()` in [window.py](../src/quantum_simulator/gui/window.py), register size taken from the input length · [Grover iterations](../tests/test_results.md#test_grover_amplification), [invalid parameters](../tests/test_results.md#test_invalid_algorithm_parameters), [menu workflows](../tests/application/window/test_algorithms.py)
+- ⚪ Display the generated circuits, number of oracle calls and probabilities of obtaining the expected results · `GeneratedAlgorithm` in [basic.py](../src/quantum_simulator/algorithms/basic.py) and `_generate_algorithm()` in [window.py](../src/quantum_simulator/gui/window.py) show the circuit, query count and ideal prediction. Run shows joint probabilities. A combined simulated success probability for the expected outcomes is pending. · [balanced run](../tests/test_results.md#test_balanced_circuit_run_and_unsaved_prompt)
+- ✅ Provide experiments with different inputs and parameters, comparing the simulated results with theoretical predictions and demonstrating cases where an algorithm’s assumptions are not satisfied · [experiments](../README.md#algorithm-experiments) · [generator tests](../tests/quantum/algorithms/test_algorithms_generators.py), [table outside the promise](../tests/test_results.md#test_deutsch_jozsa_truth_tables), [teleportation inputs](../tests/test_results.md#test_teleportation_moves_the_input_state_to_q2)

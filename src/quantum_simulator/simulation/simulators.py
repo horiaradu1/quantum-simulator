@@ -124,8 +124,15 @@ def check_run(simulator: Simulator, settings: RunSettings, debug: bool = False) 
         changes.append("choose Density matrix or set Noise p to 0")
     if settings.density and not simulator.density:
         changes.append("choose State vector")
+    # Noise channels run only in QuikQuak, as density matrices.
+    if settings.has_channels and simulator is not QUIKQUAK:
+        changes.append("clear the noise channels")
+    elif settings.has_channels and not settings.density:
+        changes.append("choose Density matrix for the noise channels")
     if debug and Action.DEBUG not in simulator.actions:
         changes.append("turn off Debug Mode")
+    if changes and simulator is QUIKQUAK:
+        return RunCheck(False, f"To run with {simulator.name}, {_join(changes)}.")
     if changes:
         return RunCheck(False, f"To run with {simulator.name}, {_join(changes)}, or select {QUIKQUAK.name}.")
     return RunCheck(True, simulator.description)
