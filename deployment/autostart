@@ -1,0 +1,3 @@
+#!/bin/sh
+# Started, and restarted after it exits, by the Selkies window manager.
+cd /app && exec /app/.venv/bin/python -m quantum_simulator

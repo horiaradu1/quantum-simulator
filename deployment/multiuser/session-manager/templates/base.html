@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}QuikQuak{% endblock %}</title>
+  <style>
+    body { font-family: sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f4f2fb; color: #2b2257; }
+    main { text-align: center; max-width: 28em; padding: 1em; }
+    input { font-size: 1em; padding: 0.5em; border: 1px solid #b9b0e3; border-radius: 6px; }
+    button, a.button { font-size: 1em; margin-top: 1em; padding: 0.6em 1.4em; border: 0; border-radius: 6px; background: #5b4bc4; color: white; text-decoration: none; cursor: pointer; display: inline-block; }
+    .error { color: #b3261e; }
+    .usage { color: #6b6394; }
+  </style>
+</head>
+<body>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

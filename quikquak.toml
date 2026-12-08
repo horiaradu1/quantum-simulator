@@ -2,7 +2,7 @@
 [limits]
 
 #### GUI ####
-#max_qubits = 100  ## Maximum wires in the circuit editor and circuit files.
+#max_qubits = 200  ## Maximum wires in the circuit editor and circuit files.
 
 #### State simulation ####
 #max_state_qubits = 20    ## Maximum qubits in a native or local Qiskit state-vector run.

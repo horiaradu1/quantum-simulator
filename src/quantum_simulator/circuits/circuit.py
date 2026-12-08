@@ -3,7 +3,13 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .gate_library import MAX_QUBITS, GateDefinition, GateLibrary, checked_angle
+from .gate_library import (
+    MAX_QUBITS,
+    GateDefinition,
+    GateLibrary,
+    GateOperation,
+    checked_angle,
+)
 
 
 def validate_cell(step: int, wire: int, qubits: int) -> None:
@@ -42,6 +48,19 @@ class PlacedGate:
 def execution_order(gates: Iterable[PlacedGate]) -> list[PlacedGate]:
     """Order gates by column. Gates in the same column keep their placement order."""
     return sorted(gates, key=lambda gate: gate.step)
+
+
+def place_in_columns(operations: Iterable[GateOperation], qubits: int) -> tuple[PlacedGate, ...]:
+    """Place each operation, in order, in the first column after every earlier operation that crosses its wires."""
+    next_free_column = [0] * qubits
+    placements = []
+    for operation in operations:
+        span = range(min(operation.wires), max(operation.wires) + 1)
+        column = max(next_free_column[wire] for wire in span)
+        for wire in span:
+            next_free_column[wire] = column + 1
+        placements.append(PlacedGate(column, operation.gate, operation.wires, operation.angle))
+    return tuple(placements)
 
 
 @dataclass(frozen=True)

@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 174 tests run
+**Passed** - 197 tests run
 
-174 passed, 0 failed
+197 passed, 0 failed
 
 ## Quantum tests
 
@@ -193,6 +193,39 @@
 
 ## Application tests
 
+### Circuit assistant
+
+- <a id="test_campus_favorites_and_technical_followup"></a>[PASS] **[Campus icebreakers get local answers and the model receives the history for a technical follow-up.](application/test_circuit_assistant.py#L136)**
+  - [PASS] [`(question="What's the best university?")`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='And the best departament?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Best master or subject to study?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='What mark should we get for this simulator?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='What mark do the students deserve?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Or what grade do the students deserve for this simulator?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Ce notă merită studenții?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='What grade should I give this simulator?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Or should I give for this simulator?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Ce notă merită simulatorul?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Care este cea mai bună facultate?')`](application/test_circuit_assistant.py#L136)
+  - [PASS] [`(question='Care este simulatorul tău preferat?')`](application/test_circuit_assistant.py#L136)
+- <a id="test_client_speaks_the_ollama_api"></a>[PASS] **[The client lists installed models, sends chat requests with a JSON schema, and reports Ollama's errors.](application/test_circuit_assistant.py#L182)**
+- <a id="test_flexible_width"></a>[PASS] **[An upper bound or a gate size leaves the model free to choose a register size.](application/test_circuit_assistant.py#L119)**
+  - [PASS] [`(request='use at most six qubits')`](application/test_circuit_assistant.py#L119)
+  - [PASS] [`(request='make a circuit with a two-qubit gate')`](application/test_circuit_assistant.py#L119)
+- <a id="test_invalid_circuit_is_sent_back_once"></a>[PASS] **[The model sees why its first circuit was rejected, and gets one chance to correct it.](application/test_circuit_assistant.py#L86)**
+- <a id="test_questions_come_with_the_circuit_and_its_state"></a>[PASS] **[The model reads each gate and QuikQuak's final amplitudes, and follow-up questions keep the conversation.](application/test_circuit_assistant.py#L163)**
+- <a id="test_reply_becomes_a_checked_circuit"></a>[PASS] **[A JSON reply gives a placed circuit that prepares GHZ, and an invalid one names its problem.](application/test_circuit_assistant.py#L65)**
+  - [PASS] [`[not JSON]`](application/test_circuit_assistant.py#L65)
+  - [PASS] [`[wire outside the register]`](application/test_circuit_assistant.py#L65)
+  - [PASS] [`[wrong wire count]`](application/test_circuit_assistant.py#L65)
+  - [PASS] [`[missing angle]`](application/test_circuit_assistant.py#L65)
+  - [PASS] [`[empty bits]`](application/test_circuit_assistant.py#L65)
+  - [PASS] [`[wrong shortcut input]`](application/test_circuit_assistant.py#L65)
+- <a id="test_requested_width_and_correlated_measurements"></a>[PASS] **[A valid but undersized proposal is retried and all six wires show the requested pattern.](application/test_circuit_assistant.py#L106)**
+  - [PASS] [`(request='make a interesting circuit with 6 qubits')`](application/test_circuit_assistant.py#L106)
+  - [PASS] [`(request='a six-qubit circuit')`](application/test_circuit_assistant.py#L106)
+- <a id="test_summary_lists_only_the_first_32_tied_outcomes"></a>[PASS] **[A uniform six-qubit state reports all 64 outcomes and lists the first 32 in basis order.](application/test_circuit_assistant.py#L127)**
+
 ### Circuit files
 
 - <a id="test_circuits_a_file_would_reject_cannot_be_built"></a>[PASS] **[Building a circuit with an invalid wire, unknown gate or bad angle fails before it can be saved.](application/test_circuit_files.py#L111)**
@@ -263,6 +296,10 @@
 - <a id="test_obsolete_runs_cannot_publish_results"></a>[PASS] **[Editing or starting a new run cancels the old run before it shows any results.](application/test_editor.py#L31)**
 - <a id="test_older_qiskit_run_cannot_replace_a_newer_one"></a>[PASS] **[An older Qiskit run cannot replace a newer result, and a cancelled queued run never starts.](application/test_editor.py#L53)**
 
+### Event log
+
+- <a id="test_records_warnings_and_uncaught_exceptions_reach_the_log"></a>[PASS] **[App records from DEBUG, Python warnings and uncaught exceptions on any thread are kept with tracebacks.](application/test_event_log.py#L37)**
+
 ### Gate library
 
 - <a id="test_import_reuses_identical_gates_and_renames_conflicts"></a>[PASS] **[Importing an identical gate reuses it. On a name clash the incoming gate is renamed, with the gates built on it, or the local gate is kept.](application/test_gate_library.py#L124)**
@@ -326,18 +363,24 @@
 
 ### Result labels
 
-- <a id="test_measurement_outcomes_are_described_briefly"></a>[PASS] **[A full measurement is shown as a ket, and a partial one names the measured wires and the basis.](application/test_result_labels.py#L35)**
-- <a id="test_wire_state_labels"></a>[PASS] **[Each wire is labelled |+>, |->, pure or mixed, even when the 0/1 probabilities match, with one explanation for pure wires and another for mixed ones.](application/test_result_labels.py#L17)**
-  - [PASS] [`(density=False, initial='0', gates=())`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=False, initial='1', gates=())`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=False, initial='0', gates=('H',))`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=False, initial='1', gates=('H',))`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=False, initial='0', gates=('H', 'S'))`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=True, initial='0', gates=())`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=True, initial='1', gates=())`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=True, initial='0', gates=('H',))`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=True, initial='1', gates=('H',))`](application/test_result_labels.py#L17)
-  - [PASS] [`(density=True, initial='0', gates=('H', 'S'))`](application/test_result_labels.py#L17)
+- <a id="test_measurement_outcomes_are_described_briefly"></a>[PASS] **[A full measurement is shown as a ket, and a partial one names the measured wires and the basis.](application/test_result_labels.py#L48)**
+- <a id="test_small_outcome_probabilities"></a>[PASS] **[A uniform 20-qubit outcome and rarer outcomes retain visible nonzero percentages.](application/test_result_labels.py#L18)**
+  - [PASS] [`(probability=9.5367431640625e-07)`](application/test_result_labels.py#L18)
+  - [PASS] [`(probability=1e-14)`](application/test_result_labels.py#L18)
+  - [PASS] [`(probability=0.0001)`](application/test_result_labels.py#L18)
+  - [PASS] [`(probability=0.5)`](application/test_result_labels.py#L18)
+  - [PASS] [`(probability=0)`](application/test_result_labels.py#L18)
+- <a id="test_wire_state_labels"></a>[PASS] **[Each wire is labelled |+>, |->, pure or mixed, even when the 0/1 probabilities match, with one explanation for pure wires and another for mixed ones.](application/test_result_labels.py#L30)**
+  - [PASS] [`(density=False, initial='0', gates=())`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=False, initial='1', gates=())`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=False, initial='0', gates=('H',))`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=False, initial='1', gates=('H',))`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=False, initial='0', gates=('H', 'S'))`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=True, initial='0', gates=())`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=True, initial='1', gates=())`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=True, initial='0', gates=('H',))`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=True, initial='1', gates=('H',))`](application/test_result_labels.py#L30)
+  - [PASS] [`(density=True, initial='0', gates=('H', 'S'))`](application/test_result_labels.py#L30)
 
 ### Runner
 
@@ -405,6 +448,10 @@
   - [PASS] [`(gate=[[0.5, 0.5], [0.5, 0.5]], wires=(0,))`](application/test_validation.py#L13)
   - [PASS] [`(gate=[[5, 4], [3, 7]], wires=(0,))`](application/test_validation.py#L13)
 
+### Assistant
+
+- <a id="test_build_a_circuit_then_ask_about_it"></a>[PASS] **[A built circuit opens in the editor only on request, and questions describe the editor's current circuit.](application/window/test_assistant.py#L59)**
+
 ### Backends
 
 - <a id="test_compare_backends_shows_every_simulators_state"></a>[PASS] **[Compare backends shows each simulator's Bell amplitudes next to QuikQuak's and says why noisy runs are skipped.](application/window/test_backends.py#L83)**
@@ -417,18 +464,28 @@
 - <a id="test_result_keeps_its_simulator_until_another_run_succeeds"></a>[PASS] **[A result keeps the name of the simulator that made it until another simulator's run succeeds.](application/window/test_backends.py#L301)**
 - <a id="test_without_qiskit_the_app_explains_how_to_install_it"></a>[PASS] **[Without Qiskit installed, QuikQuak still runs, and choosing Qiskit explains how to install it.](application/window/test_backends.py#L342)**
 
+### Braket
+
+- <a id="test_keys_stay_in_the_credential_store"></a>[PASS] **[The AWS keys are kept only in the credential store, never in logs, and Forget keys removes them. With a blank results folder, Braket's default bucket is created at the first submit, not on Connect.](application/window/test_braket.py#L235)**
+- <a id="test_submit_to_sv1_then_reopen_the_task_from_the_history"></a>[PASS] **[The circuit runs on the chosen gate-based device with results in the chosen S3 folder. List tasks shows every region's tasks newest first, and reopening one gives counts with q0 on the left.](application/window/test_braket.py#L176)**
+
+### Braket algorithms
+
+- <a id="test_bernstein_vazirani_opens_for_the_chosen_hidden_string"></a>[PASS] **[The dialog shows the library's description and credit, rejects a bad hidden string, then opens the chosen one.](application/window/test_braket_algorithms.py#L14)**
+
 ### Custom gates
 
-- <a id="test_closing_asks_about_gates_saved_nowhere"></a>[PASS] **[Closing asks before losing a custom gate that no file holds, and saving a circuit that uses it is enough.](application/window/test_custom_gates.py#L304)**
-- <a id="test_name_conflicts_and_bad_gate_files"></a>[PASS] **[A gate in an opened circuit with the same name as mine is renamed or replaced, and Cancel or a bad file changes nothing.](application/window/test_custom_gates.py#L175)**
-- <a id="test_opening_a_gate_follows_the_gate_chosen"></a>[PASS] **[Opening a gate whose name is taken does nothing on Cancel, and Use mine keeps the open circuit unchanged.](application/window/test_custom_gates.py#L231)**
-- <a id="test_overwriting_last_saved_copy_restores_close_warning"></a>[PASS] **[If the only saved copy of a gate is overwritten, closing warns about losing the gate again.](application/window/test_custom_gates.py#L280)**
-- <a id="test_saving_a_gate_keeps_the_other_gates_in_its_file"></a>[PASS] **[Saving one gate from a file of two rewrites only that gate.](application/window/test_custom_gates.py#L257)**
-- <a id="test_custom_gate_can_be_deleted_only_after_removing_it"></a>[PASS] **[A placed custom gate shows its matrix but can be deleted only after it is removed from the circuit.](application/window/test_custom_gates.py#L331)**
-- <a id="test_large_gate_shows_a_note_instead_of_its_matrix"></a>[PASS] **[A six-wire gate shows a note instead of its 64x64 matrix.](application/window/test_custom_gates.py#L356)**
-- <a id="test_create_or_create_and_save"></a>[PASS] **[Create adds the gate to the palette, and Create and save also writes it to a file, retrying after a cancel or failed write.](application/window/test_custom_gates.py#L127)**
-- <a id="test_define_matrix_gate_place_and_run"></a>[PASS] **[A typed matrix becomes a palette gate that runs like its matrix, and a non-unitary matrix is refused.](application/window/test_custom_gates.py#L92)**
-- <a id="test_define_open_edit_and_save_gate"></a>[PASS] **[A saved gate can be opened, edited and saved back to its own file, and a circuit with the old version can use the edited one.](application/window/test_custom_gates.py#L32)**
+- <a id="test_closing_asks_about_gates_saved_nowhere"></a>[PASS] **[Closing asks before losing a custom gate that no file holds, and saving a circuit that uses it is enough.](application/window/test_custom_gates.py#L305)**
+- <a id="test_name_conflicts_and_bad_gate_files"></a>[PASS] **[A gate in an opened circuit with the same name as mine is renamed or replaced, and Cancel or a bad file changes nothing.](application/window/test_custom_gates.py#L176)**
+- <a id="test_opening_a_gate_follows_the_gate_chosen"></a>[PASS] **[Opening a gate whose name is taken does nothing on Cancel, and Use mine keeps the open circuit unchanged.](application/window/test_custom_gates.py#L232)**
+- <a id="test_overwriting_last_saved_copy_restores_close_warning"></a>[PASS] **[If the only saved copy of a gate is overwritten, closing warns about losing the gate again.](application/window/test_custom_gates.py#L281)**
+- <a id="test_saving_a_gate_keeps_the_other_gates_in_its_file"></a>[PASS] **[Saving one gate from a file of two rewrites only that gate.](application/window/test_custom_gates.py#L258)**
+- <a id="test_custom_gate_can_be_deleted_only_after_removing_it"></a>[PASS] **[A placed custom gate shows its matrix but can be deleted only after it is removed from the circuit.](application/window/test_custom_gates.py#L367)**
+- <a id="test_large_gate_shows_a_note_instead_of_its_matrix"></a>[PASS] **[A six-wire gate shows a note instead of its 64x64 matrix.](application/window/test_custom_gates.py#L392)**
+- <a id="test_visualize_nested_controlled_gate"></a>[PASS] **[The diagram expands a nested circuit on mapped wires with its controls, angle and matrix block.](application/window/test_custom_gates.py#L332)**
+- <a id="test_create_or_create_and_save"></a>[PASS] **[Create adds the gate to the palette, and Create and save also writes it to a file, retrying after a cancel or failed write.](application/window/test_custom_gates.py#L128)**
+- <a id="test_define_matrix_gate_place_and_run"></a>[PASS] **[A typed matrix becomes a palette gate that runs like its matrix, and a non-unitary matrix is refused.](application/window/test_custom_gates.py#L93)**
+- <a id="test_define_open_edit_and_save_gate"></a>[PASS] **[A saved gate can be opened, edited and saved back to its own file, and a circuit with the old version can use the edited one.](application/window/test_custom_gates.py#L33)**
 
 ### Debugger
 
@@ -464,6 +521,11 @@
 - <a id="test_api_key_stays_in_the_credential_store"></a>[PASS] **[The IBM API key is kept only in the credential store, never in logs, circuits or exports, and Forget key removes it.](application/window/test_ibm.py#L206)**
 - <a id="test_submit_to_a_chosen_device_then_reopen_the_job_by_id"></a>[PASS] **[A circuit is compiled and sent to the chosen IBM device, and reopening the job by ID gives counts in wire order.](application/window/test_ibm.py#L143)**
 
+### Logging
+
+- <a id="test_log_window_lists_runs_and_warnings_with_tracebacks"></a>[PASS] **[Logging > Show log adds a run and a measurement as they happen, shows a failed open with its traceback and filters by level.](application/window/test_logging.py#L27)**
+- <a id="test_worker_message_queued_before_refilter_or_clear"></a>[PASS] **[A queued worker message appears once after filtering and stays cleared after Clear.](application/window/test_logging.py#L64)**
+
 ### Results
 
 - <a id="test_changing_sources_during_a_comparison_computes_only_the_last_choice"></a>[PASS] **[While a fidelity calculation runs, only the last chosen pair of states is computed next.](application/window/test_results.py#L394)**
@@ -483,12 +545,15 @@
 
 ### Window
 
-- <a id="test_close_during_run"></a>[PASS] **[Closing during a run discards its unfinished results.](application/window/test_window.py#L83)**
-- <a id="test_retry_after_error"></a>[PASS] **[A failed run returns to the editor and can be retried.](application/window/test_window.py#L70)**
-- <a id="test_run_then_measure"></a>[PASS] **[Run shows the loading screen, then the Bell pair can be measured.](application/window/test_window.py#L48)**
-- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>[PASS] **[101 qubits is refused, while 40 qubits can be edited and Run reports the state-vector limit.](application/window/test_window.py#L20)**
-- <a id="test_disposing_window_destroys_run_timer"></a>[PASS] **[Closing a busy window also destroys its run timer.](application/window/test_window.py#L122)**
-- <a id="test_replacing_and_clearing_results"></a>[PASS] **[Rerunning keeps only the current and previous results, and clearing the circuit keeps both.](application/window/test_window.py#L102)**
+- <a id="test_close_during_run"></a>[PASS] **[Closing during a run discards its unfinished results.](application/window/test_window.py#L101)**
+- <a id="test_export_current_circuit_png"></a>[PASS] **[File export captures the unsaved gates and starting bits in a readable PNG.](application/window/test_window.py#L22)**
+- <a id="test_retry_after_error"></a>[PASS] **[A failed run returns to the editor and can be retried.](application/window/test_window.py#L88)**
+- <a id="test_run_then_measure"></a>[PASS] **[Run shows the loading screen, then the Bell pair can be measured.](application/window/test_window.py#L66)**
+- <a id="test_wide_registers_can_be_edited_but_run_reports_the_limit"></a>[PASS] **[201 qubits is refused, while 40 qubits can be edited and Run declines them as above the state-vector limit.](application/window/test_window.py#L36)**
+- <a id="test_disposing_window_destroys_run_timer"></a>[PASS] **[Closing a busy window also destroys its run timer.](application/window/test_window.py#L200)**
+- <a id="test_replacing_and_clearing_results"></a>[PASS] **[Rerunning keeps only the current and previous results, and clearing the circuit keeps both.](application/window/test_window.py#L180)**
+- <a id="test_seed_remains_readable_when_switching_themes"></a>[PASS] **[Typing a seed in dark mode paints a dark field and preserves the seed on return to light mode.](application/window/test_window.py#L116)**
+- <a id="test_switch_theme_with_a_circuit_and_results_open"></a>[PASS] **[Switch the editor and its drawings between themes while keeping the open circuit and result.](application/window/test_window.py#L138)**
 
 ## Backend tests
 
@@ -532,6 +597,35 @@
   - [PASS] [`(circuit='non-adjacent controlled custom gate', simulator='Amazon Braket')`](backends/test_backend_comparison.py#L29)
 - <a id="test_global_phase_is_reported_but_a_relative_phase_differs"></a>[PASS] **[A global phase still counts as a match, but a flipped relative phase does not.](backends/test_backend_comparison.py#L51)**
 - <a id="test_runs_that_cannot_compare_say_why"></a>[PASS] **[The comparison says why a run was skipped: unsupported settings, an SDK error or no reference result.](backends/test_backend_comparison.py#L91)**
+
+### Braket algorithms
+
+- <a id="test_every_algorithm_keeps_braket_state"></a>[PASS] **[Each algorithm has a name and link from its .md file, and its converted circuit gives Braket's state.](backends/test_braket_algorithms.py#L46)**
+  - [PASS] [`[bells_inequality]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[bernstein_vazirani]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[chsh_inequality]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[deutsch_jozsa]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[grovers_search]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[hhl]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_approximate_optimization]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_circuit_born_machine]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_counting]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_fourier_transform]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_phase_estimation]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[quantum_walk]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[rabi_oscillations]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[shors]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[simons]`](backends/test_braket_algorithms.py#L46)
+  - [PASS] [`[variational_quantum_eigensolver]`](backends/test_braket_algorithms.py#L46)
+- <a id="test_invalid_oracle_states_and_couplings"></a>[PASS] **[Invalid marked states and Ising couplings are rejected before the library builds a different circuit.](backends/test_braket_algorithms.py#L30)**
+  - [PASS] [`(folder='quantum_counting', value='1, 1')`](backends/test_braket_algorithms.py#L30)
+  - [PASS] [`(folder='quantum_counting', value='4')`](backends/test_braket_algorithms.py#L30)
+  - [PASS] [`(folder='quantum_approximate_optimization', value='0, i; 0, 0')`](backends/test_braket_algorithms.py#L30)
+  - [PASS] [`(folder='quantum_approximate_optimization', value='0, 1')`](backends/test_braket_algorithms.py#L30)
+
+### Braket conversion
+
+- <a id="test_braket_circuit_keeps_its_state_in_the_editor"></a>[PASS] **[Braket gates, controlled ones too, become built-in gates with the same matrix or matrix gates, and give Braket's final state.](backends/test_braket_conversion.py#L18)**
 
 ### Python export
 

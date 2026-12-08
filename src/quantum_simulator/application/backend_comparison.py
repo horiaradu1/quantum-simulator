@@ -1,5 +1,6 @@
 """Compare each local simulator's final state with QuikQuak's using fidelity."""
 
+import logging
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -21,6 +22,8 @@ from ..simulation.simulators import (
     check_size,
     run_on,
 )
+
+logger = logging.getLogger(__name__)
 
 TOLERANCE = 1e-9
 
@@ -83,8 +86,10 @@ def _compare(simulator: Simulator, circuit: Circuit, settings: RunSettings, refe
             check_size(circuit)
             state = QuantumState.from_amplitudes(adapter(simulator).final_state(circuit))
     except ValueError as error:
+        logger.info("Compare backends skipped %s: %s", simulator.name, error)
         return BackendResult(simulator, Status.SKIPPED, reason=str(error))
     except Exception as error:
+        logger.warning("Compare backends: %s failed", simulator.name, exc_info=error)
         return BackendResult(simulator, Status.FAILED, reason=f"{type(error).__name__}: {error}")
 
     global_phase = None

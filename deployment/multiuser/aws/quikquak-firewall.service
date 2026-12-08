@@ -1,0 +1,13 @@
+# Reapplies the simulator firewall after every boot and Docker restart. Installed by AWS.md.
+[Unit]
+Description=QuikQuak simulator firewall
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/quikquak-simulator-firewall
+
+[Install]
+WantedBy=docker.service

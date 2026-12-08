@@ -1,5 +1,7 @@
 """Expose circuits, runs, state vectors and density matrices for simulations in Python."""
 
+import logging
+
 from .circuits.circuit import Circuit, PlacedGate
 from .circuits.gate_library import (
     CircuitGate,
@@ -18,3 +20,6 @@ __all__ = [
     "Circuit", "CircuitGate", "ControlledGate", "DensityMatrixState", "GateOperation", "MatrixGate", "Outcome",
     "PlacedGate", "QuantumState", "RunSettings", "fidelity", "run", "state_to_dict",
 ]
+
+# As a library, QuikQuak leaves printing log records to the app's event log or the caller's own handlers.
+logging.getLogger(__name__).addHandler(logging.NullHandler())

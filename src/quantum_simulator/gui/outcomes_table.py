@@ -4,6 +4,7 @@ import sys
 from collections.abc import Iterator
 from math import atan2, degrees
 
+from numpy import format_float_positional
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
@@ -27,6 +28,14 @@ def amplitude_text(amplitude: complex) -> str:
     if abs(amplitude.imag) >= _DISPLAY_TOLERANCE:
         text += f"{amplitude.imag:+z.4f}i"
     return text
+
+
+def probability_text(probability: float) -> str:
+    """Show four significant digits for percentages below 0.01%."""
+    percent = 100 * probability
+    if 0 < percent < 0.01:
+        return format_float_positional(percent, precision=4, unique=False, fractional=False, trim="-") + "%"
+    return f"{percent:.2f}%"
 
 
 def _result_rows(state: SimulatedState) -> Iterator[tuple[str, complex | None, float]]:
@@ -76,7 +85,7 @@ class OutcomesTable(QTableWidget):
         if amplitude is not None:
             phase = f"{degrees(atan2(amplitude.imag, amplitude.real)):z.2f}"
             amplitude_label = amplitude_text(amplitude)
-        values = (basis, amplitude_label, f"{probability:.2%}", phase)
+        values = (basis, amplitude_label, probability_text(probability), phase)
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

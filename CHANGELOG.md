@@ -3,6 +3,10 @@
 ## 2026-12-08
 
 - Test report shows circuit images for the quantum circuit tests.
+- build the Amazon Braket Algorithm Library
+- Add Logging
+- Run circuits on Amazon Braket devices
+- Add AI Local assistant with a local Ollama model.
 
 ## 2026-12-07
 

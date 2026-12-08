@@ -1,0 +1,18 @@
+# Public HTTPS on a single EC2 instance. Use on top of docker-compose.yml, see AWS.md:
+# docker compose -f deployment/multiuser/docker-compose.yml -f deployment/multiuser/docker-compose.aws.yml up -d
+services:
+  gateway:
+    # Port 80 only redirects to HTTPS; certbot borrows it briefly to renew the certificate.
+    ports: !override
+      - "80:8080"
+      - "443:8443"
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in deployment/multiuser/.env}
+    volumes:
+      - ./gateway/https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /etc/quikquak/certs:/etc/nginx/certs:ro
+
+  session-manager:
+    environment:
+      ALLOWED_ORIGINS: https://${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in deployment/multiuser/.env}
+      COOKIE_SECURE: "true"

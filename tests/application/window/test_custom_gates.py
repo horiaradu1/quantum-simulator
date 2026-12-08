@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox, QTableWidget
 
 from quantum_simulator import Circuit, ControlledGate, MatrixGate, PlacedGate, run
 from quantum_simulator.circuits.gate_library import (
@@ -19,6 +19,7 @@ from quantum_simulator.gui.gate_dialogs import (
     MatrixGateDialog,
 )
 from quantum_simulator.gui.gate_manager import GateManagerDialog
+from quantum_simulator.gui.circuit_view import CircuitView
 from quantum_simulator.gui.window import SimulatorWindow
 from quantum_simulator.serialization.circuit_file import save_circuit
 from quantum_simulator.serialization.gate_file import load_gates, save_gates
@@ -327,6 +328,41 @@ class TestGateFiles(WindowTestCase):
 
 class TestGateManager(WindowTestCase):
     """Inspect gates and delete custom ones through Gates -> Manage gates."""
+
+    def test_visualize_nested_controlled_gate(self):
+        """The diagram expands a nested circuit on mapped wires with its controls, angle and matrix block."""
+        session = self.window.session
+        session.library.add(
+            MatrixGate("Flip", [[0, 1], [1, 0]]),
+            CircuitGate("Inner", 2, (GateOperation("RY", (1,), 0.5), GateOperation("CNOT", (1, 0)))),
+            CircuitGate("Outer", 2, (GateOperation("Inner", (1, 0)), GateOperation("Flip", (1,)))),
+            ControlledGate("COuter", "Outer", 3),
+        )
+        manager = GateManagerDialog(session, self.window)
+        self.addCleanup(manager.deleteLater)
+        self.assertTrue(manager.visualize_button.isHidden())
+        manager.select_gate("COuter")
+        self.assertFalse(manager.visualize_button.isHidden())
+
+        opened = []
+
+        def inspect(dialog):
+            opened.append(dialog.windowTitle())
+            diagram = dialog.findChild(CircuitView)
+            self.assertIsNone(dialog.findChild(QTableWidget))
+            self.assertFalse(diagram._editable)
+            gates = diagram._gates
+            self.assertEqual(gates, (
+                PlacedGate(0, "RY", (0, 1), 0.5),
+                PlacedGate(1, "CNOT", (0, 1, 2)),
+                PlacedGate(2, "Flip", (0, 2)),
+            ))
+            self.assertEqual(diagram._enclosing_controls, dict.fromkeys(gates, 1))
+
+        with patch.object(QDialog, "exec", inspect):
+            manager.visualize_button.click()
+        self.assertEqual(opened, ["Gate diagram — COuter"])
+        self.assertEqual(session.gates, [])
 
     def test_custom_gate_can_be_deleted_only_after_removing_it(self):
         """A placed custom gate shows its matrix but can be deleted only after it is removed from the circuit."""

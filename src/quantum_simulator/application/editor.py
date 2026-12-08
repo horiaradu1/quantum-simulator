@@ -1,11 +1,13 @@
 """Apply circuit editing rules for any frontend."""
 
+import logging
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from copy import deepcopy
 from dataclasses import replace
 from enum import Enum, auto
 from pathlib import Path
+from time import perf_counter
 
 from ..circuits.circuit import Circuit, PlacedGate, execution_order, validate_cell
 from ..circuits.gate_library import (
@@ -23,6 +25,8 @@ from ..simulation.runner import apply_gates, prepare_state
 from ..simulation.settings import RunSettings, with_drawn_seed
 from ..simulation.simulators import QUIKQUAK, Action, Simulator, run_on
 from .result_history import RecordedMeasurement, ResultHistory
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_GATE = "H"
 _WORKER_WAIT_SECONDS = 0.005
@@ -340,13 +344,20 @@ class EditorSession:
         """
         self.invalidate_result()
         circuit = self.circuit(initial_bits)
-        return self._run_circuit(circuit, name, self.simulator, self.run_settings, self._run_number)
+        settings = self.run_settings
+        logger.info(
+            "Run %s on %s: qubits=%d gates=%d mode=%s p=%g seed=%s",
+            name, self.simulator.name, circuit.qubits, len(circuit.gates),
+            "density" if settings.density else "state", settings.p, settings.seed,
+        )
+        return self._run_circuit(circuit, name, self.simulator, settings, self._run_number)
 
     def _run_circuit(
         self, circuit: Circuit, name: str, simulator: Simulator, settings: RunSettings, run_number: int
     ) -> Iterator[None]:
         if run_number != self._run_number:
             return
+        started = perf_counter()
         noise_flips = []
         if simulator is not QUIKQUAK:
             external_run = self._worker.submit(run_on, simulator, circuit, settings)
@@ -371,6 +382,7 @@ class EditorSession:
         self.result = state
         self.noise_flips = noise_flips
         self.results.record_run(state, name, settings, simulator)
+        logger.info("Run %s finished on %s in %.0f ms", name, simulator.name, (perf_counter() - started) * 1000)
 
     def measure(self, wires: Sequence[int], basis: Basis) -> str:
         """Return outcome bits in wire order, measuring all wires by default.
@@ -383,4 +395,6 @@ class EditorSession:
         bits = measured.measure(*wires, basis=basis)
         self.result = measured
         self.results.record_measurement(measured, RecordedMeasurement(tuple(wires), bits, basis))
+        measured_wires = ", ".join(f"q{wire}" for wire in wires) or "all wires"
+        logger.info("Measured %s in the %s basis: %s", measured_wires, basis, bits)
         return bits

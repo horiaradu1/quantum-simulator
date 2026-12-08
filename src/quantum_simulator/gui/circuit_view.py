@@ -4,6 +4,7 @@ The wire labels on the left choose which wires Measure acts on.
 """
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from math import floor
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
@@ -23,6 +24,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPainterPath,
+    QPalette,
     QPen,
     QResizeEvent,
     QWheelEvent,
@@ -41,7 +43,7 @@ from ..circuits.gate_catalog import WireMark, box_text
 from ..circuits.gate_library import GateLibrary
 from .gate_button import GATE_MIME_TYPE
 from .result_labels import WireResult, wire_measurement_labels
-from .styles import ACCENT, BORDER, INK, SURFACE
+from .styles import is_dark, theme_palette
 
 _MIN_STEPS = 8
 _WIRE_LABEL_X = 32
@@ -63,16 +65,39 @@ _MAX_BOX_WIDTH = _STEP_WIDTH - 8
 _WIRE_LABEL_WIDTH = 46
 _WIRE_LABEL_HEIGHT = 30
 
-_CANVAS = QColor("#fcfbff")
-_GRID = QColor(BORDER)
-_WIRE = QColor("#6d647d")
-_INK = QColor(INK)
-_ACCENT = QColor(ACCENT)
-_GATE_FILL = QColor(SURFACE)
-_NOISE = QColor("#b4441b")
-_NOISE_FILL = QColor("#fff1e8")
 _NOISE_MARK_HEIGHT = 18
 _SELECTION_KEYS = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
+
+
+@dataclass(frozen=True)
+class _CircuitColors:
+    """Colors of the circuit canvas and its scene items."""
+
+    canvas: QColor
+    grid: QColor
+    wire: QColor
+    text: QColor
+    accent: QColor
+    gate: QColor
+    noise: QColor
+    noise_fill: QColor
+    column: QColor
+
+
+def _circuit_colors(dark: bool) -> _CircuitColors:
+    palette = theme_palette(dark)
+    role = QPalette.ColorRole
+    return _CircuitColors(
+        canvas=QColor("#211c2c" if dark else "#fcfbff"),
+        grid=QColor("#4b405e" if dark else "#dcd5ee"),
+        wire=QColor("#b5aac8" if dark else "#6d647d"),
+        text=palette.color(role.Text),
+        accent=palette.color(role.Accent),
+        gate=palette.color(role.Base),
+        noise=QColor("#ffb187" if dark else "#b4441b"),
+        noise_fill=QColor("#4a2d26" if dark else "#fff1e8"),
+        column=QColor("#362b4c" if dark else "#f4f0ff"),
+    )
 
 
 class CircuitView(QGraphicsView):
@@ -102,6 +127,7 @@ class CircuitView(QGraphicsView):
         self._steps = _MIN_STEPS
         self._column_count = 0
         self._gates: tuple[PlacedGate, ...] = ()
+        self._enclosing_controls: dict[PlacedGate, int] = {}
         self._pending_gate: PlacedGate | None = None
         self._debug_column: int | None = None
         self._is_dragging_gate = False
@@ -121,7 +147,9 @@ class CircuitView(QGraphicsView):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
-        self.setBackgroundBrush(QBrush(_CANVAS))
+        self._dark = is_dark(self.palette())
+        self._colors = _circuit_colors(self._dark)
+        self.setBackgroundBrush(QBrush(self._colors.canvas))
         self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setAccessibleName("Circuit grid")
@@ -174,6 +202,7 @@ class CircuitView(QGraphicsView):
         gates: Sequence[PlacedGate],
         column_count: int = 0,
         pending_gate: PlacedGate | None = None,
+        enclosing_controls: dict[PlacedGate, int] | None = None,
     ) -> None:
         """Draw the gates. pending_gate is a gate still waiting for wires, drawn on the wires chosen so far.
 
@@ -188,6 +217,7 @@ class CircuitView(QGraphicsView):
         self._focused_label = min(self._focused_label, max(n_qubits - 1, 0))
         self._column_count = column_count
         self._gates = tuple(gates)
+        self._enclosing_controls = enclosing_controls or {}
         self._pending_gate = pending_gate
         self._draw_circuit(self._step_count())
         self._highlight_under_cursor()
@@ -226,6 +256,16 @@ class CircuitView(QGraphicsView):
             self._wire_measurements = shots
             self._draw_circuit(self._step_count())
             self._highlight_under_cursor()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "_colors"):
+            dark = is_dark(self.palette())
+            if dark != self._dark:
+                self._dark = dark
+                self._colors = _circuit_colors(dark)
+                self.setBackgroundBrush(QBrush(self._colors.canvas))
+                self._draw_circuit(self._steps)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -277,12 +317,12 @@ class CircuitView(QGraphicsView):
         if self._debug_column is not None:
             x = _GRID_LEFT + self._debug_column * _STEP_WIDTH
             scene.addRect(x + 1, _GRID_TOP, _STEP_WIDTH - 2, bottom - _GRID_TOP,
-                          QPen(_ACCENT, 2), QBrush(QColor("#f4f0ff")))
+                          QPen(self._colors.accent, 2), QBrush(self._colors.column))
         if self._pending_gate is not None:
             x = _GRID_LEFT + self._pending_gate.step * _STEP_WIDTH
             scene.addRect(
                 x, _GRID_TOP, _STEP_WIDTH, bottom - _GRID_TOP,
-                QPen(Qt.PenStyle.NoPen), QBrush(QColor("#f4f0ff")),
+                QPen(Qt.PenStyle.NoPen), QBrush(self._colors.column),
             )
 
         self._draw_grid(right, bottom)
@@ -298,27 +338,27 @@ class CircuitView(QGraphicsView):
         self._step_header = self._pinned_background(right, _GRID_TOP)
         for step in range(self._steps):
             x = self.cell_center(step, 0).x()
-            self._add_label(str(step + 1), QPointF(x, _GRID_TOP / 2), 9, _WIRE, parent=self._step_header)
+            self._add_label(str(step + 1), QPointF(x, _GRID_TOP / 2), 9, self._colors.wire, parent=self._step_header)
         self._input_column = self._pinned_background(_GRID_LEFT, bottom + _GRID_PADDING)
         self._input_header = self._pinned_background(_GRID_LEFT, _GRID_TOP, parent=self._input_column)
         for wire in range(self._n_qubits):
             self._draw_wire_label(wire)
             if self._initial_bits:
                 y = self.cell_center(0, wire).y()
-                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, _WIRE, parent=self._input_column)
+                self._add_label(f"|{self._initial_bits[wire]}>", QPointF(_INITIAL_STATE_X, y), 11, self._colors.wire, parent=self._input_column)
         if self._wire_results:
             self._output_column = self._pinned_background(_RESULT_WIDTH, bottom + _GRID_PADDING)
             self._output_header = self._pinned_background(_RESULT_WIDTH, _GRID_TOP, parent=self._output_column)
             center_x = _RESULT_WIDTH / 2
-            self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, _WIRE, parent=self._output_header)
+            self._add_label("0/1 probabilities", QPointF(center_x, _GRID_TOP / 2), 9, self._colors.wire, parent=self._output_header)
             for wire, label in enumerate(self._wire_results):
                 y = self.cell_center(0, wire).y()
-                state = self._add_label(label.state, QPointF(center_x, y - 20), 9, _INK, parent=self._output_column)
+                state = self._add_label(label.state, QPointF(center_x, y - 20), 9, self._colors.text, parent=self._output_column)
                 state.setToolTip(label.state_tooltip)
-                self._add_label(label.probabilities, QPointF(center_x, y), 11, _ACCENT, parent=self._output_column)
+                self._add_label(label.probabilities, QPointF(center_x, y), 11, self._colors.accent, parent=self._output_column)
                 if wire in self._wire_measurements:
                     self._add_label(self._wire_measurements[wire], QPointF(center_x, y + 20),
-                                    11, _INK, bold=True, parent=self._output_column)
+                                    11, self._colors.text, bold=True, parent=self._output_column)
             right += _RESULT_WIDTH
         scene.setSceneRect(0, 0, right + _GRID_PADDING, bottom + _GRID_PADDING)
         self._position_columns()
@@ -326,7 +366,7 @@ class CircuitView(QGraphicsView):
     def _pinned_background(self, width: int, height: int, parent=None):
         path = QPainterPath()
         path.addRect(0, 0, width, height)
-        column = self.scene().addPath(path, QPen(_GRID, 1), QBrush(_CANVAS))
+        column = self.scene().addPath(path, QPen(self._colors.grid, 1), QBrush(self._colors.canvas))
         if parent is not None:
             column.setParentItem(parent)
         column.setZValue(2 if parent is not None else 1)
@@ -345,12 +385,12 @@ class CircuitView(QGraphicsView):
 
     def _draw_grid(self, right: int, bottom: int) -> None:
         scene = self.scene()
-        grid_pen = QPen(_GRID, 1, Qt.PenStyle.DashLine)
+        grid_pen = QPen(self._colors.grid, 1, Qt.PenStyle.DashLine)
         for step in range(self._steps + 1):
             x = _GRID_LEFT + step * _STEP_WIDTH
             scene.addLine(x, _GRID_TOP, x, bottom, grid_pen)
 
-        wire_pen = QPen(_WIRE, 1.25)
+        wire_pen = QPen(self._colors.wire, 1.25)
         for wire in range(self._n_qubits):
             y = self.cell_center(0, wire).y()
             scene.addLine(_GRID_LEFT, y, right, y, wire_pen)
@@ -364,13 +404,13 @@ class CircuitView(QGraphicsView):
         rect.moveCenter(center)
         background.addRoundedRect(rect, 6, 6)
         if wire in self._selected_wires:
-            item = self.scene().addPath(background, QPen(_ACCENT, 1.5), QBrush(_ACCENT))
+            item = self.scene().addPath(background, QPen(self._colors.accent, 1.5), QBrush(self._colors.accent))
             item.setToolTip(f"Measure without {label}")
-            self._add_label(label, center, 11, _GATE_FILL, parent=self._input_column)
+            self._add_label(label, center, 11, self._colors.gate, parent=self._input_column)
         else:
             item = self.scene().addPath(background, QPen(Qt.PenStyle.NoPen), QBrush(Qt.BrushStyle.NoBrush))
             item.setToolTip(f"Measure {label}")
-            self._add_label(label, center, 11, _WIRE, parent=self._input_column)
+            self._add_label(label, center, 11, self._colors.wire, parent=self._input_column)
 
         item.setParentItem(self._input_column)
 
@@ -382,6 +422,8 @@ class CircuitView(QGraphicsView):
         )
 
     def _cell_at(self, position: QPoint) -> tuple[int, int] | None:
+        if not self._editable:
+            return None
         point = self.mapToScene(position)
         right = self.viewport().width() - (_RESULT_WIDTH if self._wire_results else 0)
         if position.y() < _GRID_TOP or not _GRID_LEFT <= position.x() < right:
@@ -569,14 +611,14 @@ class CircuitView(QGraphicsView):
         painter.save()
         visible = self.mapToScene(self.viewport().rect()).boundingRect()
         painter.setClipRect(visible.adjusted(0, _GRID_TOP, 0, 0))
-        fill = QColor(_ACCENT)
+        fill = QColor(self._colors.accent)
         fill.setAlpha(24)
         if self._hovered_label is not None and self._hovered_label not in self._selected_wires:
-            painter.setPen(QPen(_ACCENT, 1.5))
+            painter.setPen(QPen(self._colors.accent, 1.5))
             painter.setBrush(QBrush(fill))
             painter.drawRoundedRect(self._label_rect(self._hovered_label), 6, 6)
         if self._shows_label_focus and self._n_qubits:
-            painter.setPen(QPen(_ACCENT, 2, Qt.PenStyle.DashLine))
+            painter.setPen(QPen(self._colors.accent, 2, Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(self._label_rect(self._focused_label).adjusted(-4, -4, 4, 4), 8, 8)
         if self._highlighted_cell is not None:
@@ -586,7 +628,7 @@ class CircuitView(QGraphicsView):
             center = self.cell_center(*self._highlighted_cell)
             width, height = _STEP_WIDTH - 10, _WIRE_HEIGHT - 10
             outline = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
-            painter.setPen(QPen(_ACCENT, 2))
+            painter.setPen(QPen(self._colors.accent, 2))
             painter.setBrush(QBrush(fill))
             painter.drawRoundedRect(outline, 6, 6)
         painter.restore()
@@ -601,12 +643,16 @@ class CircuitView(QGraphicsView):
 
     def _draw_gate(self, gate: PlacedGate) -> None:
         spec = self._library.spec(gate.name)
+        controls = self._enclosing_controls.get(gate, 0)
         if spec.symbols is not None:
-            self._draw_symbols(gate, spec.symbols)
+            self._draw_symbols(gate, (WireMark.CONTROL,) * controls + spec.symbols)
+        elif controls and spec.wire_count == 1:
+            symbols = (WireMark.CONTROL,) * controls + (box_text(spec.label, gate.angle),)
+            self._draw_symbols(gate, symbols)
         elif len(gate.wires) == 1:
             self._add_box(box_text(spec.label, gate.angle), self.cell_center(gate.step, gate.wires[0]))
         else:
-            self._draw_named_box(gate, spec.box_label or spec.label, spec.control_count)
+            self._draw_named_box(gate, spec.box_label or spec.label, controls + spec.control_count)
 
     def _draw_pending_gate(self, gate: PlacedGate) -> None:
         """Show each chosen wire with the symbol it gets once the gate is placed."""
@@ -624,7 +670,7 @@ class CircuitView(QGraphicsView):
 
     def _draw_symbols(self, gate: PlacedGate, symbols: Sequence[WireMark | str]) -> None:
         points = [self.cell_center(gate.step, wire) for wire in gate.wires]
-        pen = QPen(_ACCENT, 1.75)
+        pen = QPen(self._colors.accent, 1.75)
         if len(points) > 1:
             rows = [point.y() for point in points]
             x = points[0].x()
@@ -646,7 +692,7 @@ class CircuitView(QGraphicsView):
         rows = [self.cell_center(gate.step, wire).y() for wire in gate.wires]
         box_rows = rows[control_count:]
         x = self.cell_center(gate.step, 0).x()
-        pen = QPen(_ACCENT, 1.75)
+        pen = QPen(self._colors.accent, 1.75)
         if control_count:
             self.scene().addLine(x, min(rows), x, max(rows), pen)
 
@@ -655,7 +701,7 @@ class CircuitView(QGraphicsView):
         top = min(box_rows) - _BOX_SIZE / 2
         bottom = max(box_rows) + _BOX_SIZE / 2
         box = self.scene().addRect(
-            left, top, width, bottom - top, QPen(_ACCENT, 1.5), QBrush(_GATE_FILL),
+            left, top, width, bottom - top, QPen(self._colors.accent, 1.5), QBrush(self._colors.gate),
         )
         box.setToolTip(label)
         label_area = width - _WIRE_NUMBER_MARGIN
@@ -665,7 +711,7 @@ class CircuitView(QGraphicsView):
         margin_x = left + _WIRE_NUMBER_MARGIN / 2
         for position, y in enumerate(rows):
             if position >= control_count:
-                self._add_label(str(position), QPointF(margin_x, y), 8, _ACCENT)
+                self._add_label(str(position), QPointF(margin_x, y), 8, self._colors.accent)
             elif top < y < bottom:
                 self._add_control(QPointF(margin_x, y), pen)
             else:
@@ -677,16 +723,16 @@ class CircuitView(QGraphicsView):
         mark.addRoundedRect(
             QRectF(center.x() - width / 2, center.y() - _NOISE_MARK_HEIGHT / 2, width, _NOISE_MARK_HEIGHT), 4, 4,
         )
-        self.scene().addPath(mark, QPen(_NOISE, 1.25), QBrush(_NOISE_FILL))
-        self._add_label(label, center, 9, _NOISE)
+        self.scene().addPath(mark, QPen(self._colors.noise, 1.25), QBrush(self._colors.noise_fill))
+        self._add_label(label, center, 9, self._colors.noise)
 
     def _add_control(self, center: QPointF, pen: QPen) -> None:
-        self.scene().addEllipse(center.x() - 4, center.y() - 4, 8, 8, pen, QBrush(_ACCENT))
+        self.scene().addEllipse(center.x() - 4, center.y() - 4, 8, 8, pen, QBrush(self._colors.accent))
 
     def _add_not(self, center: QPointF, pen: QPen) -> None:
         x, y = center.toTuple()
         scene = self.scene()
-        scene.addEllipse(x - 11, y - 11, 22, 22, pen, QBrush(_GATE_FILL))
+        scene.addEllipse(x - 11, y - 11, 22, 22, pen, QBrush(self._colors.gate))
         scene.addLine(x - 7, y, x + 7, y, pen)
         scene.addLine(x, y - 7, x, y + 7, pen)
 
@@ -703,21 +749,21 @@ class CircuitView(QGraphicsView):
         if not second_line:
             box = self.scene().addRect(
                 center.x() - width / 2, center.y() - _BOX_SIZE / 2, width, _BOX_SIZE,
-                QPen(_ACCENT, 1.5), QBrush(_GATE_FILL),
+                QPen(self._colors.accent, 1.5), QBrush(self._colors.gate),
             )
             box.setToolTip(label)
-            self._add_label(label, center, 12, _INK, max_width=width - _LABEL_PADDING)
+            self._add_label(label, center, 12, self._colors.text, max_width=width - _LABEL_PADDING)
             return
 
         width = max(width, self._box_width(second_line, minimum=_BOX_SIZE, size=_SECOND_LINE_SIZE))
         box = self.scene().addRect(
             center.x() - width / 2, center.y() - _TWO_LINE_BOX_HEIGHT / 2, width, _TWO_LINE_BOX_HEIGHT,
-            QPen(_ACCENT, 1.5), QBrush(_GATE_FILL),
+            QPen(self._colors.accent, 1.5), QBrush(self._colors.gate),
         )
         box.setToolTip(f"{label}({second_line})")
         max_width = width - _LABEL_PADDING
-        self._add_label(label, QPointF(center.x(), center.y() - 8), 12, _INK, max_width=max_width)
-        self._add_label(second_line, QPointF(center.x(), center.y() + 11), _SECOND_LINE_SIZE, _ACCENT, max_width=max_width)
+        self._add_label(label, QPointF(center.x(), center.y() - 8), 12, self._colors.text, max_width=max_width)
+        self._add_label(second_line, QPointF(center.x(), center.y() + 11), _SECOND_LINE_SIZE, self._colors.accent, max_width=max_width)
 
     def _box_width(self, label: str, minimum: float, extra: float = 0, size: int = 12) -> float:
         label_width = QFontMetricsF(self._label_font(size)).horizontalAdvance(label)
@@ -736,7 +782,7 @@ class CircuitView(QGraphicsView):
         spacing = metrics.lineSpacing()
         first_y = center.y() - (len(lines) - 1) * spacing / 2
         for index, line in enumerate(lines):
-            self._add_label(line, QPointF(center.x(), first_y + index * spacing), size, _INK)
+            self._add_label(line, QPointF(center.x(), first_y + index * spacing), size, self._colors.text)
 
     def _label_font(self, size: int) -> QFont:
         font = self.font()
@@ -766,6 +812,7 @@ class CircuitView(QGraphicsView):
 def circuit_image(circuit: Circuit, scale: int = 2) -> QImage:
     """Draw a circuit's starting bits and gates as the editor shows them, scale times larger. Needs a QApplication."""
     view = CircuitView(library=circuit.gate_library(), editable=False)
+    view.setPalette(theme_palette(False))
     view.render_circuit(n_qubits=circuit.qubits, gates=circuit.gates, column_count=circuit.column_count)
     view.set_initial_state(circuit.initial_bits)
 
@@ -773,7 +820,7 @@ def circuit_image(circuit: Circuit, scale: int = 2) -> QImage:
     width = _GRID_LEFT + circuit.column_count * _STEP_WIDTH + _GRID_PADDING
     height = _GRID_TOP + circuit.qubits * _WIRE_HEIGHT + _GRID_PADDING
     image = QImage(width * scale, height * scale, QImage.Format.Format_ARGB32)
-    image.fill(_CANVAS)
+    image.fill(view.backgroundBrush().color())
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     view.scene().render(painter, QRectF(0, 0, width * scale, height * scale), QRectF(0, 0, width, height))

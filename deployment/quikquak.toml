@@ -1,0 +1,30 @@
+# Limits for the browser deployments, mounted over /app/quikquak.toml.
+# Lower than the desktop defaults so one session cannot use up a shared host.
+# Restart the containers after editing. Unset keys keep the app defaults.
+[limits]
+
+#### GUI ####
+max_qubits = 24  ## Maximum wires in the circuit editor and circuit files.
+
+#### State simulation ####
+max_state_qubits = 14   ## Maximum qubits in a native or local Qiskit state-vector run.
+max_density_qubits = 7  ## Maximum qubits in a density-matrix run.
+
+#### Matrix display ####
+max_matrix_view_qubits = 4  ## Maximum qubits in the density matrix viewer, capped by max_density_qubits.
+max_gate_preview_wires = 4  ## Maximum wires in a Gate Manager matrix preview, capped by max_state_qubits.
+
+#### Custom gates ####
+max_circuit_gate_wires = 8  ## Maximum wires in a gate built from a circuit.
+max_matrix_wires = 3        ## Maximum wires in a gate entered as a matrix (3 wires = 8 by 8).
+
+#### Simulation plots ####
+max_plot_shots = 100_000   ## Maximum shots per plot.
+default_plot_shots = 1000  ## Initial shots per plot.
+max_plotted_outcomes = 12  ## Maximum individual outcome bars. Remaining outcomes share the Other bar.
+
+#### Local Qiskit execution ####
+#qiskit_decomposition_threshold = 10  ## Split instructions wider than this many wires into smaller gates before running.
+
+#### HTTP server ####
+#max_request_bytes = 1_048_576  ## Maximum HTTP request body size in bytes.

@@ -1,17 +1,21 @@
-"""Build and export Braket circuits. Identity gates retain idle wires in the local state vector.
+"""Build and export Braket circuits, and read Braket circuits back into the editor.
 
-The local simulator can misapply control modifiers on some wire layouts. Use a bounded
-unitary matrix for controlled gates without a named Braket operation."""
+Identity gates retain idle wires in the local state vector. The local simulator can misapply
+control modifiers on some wire layouts. Use a bounded unitary matrix for controlled gates
+without a named Braket operation."""
 
 from math import pi
 
 import numpy as np
 from braket.circuits import Circuit as BraketCircuit
+from braket.circuits import Gate as BraketGate
+from braket.circuits import Instruction as BraketInstruction
 from braket.circuits import gates
 from braket.devices import LocalSimulator
 from numpy.typing import NDArray
 
-from ...circuits.circuit import Circuit
+from ...circuits.circuit import Circuit, place_in_columns
+from ...circuits.gate_library import MAX_NAME_LENGTH, GateLibrary, GateOperation, MatrixGate
 from . import python_source
 from .instructions import Instruction, circuit_instructions, circuit_steps
 
@@ -47,6 +51,20 @@ _BASE_CLASSES = {
     "RX": "Rx",
     "RY": "Ry",
     "RZ": "Rz",
+}
+# Braket rotations and the QuikQuak gates that take the same angle.
+_BRAKET_ROTATIONS = {"Rx": "RX", "Ry": "RY", "Rz": "RZ"}
+# Short editor names for Braket gates that become matrix gates. Editor names have at most 8 characters.
+_MATRIX_GATE_NAMES = {
+    "Si": "Sdg",
+    "Ti": "Tdg",
+    "Vi": "Vdg",
+    "PhaseShift": "P",
+    "CPhaseShift": "CP",
+    "CPhaseShift00": "CP00",
+    "CPhaseShift01": "CP01",
+    "CPhaseShift10": "CP10",
+    "CSwap": "CSWAP",
 }
 _CONTROLLED_HELPER = [
     "def controlled(matrix, controls):",
@@ -105,6 +123,54 @@ def convert(circuit: Circuit) -> BraketCircuit:
     for wire in _idle_wires(circuit.qubits, instructions):
         converted.i(wire)
     return converted
+
+
+def circuit_from_braket(braket_circuit: BraketCircuit) -> Circuit:
+    """Rebuild a Braket circuit for the editor, with Braket qubit k on wire qk.
+
+    Each gate becomes the QuikQuak gate with the same matrix, or a matrix gate where QuikQuak has none.
+    Identity gates, global phases and result types are left out.
+    """
+    library = GateLibrary()
+    operations = []
+    for instruction in braket_circuit.instructions:
+        operation = _operation_from_braket(instruction, library)
+        if operation is not None:
+            operations.append(operation)
+    qubits = max(int(qubit) for qubit in braket_circuit.qubits) + 1
+    placed = place_in_columns(operations, qubits)
+    return Circuit(qubits, "0" * qubits, placed, definitions=library.user_definitions)
+
+
+def _operation_from_braket(instruction: BraketInstruction, library: GateLibrary) -> GateOperation | None:
+    gate = instruction.operator
+    if not isinstance(gate, BraketGate) or instruction.power != 1 or 0 in instruction.control_state:
+        raise ValueError(f"{instruction} is not a gate the editor can show.")
+    # A global phase (GPhase on no qubits) multiplies the whole state by e^(i phi), which no measurement can see.
+    if gate.name == "I" or (gate.name == "GPhase" and not instruction.target):
+        return None
+    controls = tuple(int(qubit) for qubit in instruction.control)
+    wires = (*controls, *(int(qubit) for qubit in instruction.target))
+    if gate.name in _BRAKET_ROTATIONS and not controls:
+        return GateOperation(_BRAKET_ROTATIONS[gate.name], wires, float(gate.angle))
+    matrix = _controlled(gate.to_matrix(), len(controls))
+    return GateOperation(_gate_with_matrix("C" * len(controls) + gate.name, matrix, library), wires)
+
+
+def _gate_with_matrix(braket_name: str, matrix: NDArray[np.complex128], library: GateLibrary) -> str:
+    """Return a built-in or earlier added gate with this matrix, or add a matrix gate named after the Braket gate."""
+    for gate_id in library.gate_ids():
+        if library.spec(gate_id).takes_angle:
+            continue
+        known = library.matrix(gate_id)
+        if known.shape == matrix.shape and np.allclose(known, matrix):
+            return gate_id
+    name = _MATRIX_GATE_NAMES.get(braket_name, braket_name[:MAX_NAME_LENGTH])
+    if library.name_problem(name) is not None:
+        # The underscore keeps CP01 with another angle as CP01_2 rather than CP012.
+        name = library.suggest_name(f"{name}_")
+    library.add(MatrixGate(name, matrix))
+    return name
 
 
 def final_state(circuit: Circuit) -> NDArray[np.complex128]:

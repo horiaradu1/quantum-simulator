@@ -1,5 +1,6 @@
 """Connect the desktop circuit editor to simulation, file handling and result inspection."""
 
+import logging
 import sys
 from collections.abc import Iterator
 from dataclasses import replace
@@ -9,7 +10,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from time import perf_counter
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
@@ -43,6 +44,7 @@ from PySide6.QtWidgets import (
 
 from ..application.debugger import DebugSession
 from ..application.editor import EditorSession, Placement
+from ..application.event_log import start_event_log
 from ..application.gate_expressions import parse_angle
 from ..application.result_history import RecordedMeasurement
 from ..circuits.circuit import MAX_QUBITS, Circuit
@@ -55,6 +57,8 @@ from ..circuits.gate_library import (
     NameClash,
     outermost_gates,
 )
+from ..integrations.braket_algorithms import ALGORITHMS as BRAKET_ALGORITHMS
+from ..integrations.braket_algorithms import BraketAlgorithm, algorithm_text
 from ..integrations.qasm_import import import_qasm
 from ..quantum import SimulatedState
 from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
@@ -71,23 +75,28 @@ from ..simulation.simulators import (
     check_run,
 )
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
+from .assistant_dialog import AssistantDialog
 from .backend_comparison_dialog import BackendComparisonDialog
+from .braket_algorithm_dialog import BraketAlgorithmDialog
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
 from .circuit_view import CircuitView
 from .debug_dialog import DebugDialog
-from .export_dialogs import save_ibm_script, save_qasm, save_sdk_script
+from .export_dialogs import save_ibm_script, save_png, save_qasm, save_sdk_script
 from .fitting_button import FittingButton
 from .flow_layout import FlowLayout
 from .gate_button import GateButton
 from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
 from .gate_manager import GateManagerDialog
+from .log_dialog import LogDialog
 from .outcomes_table import OutcomesTable
 from .result_labels import MAX_NAMED_WIRES, describe_outcome, wire_result_labels
 from .result_tools import CompareStatesDialog, MatrixViewer
 from .seed_field import SeedField
 from .shot_plots import ShotPlotsDialog
-from .styles import WINDOW_STYLE
+from .styles import theme_palette, window_style
+
+logger = logging.getLogger(__name__)
 
 _BASIS_DESCRIPTIONS = {
     "computational": "0/1 basis",
@@ -102,6 +111,7 @@ _MINIMUM_SIZE = QSize(720, 560)
 _DESIGN_SIZE = QSize(1000, 720)
 _SCREEN_FRACTION = 0.8
 _LOADING_MESSAGE = "Please wait while the qubits compare notes."
+_DECLINED_RUN = "We will respectfully decline your request of {qubits} qubits, it is too much for us right now ¯\\_(ツ)_/¯"
 
 
 def _panel() -> tuple[QFrame, QVBoxLayout]:
@@ -137,16 +147,17 @@ def _existing_folder(folder: Path) -> str:
 class SimulatorWindow(QMainWindow):
     """Forward edits to the editor session, run the circuit, and display or measure its final state."""
 
-    def __init__(self, data_directory: Path = DATA_DIRECTORY):
+    def __init__(self, data_directory: Path = DATA_DIRECTORY, *, dark_mode: bool = False):
         super().__init__()
         self.setWindowTitle(_APP_NAME)
         self.setWindowIcon(QIcon(str(_DUCK_PATH)))
         self.setMinimumSize(_MINIMUM_SIZE)
-        self.setStyleSheet(WINDOW_STYLE)
+        self._apply_theme(dark_mode)
 
         self.session = EditorSession(qubits=min(2, MAX_QUBITS))
         self.debug_session: DebugSession | None = None
         self._debug_matrix: MatrixViewer | None = None
+        self._log_dialog: LogDialog | None = None
         self.saved_circuits = data_directory / "circuits"
         self.saved_gates = data_directory / "gates"
         self.saved_exports = data_directory / "integration"
@@ -168,7 +179,7 @@ class SimulatorWindow(QMainWindow):
         self.pages.addWidget(root)
         self.loading_screen = self._build_loading_screen()
         self.pages.addWidget(self.loading_screen)
-        self._build_menu()
+        self._build_menu(dark_mode)
         layout.addWidget(self._build_controls())
 
         splitter = QSplitter(Qt.Orientation.Vertical)
@@ -238,7 +249,11 @@ class SimulatorWindow(QMainWindow):
         frame.moveCenter(available.center())
         self.move(frame.topLeft())
 
-    def _build_menu(self) -> None:
+    def _apply_theme(self, dark: bool) -> None:
+        QApplication.setPalette(theme_palette(dark))
+        self.setStyleSheet(window_style(dark))
+
+    def _build_menu(self, dark_mode: bool) -> None:
         file_menu = self.menuBar().addMenu("&File")
         self.new_circuit_action = file_menu.addAction("&New circuit")
         self.new_circuit_action.setShortcut(QKeySequence.StandardKey.New)
@@ -254,6 +269,8 @@ class SimulatorWindow(QMainWindow):
         self.save_as_action = file_menu.addAction("Save &As...")
         self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
         self.save_as_action.triggered.connect(self._save_as)
+        self.export_png_action = file_menu.addAction("Export circuit as &PNG...")
+        self.export_png_action.triggered.connect(self._export_png)
 
         gates_menu = self.menuBar().addMenu("&Gates")
         self.new_matrix_gate_action = gates_menu.addAction("New &matrix gate...")
@@ -289,13 +306,34 @@ class SimulatorWindow(QMainWindow):
         hardware_menu = self.menuBar().addMenu("Run on Real Quan&tum Devices")
         self.ibm_action = hardware_menu.addAction("&IBM Quantum...")
         self.ibm_action.triggered.connect(self._open_ibm_quantum)
+        self.braket_action = hardware_menu.addAction("Amazon &Braket...")
+        self.braket_action.triggered.connect(self._open_amazon_braket)
         self.export_ibm_python_action = hardware_menu.addAction("Export &Python (Qiskit Aer / IBM)...")
         self.export_ibm_python_action.triggered.connect(self._export_ibm_python)
+
+        ai_menu = self.menuBar().addMenu("&AI Assistant")
+        self.assistant_action = ai_menu.addAction("Local &assistant (Ollama)...")
+        self.assistant_action.triggered.connect(self._open_assistant)
+
+        logging_menu = self.menuBar().addMenu("&Logging")
+        self.show_log_action = logging_menu.addAction("Show &log...")
+        self.show_log_action.triggered.connect(self._show_log)
+
+        settings_menu = self.menuBar().addMenu("&Settings")
+        self.dark_mode_action = settings_menu.addAction("&Dark mode")
+        self.dark_mode_action.setCheckable(True)
+        self.dark_mode_action.setChecked(dark_mode)
+        self.dark_mode_action.toggled.connect(self._apply_theme)
 
         self.examples_menu = file_menu.addMenu("&Examples")
         for name, path in shared_circuits().items():
             action = self.examples_menu.addAction(name)
             action.triggered.connect(partial(self._open_circuit, path, example=True))
+        self.braket_examples_menu = self.examples_menu.addMenu("Amazon &Braket")
+        named_algorithms = [(algorithm_text(algorithm).name, algorithm) for algorithm in BRAKET_ALGORITHMS]
+        for name, algorithm in sorted(named_algorithms, key=lambda pair: pair[0]):
+            action = self.braket_examples_menu.addAction(name)
+            action.triggered.connect(partial(self._open_braket_algorithm, algorithm))
 
     def _build_controls(self) -> QFrame:
         frame, layout = _panel()
@@ -551,9 +589,22 @@ class SimulatorWindow(QMainWindow):
         logo.setIconSize(pixmap.deviceIndependentSize().toSize())
         return logo
 
+    def _warn(self, title: str, message: str, error: Exception | None = None) -> None:
+        """Show a warning and record it in the log, with the traceback of the error that caused it."""
+        logger.warning("%s: %s", title, message, exc_info=error)
+        QMessageBox.warning(self, title, message)
+
+    def _show_log(self) -> None:
+        """Open the log window, which stays open beside the editor and updates as records arrive."""
+        if self._log_dialog is None:
+            self._log_dialog = LogDialog(parent=self)
+        self._log_dialog.show()
+        self._log_dialog.raise_()
+        self._log_dialog.activateWindow()
+
     def _change_qubits(self, count: int) -> None:
         if count > MAX_QUBITS:
-            QMessageBox.warning(self, "Too many qubits", f"The circuit editor supports up to {MAX_QUBITS} qubits.")
+            self._warn("Too many qubits", f"Please don't ruin my memory :'( We can display up to {MAX_QUBITS} qubits.")
             self._restore_qubit_count()
             return
         removes_gates = bool(self.session.gates_removed_by(count))
@@ -680,13 +731,13 @@ class SimulatorWindow(QMainWindow):
 
     def _save_circuit(self, path: Path) -> bool:
         if not self.initial_state.hasAcceptableInput():
-            QMessageBox.warning(self, "Save circuit", "Enter a complete initial state before saving.")
+            self._warn("Save circuit", "Enter a complete initial state before saving.")
             return False
         circuit = self.session.circuit(self.initial_state.text())
         try:
             save_circuit(path, circuit, self.session.settings)
         except OSError as error:
-            QMessageBox.warning(self, "Save circuit", f"Could not save {path.name}: {error.strerror or error}.")
+            self._warn("Save circuit", f"Could not save {path.name}: {error.strerror or error}.", error)
             return False
         self.session.modified = False
         self.session.record_file(path, circuit.definitions)
@@ -697,9 +748,14 @@ class SimulatorWindow(QMainWindow):
     def _editor_circuit(self, title: str, purpose: str) -> Circuit | None:
         """The circuit in the editor, or None after asking for a complete initial state."""
         if not self.initial_state.hasAcceptableInput():
-            QMessageBox.warning(self, title, f"Enter a complete initial state before {purpose}.")
+            self._warn(title, f"Enter a complete initial state before {purpose}.")
             return None
         return self.session.circuit(self.initial_state.text())
+
+    def _export_png(self) -> None:
+        circuit = self._editor_circuit("Export circuit as PNG", "exporting")
+        if circuit is not None:
+            save_png(self, circuit, self.saved_exports / f"{self._circuit_name}.png")
 
     def _export_qasm(self) -> None:
         title = "Export OpenQASM 3"
@@ -730,22 +786,27 @@ class SimulatorWindow(QMainWindow):
         try:
             circuit = import_qasm(Path(path))
         except ValueError as error:
-            QMessageBox.warning(self, title, str(error))
+            self._warn(title, str(error), error)
             return
-        if not self._confirm_discard("importing a circuit"):
-            return
+        self._open_unsaved_circuit(circuit, Path(path).stem, "importing a circuit", title)
+
+    def _open_unsaved_circuit(self, circuit: Circuit, name: str, action: str, title: str) -> bool:
+        """Replace the open circuit with one that has no file yet. Return whether it opened."""
+        if not self._confirm_discard(action):
+            return False
         try:
             opened = self.session.load(circuit, choose_name=self._resolve_name_clash)
         except ValueError as error:
-            QMessageBox.warning(self, title, str(error))
-            return
+            self._warn(title, str(error), error)
+            return False
         if not opened:
-            return
-        # The editor saves circuits as JSON, so an imported circuit starts unsaved.
+            return False
+        # The editor saves circuits as JSON, so a circuit from elsewhere starts unsaved.
         self.session.modified = True
         self._circuit_path = None
-        self._circuit_name = Path(path).stem
-        self._show_editor_contents(0)
+        self._circuit_name = name
+        self._show_editor_contents(int(circuit.initial_bits, 2))
+        return True
 
     def _compare_backends(self) -> None:
         circuit = self._editor_circuit("Compare backends", "comparing backends")
@@ -767,6 +828,46 @@ class SimulatorWindow(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         dialog = IbmDialog(circuit, self.saved_hardware_exports, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _open_amazon_braket(self) -> None:
+        """Open the Amazon Braket dialog. Without a complete initial state it can still open tasks by ARN."""
+        circuit = None
+        if self.initial_state.hasAcceptableInput():
+            circuit = self.session.circuit(self.initial_state.text())
+        # The dialog imports the AWS SDK, so the window starts without it.
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            from .braket_dialog import BraketDialog
+        finally:
+            QApplication.restoreOverrideCursor()
+        dialog = BraketDialog(circuit, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _open_braket_algorithm(self, algorithm: BraketAlgorithm) -> None:
+        """Choose a Braket library algorithm's parameters. Its circuit replaces the editor's only when opened."""
+
+        def open_circuit(circuit: Circuit, name: str) -> bool:
+            return self._open_unsaved_circuit(circuit, name, "opening the example", "Amazon Braket example")
+
+        dialog = BraketAlgorithmDialog(algorithm, open_circuit, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _open_assistant(self) -> None:
+        """Open the local AI assistant. It can open the circuits it builds and answers questions about the editor's."""
+
+        def current_circuit() -> Circuit | None:
+            if not self.initial_state.hasAcceptableInput():
+                return None
+            return self.session.circuit(self.initial_state.text())
+
+        def open_circuit(circuit: Circuit) -> bool:
+            return self._open_unsaved_circuit(circuit, "Assistant circuit", "opening the circuit", "Local AI assistant")
+
+        dialog = AssistantDialog(current_circuit, open_circuit, self)
         dialog.exec()
         dialog.deleteLater()
 
@@ -800,7 +901,7 @@ class SimulatorWindow(QMainWindow):
             circuit, settings = load_circuit(path)
             opened = self.session.load(circuit, settings, self._resolve_name_clash)
         except ValueError as error:
-            QMessageBox.warning(self, "Open circuit", str(error))
+            self._warn("Open circuit", str(error), error)
             return
         if not opened:
             return
@@ -876,7 +977,7 @@ class SimulatorWindow(QMainWindow):
             definitions = load_gates(path)
             gate_import = self.session.library.plan_import(definitions, self._resolve_name_clash)
         except ValueError as error:
-            QMessageBox.warning(self, "Open gate", str(error))
+            self._warn("Open gate", str(error), error)
             return
         if gate_import is None:
             return
@@ -937,7 +1038,7 @@ class SimulatorWindow(QMainWindow):
         try:
             self.session.save_gate(write)
         except ValueError as error:
-            QMessageBox.warning(self, "Save gate", str(error))
+            self._warn("Save gate", str(error), error)
             return False
         except OSError as error:
             self._warn_gate_not_saved(gate_id, error)
@@ -976,7 +1077,7 @@ class SimulatorWindow(QMainWindow):
         self._save_gate_file(self.session.library, gate_id)
 
     def _warn_gate_not_saved(self, gate_id: str, error: OSError) -> None:
-        QMessageBox.warning(self, "Save gate", f"Could not save {gate_id}: {error.strerror or error}.")
+        self._warn("Save gate", f"Could not save {gate_id}: {error.strerror or error}.", error)
 
     def _define_matrix_gate(self) -> None:
         self._create_gate(MatrixGateDialog(self.session.library, self, self._save_new_gate))
@@ -986,13 +1087,11 @@ class SimulatorWindow(QMainWindow):
 
     def _define_circuit_gate(self) -> None:
         if not self.session.gates:
-            QMessageBox.warning(
-                self, "Define gate from circuit", "Place the gates for the new gate in the circuit first."
-            )
+            self._warn("Define gate from circuit", "Place the gates for the new gate in the circuit first.")
             return
         if self.session.qubits > MAX_CIRCUIT_GATE_WIRES:
-            QMessageBox.warning(
-                self, "Define gate from circuit",
+            self._warn(
+                "Define gate from circuit",
                 f"A gate from a circuit acts on at most {MAX_CIRCUIT_GATE_WIRES} wires. Use fewer qubits.",
             )
             return
@@ -1093,7 +1192,7 @@ class SimulatorWindow(QMainWindow):
             try:
                 return parse_angle(text)
             except ValueError as error:
-                QMessageBox.warning(self, title, str(error))
+                self._warn(title, str(error), error)
 
     def _remove_gate(self, step: int, wire: int) -> None:
         removed = self.session.remove_at(step, wire)
@@ -1173,6 +1272,11 @@ class SimulatorWindow(QMainWindow):
             self._refresh_circuit()
         # The display stays as Last run, so a run that fails still shows the previous result.
         self._invalidate_results(keep_display=True)
+        limit = MAX_DENSITY_QUBITS if self.session.run_settings.density else MAX_STATE_QUBITS
+        if self.session.qubits > limit:
+            logger.info("Declined a run of %d qubits, above the limit of %d", self.session.qubits, limit)
+            self.result_summary.setText(_DECLINED_RUN.format(qubits=self.session.qubits))
+            return
         initial_bits = self.initial_state.text()
         if self.debug_mode.isChecked():
             self._run_steps = self._start_debug(initial_bits)
@@ -1205,7 +1309,7 @@ class SimulatorWindow(QMainWindow):
             circuit = self.session.circuit(self.initial_state.text())
             session = DebugSession(circuit, self.session.run_settings)
         except ValueError as error:
-            QMessageBox.warning(self, "Start debugger", str(error))
+            self._warn("Start debugger", str(error), error)
             return
         dialog = DebugDialog(session, self)
         dialog.exec()
@@ -1268,6 +1372,7 @@ class SimulatorWindow(QMainWindow):
         """Say what failed and what to try. The previous result, its source and the history stay."""
         self._invalidate_results(keep_display=True)
         simulator = self.session.simulator
+        logger.warning("%s run failed", simulator.name, exc_info=error)
         message = f"{simulator.name} run failed: {str(error).rstrip('.')}."
         if simulator is not QUIKQUAK and not isinstance(error, ValueError):
             message += f" Run again, or select {QUIKQUAK.name}."
@@ -1410,6 +1515,7 @@ class SimulatorWindow(QMainWindow):
 
 
 def main() -> int:
+    start_event_log()
     if sys.platform == "win32":
         from ctypes import windll
         windll.shell32.SetCurrentProcessExplicitAppUserModelID("QuikQuak.Simulator")
@@ -1422,6 +1528,8 @@ def main() -> int:
     if sys.platform == "win32":
         font.setFamily("Segoe UI")
     app.setFont(font)
-    window = SimulatorWindow()
+    preferences = QSettings(_APP_NAME, "Simulator")
+    window = SimulatorWindow(dark_mode=preferences.value("appearance/darkMode", False, type=bool))
+    window.dark_mode_action.toggled.connect(lambda dark: preferences.setValue("appearance/darkMode", dark))
     window.show()
     return app.exec()
