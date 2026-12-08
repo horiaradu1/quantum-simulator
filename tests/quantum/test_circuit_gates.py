@@ -18,7 +18,7 @@ from quantum_simulator import (
 from quantum_simulator.circuits.gate_library import GateLibrary
 from quantum_simulator.quantum.gates import controlled, gate_matrix
 
-from .case import CircuitTestCase
+from .case import CircuitTestCase, format_amplitudes
 
 BELL = CircuitGate("Bell", 2, (GateOperation("H", (0,)), GateOperation("CNOT", (0, 1))))
 
@@ -29,11 +29,12 @@ class TestCircuitGates(CircuitTestCase):
     def test_bell_circuit_gate_on_separated_wires(self):
         """A Bell gate built from H and CNOT, placed on q3 and q1, makes a Bell pair on those two wires."""
         circuit = Circuit(4, "0000", (PlacedGate(0, "Bell", (3, 1)),), definitions=(BELL,))
-        self.report_circuit(circuit)
+        received = run(circuit).amplitudes
 
         expected = np.zeros(16)
         expected[0b0000] = expected[0b0101] = 1 / sqrt(2)
-        assert_allclose(run(circuit).amplitudes, expected, atol=1e-12)
+        self.report_circuit(circuit, format_amplitudes(expected), format_amplitudes(received))
+        assert_allclose(received, expected, atol=1e-12)
 
     def test_controlled_nested_circuit_gate_matches_controlled_operations(self):
         """A control added to a gate built from other custom gates controls every gate inside it."""
@@ -47,7 +48,7 @@ class TestCircuitGates(CircuitTestCase):
         gates = (PlacedGate(0, "H", (4,)), PlacedGate(0, "H", (3,)), PlacedGate(1, "COuter", (4, 0, 3, 1)))
         definitions = (quarter_turn, inner, outer, controlled_outer)
         circuit = Circuit(5, "01000", gates, definitions=definitions)
-        self.report_circuit(circuit)
+        received = run(circuit).amplitudes
 
         # The same operations mapped to the register, each with q4 as one extra control.
         expected = QuantumState(5)
@@ -58,7 +59,8 @@ class TestCircuitGates(CircuitTestCase):
         expected.apply_gate(controlled(quarter_turn.matrix), 4, 0)
         expected.apply_gate(controlled(gate_matrix("CNOT", 2)), 4, 0, 1)
         expected.apply_gate(controlled(gate_matrix("CY", 2)), 4, 3, 1)
-        assert_allclose(run(circuit).amplitudes, expected.amplitudes, atol=1e-12)
+        self.report_circuit(circuit, format_amplitudes(expected.amplitudes), format_amplitudes(received))
+        assert_allclose(received, expected.amplitudes, atol=1e-12)
 
     def test_controlled_cnot_is_toffoli(self):
         """Adding a control to CNOT gives the Toffoli gate."""

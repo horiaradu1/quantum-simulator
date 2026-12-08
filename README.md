@@ -40,6 +40,7 @@ uv run --locked python -m quantum_simulator
 - **Noise p** gives each wire acted on by a gate a bit flip and then a phase flip after each gate, each with probability p. Select **Apply noise to idle qubits** to include every wire. A state vector shows one random noisy run: the circuit marks each drawn flip (X, Z or XZ) on the column line where it happened, and the summary counts them. A flip drawn before a later gate in the same column is marked on that gate's left. A density matrix shows the exact average.
 - **Seed** replays a run. Leave it blank for a random seed.
 - **Basis**, beside Measure, chooses 0/1 or +/-. In Python and HTTP, a +/- outcome reads `0` for `|+>` and `1` for `|->`. These settings are saved with the circuit.
+- **Algorithms** opens an editable, unsaved Deutsch–Jozsa, Bernstein–Vazirani, Grover or teleportation circuit. Enter a truth table, hidden string, comma-separated marked states or input-state angles, respectively. Grover accepts an automatic or custom iteration count. The status bar shows the ideal prediction and, for oracle algorithms, the query count.
 - Use **File** to start a circuit, open a saved circuit or try an example. **Examples > Amazon Braket** builds the algorithms of the [Amazon Braket Algorithm Library](https://github.com/amazon-braket/amazon-braket-algorithm-library) (Apache-2.0), with their descriptions and parameters. **Save** (Ctrl+S) writes the open circuit or gate to its current file. **Save As...** lets you choose a new path.
   - **superdense_coding** encodes `11` with X and Z on Alice’s half of a Bell pair. Run and measure to read Bob’s decoded bits. Remove Z for `01`, X for `10`, or both for `00`. [Lab 1](docs/references/quantum_lab_1/Lab_univqgates_student.ipynb)
   - **quantum_teleportation** prepares q0 with Ry(1.1) and Rz(0.4) and teleports it to q2. Alice’s measurements are deferred so q1 controls Bob’s X correction and q0 controls his Z correction. In the debugger, compare q0’s Bloch sphere after the first two columns with q2’s after the last column. [Lab 4](docs/references/quantum_lab_4/Lab_Teleportation.ipynb)
@@ -53,6 +54,16 @@ uv run --locked python -m quantum_simulator
 - In **Manage gates**, select a custom gate and click **Visualize gate** to see its circuit on the wires. Nested circuits expand into their steps, controlled gates show their controls, and matrix-defined gates appear as named blocks. You can also save a custom gate to its own file or delete an unused gate.
 - **Logging > Show log** lists runs, measurements, files, warnings and uncaught exceptions with their tracebacks, as they happen. Filter by level, **Clear** or **Save...**.
 - **File -> Open gate** loads gates into the palette. Gates made from circuits also open for editing. Circuit and gate files include the custom gates they use.
+
+### Algorithm experiments
+
+Set noise to zero and choose **Run** after generating each circuit. For Deutsch–Jozsa and Bernstein–Vazirani, read the input wires by summing the two table rows that differ only on the final ancilla wire.
+
+| Generator | Inputs to try | Ideal result |
+|---|---|---|
+| Deutsch–Jozsa | Truth tables `0000`, `0011`, then `0001` | The constant table gives `00` and the balanced table gives `10` with certainty. The last table falls outside the promise and gives each two-bit outcome with probability 1/4. |
+| Bernstein–Vazirani | Hidden string `001` | The input wires give `001` with certainty after one query. |
+| Grover | Mark `101` and try 0 then 2 iterations | The marked state's probability increases from 12.5% to about 94.53%. Marking `001,110` and using one iteration gives 50% on each. |
 
 ## IBM Quantum hardware
 
@@ -147,7 +158,7 @@ From the repository root, run the checklist runner:
 uv run --locked python -X utf8 tests/run_tests.py
 ```
 
-The terminal checklist and [test report](tests/test_results.md) group results by suite and then by file. The report links to each test, shows the circuits of quantum tests that use `CircuitTestCase`, and includes tracebacks for failures.
+The terminal checklist and [test report](tests/test_results.md) group results by suite and then by file. The report links to each test, shows the circuits of quantum tests that use `CircuitTestCase` with their expected and received results where a test records them, and includes tracebacks for failures.
 
 | Suite | What it checks | Run separately |
 |---|---|---|

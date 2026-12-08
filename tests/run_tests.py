@@ -6,6 +6,7 @@ import sys
 import unittest
 from collections import Counter
 from dataclasses import dataclass, field
+from html import escape
 from inspect import getsourcefile, getsourcelines, unwrap
 from os.path import relpath
 from pathlib import Path
@@ -16,7 +17,7 @@ from PySide6.QtCore import qInstallMessageHandler
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
-from quantum_simulator import Circuit
+from quantum.case import ReportedCircuit
 from quantum_simulator.gui.circuit_view import circuit_image
 
 _REPORT_ICONS = {
@@ -42,7 +43,7 @@ class TestReportEntry:
     status: str = "PASS"
     detail: str = ""
     subtests: list[tuple[str, str, str]] = field(default_factory=list)
-    circuits: list[Circuit] = field(default_factory=list)
+    circuits: list[ReportedCircuit] = field(default_factory=list)
 
 
 def _method_name(test) -> str:
@@ -122,18 +123,27 @@ def _clear_circuit_images(folder: Path) -> None:
         image.unlink()
 
 
-def _circuit_details(test_name: str, circuits: list[Circuit], folder: Path) -> str:
-    """Save each circuit as an image and return a collapsed block that shows them under the test."""
-    images = []
-    for number, circuit in enumerate(circuits, start=1):
-        image = circuit_image(circuit, _IMAGE_SCALE)
+def _circuit_details(test_name: str, circuits: list[ReportedCircuit], folder: Path) -> str:
+    """Save each circuit as an image and return a collapsed block that shows them, and any compared results, under the test."""
+    items = []
+    for number, reported in enumerate(circuits, start=1):
+        image = circuit_image(reported.circuit, _IMAGE_SCALE)
         path = folder / f"{test_name}_{number}.png"
         if not image.save(str(path)):
             raise OSError(f"Could not save {path}")
         width = image.width() // _IMAGE_SCALE
-        images.append(f'<img src="{_IMAGE_FOLDER}/{path.name}" width="{width}" alt="Circuit">')
+        item = f'<img src="{_IMAGE_FOLDER}/{path.name}" width="{width}" alt="Circuit">'
+        if reported.expected is not None:
+            item += f"<br>Expected: <code>{escape(reported.expected)}</code>"
+        if reported.received is not None:
+            item += f"<br>Received: <code>{escape(reported.received)}</code>"
+        items.append(item)
     summary = "Circuit" if len(circuits) == 1 else "Circuits"
-    return f"<details><summary>{summary}</summary>{'<br>'.join(images)}</details>"
+    separator = "<br>"
+    if any(reported.expected is not None for reported in circuits):
+        summary += ", expected vs received"
+        separator = "<br><br>"
+    return f"<details><summary>{summary}</summary>{separator.join(items)}</details>"
 
 
 class ChecklistResult(unittest.TextTestResult):

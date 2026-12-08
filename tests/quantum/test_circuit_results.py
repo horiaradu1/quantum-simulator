@@ -7,7 +7,7 @@ from numpy.testing import assert_allclose
 
 from quantum_simulator import Outcome
 
-from .case import CircuitTestCase
+from .case import CircuitTestCase, format_amplitudes
 
 
 class TestCircuitResults(CircuitTestCase):
@@ -16,11 +16,12 @@ class TestCircuitResults(CircuitTestCase):
     def test_results_for_bell_state(self):
         """H then CNOT gives |00> and |11>, each with amplitude 1/sqrt(2) and probability 1/2."""
         state = self.run_operations("00", (("H", 0), ("CNOT", 0, 1)))
+        expected_amplitudes = np.array([1, 0, 0, 1]) / sqrt(2)
+        self.report_result(format_amplitudes(expected_amplitudes), format_amplitudes(state.amplitudes))
 
         outcomes = list(state.outcomes())
         self.assertEqual([row.basis for row in outcomes], ["00", "01", "10", "11"])
         self.assertIsInstance(outcomes[0], Outcome)
-        expected_amplitudes = np.array([1, 0, 0, 1]) / sqrt(2)
         assert_allclose([row.amplitude for row in outcomes], expected_amplitudes)
         assert_allclose([row.magnitude for row in outcomes], expected_amplitudes)
         assert_allclose([row.probability for row in outcomes], [0.5, 0, 0, 0.5])
@@ -57,5 +58,6 @@ class TestCircuitResults(CircuitTestCase):
         expected_probabilities = [0] * 8 + [
             0.1875, 0.0625, 0.1875, 0.0625, 0.0625, 0.1875, 0.0625, 0.1875,
         ]
+        self.report_result(format_amplitudes(expected_amplitudes), format_amplitudes(state.amplitudes))
         assert_allclose(state.amplitudes, expected_amplitudes, atol=1e-12)
         assert_allclose(state.probabilities, expected_probabilities, atol=1e-12)

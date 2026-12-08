@@ -2,6 +2,7 @@
 
 ## 2026-12-08
 
+- Generate native Deutsch–Jozsa, Bernstein–Vazirani, Grover and teleportation circuits from the Algorithms menu.
 - Test report shows circuit images for the quantum circuit tests.
 - build the Amazon Braket Algorithm Library
 - Add Logging

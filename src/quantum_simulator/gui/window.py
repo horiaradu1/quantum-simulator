@@ -2,11 +2,12 @@
 
 import logging
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from functools import partial
 from importlib.resources import files
 from importlib.resources.abc import Traversable
+from math import pi
 from pathlib import Path
 from time import perf_counter
 
@@ -42,6 +43,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..algorithms import (
+    GeneratedAlgorithm,
+    bernstein_vazirani,
+    deutsch_jozsa,
+    grover,
+    quantum_teleportation,
+)
 from ..application.debugger import DebugSession
 from ..application.editor import EditorSession, Placement
 from ..application.event_log import start_event_log
@@ -77,9 +85,9 @@ from ..simulation.simulators import (
 from .arrow_spin_box import ArrowSpinBox, use_arrow_style
 from .assistant_dialog import AssistantDialog
 from .backend_comparison_dialog import BackendComparisonDialog
-from .braket_algorithm_dialog import BraketAlgorithmDialog
 from .basis_state_spin_box import BasisStateSpinBox
 from .bloch_sphere import BlochSphere
+from .braket_algorithm_dialog import BraketAlgorithmDialog
 from .circuit_view import CircuitView
 from .debug_dialog import DebugDialog
 from .export_dialogs import save_ibm_script, save_png, save_qasm, save_sdk_script
@@ -282,6 +290,16 @@ class SimulatorWindow(QMainWindow):
         gates_menu.addSeparator()
         self.manage_gates_action = gates_menu.addAction("Manage &gates...")
         self.manage_gates_action.triggered.connect(self._manage_gates)
+
+        algorithms_menu = self.menuBar().addMenu("Alg&orithms")
+        self.deutsch_jozsa_action = algorithms_menu.addAction("Deutsch-Jozsa...")
+        self.deutsch_jozsa_action.triggered.connect(self._create_deutsch_jozsa_circuit)
+        self.bernstein_vazirani_action = algorithms_menu.addAction("Bernstein-Vazirani...")
+        self.bernstein_vazirani_action.triggered.connect(self._create_bernstein_vazirani_circuit)
+        self.grover_action = algorithms_menu.addAction("Grover search...")
+        self.grover_action.triggered.connect(self._create_grover_circuit)
+        self.quantum_teleportation_action = algorithms_menu.addAction("Quantum teleportation...")
+        self.quantum_teleportation_action.triggered.connect(self._create_quantum_teleportation_circuit)
 
         debug_menu = self.menuBar().addMenu("&Debug")
         debug_menu.setToolTipsVisible(True)
@@ -634,6 +652,7 @@ class SimulatorWindow(QMainWindow):
         return answer == QMessageBox.StandardButton.Ok
 
     def _edit_initial_state(self) -> None:
+        self.statusBar().clearMessage()
         self.session.modified = True
         self._invalidate_results(keep_display=True)
 
@@ -789,6 +808,82 @@ class SimulatorWindow(QMainWindow):
             self._warn(title, str(error), error)
             return
         self._open_unsaved_circuit(circuit, Path(path).stem, "importing a circuit", title)
+
+    def _create_deutsch_jozsa_circuit(self) -> None:
+        truth_table, accepted = QInputDialog.getText(
+            self,
+            "Deutsch-Jozsa",
+            "Boolean function truth table (ordered from 00...0 to 11...1):",
+            QLineEdit.EchoMode.Normal,
+            "0000",
+        )
+        if accepted:
+            self._generate_algorithm(lambda: deutsch_jozsa(truth_table))
+
+    def _create_bernstein_vazirani_circuit(self) -> None:
+        hidden_string, accepted = QInputDialog.getText(
+            self, "Bernstein-Vazirani", "Hidden bitstring:", QLineEdit.EchoMode.Normal, "101"
+        )
+        if accepted:
+            self._generate_algorithm(lambda: bernstein_vazirani(hidden_string))
+
+    def _create_grover_circuit(self) -> None:
+        marked_text, accepted = QInputDialog.getText(
+            self,
+            "Grover search",
+            "Comma-separated marked bitstrings:",
+            QLineEdit.EchoMode.Normal,
+            "11",
+        )
+        if not accepted:
+            return
+        iteration_mode, accepted = QInputDialog.getItem(
+            self,
+            "Grover search",
+            "Iteration count:",
+            ("Automatic (recommended)", "Custom"),
+            0,
+            False,
+        )
+        if not accepted:
+            return
+        selected_iterations = None
+        if iteration_mode == "Custom":
+            selected_iterations, accepted = QInputDialog.getInt(
+                self, "Grover search", "Number of iterations:", 1, 0, 1000
+            )
+            if not accepted:
+                return
+        marked_states = tuple(state.strip() for state in marked_text.split(","))
+        self._generate_algorithm(lambda: grover(marked_states, selected_iterations))
+
+    def _create_quantum_teleportation_circuit(self) -> None:
+        theta, accepted = QInputDialog.getDouble(
+            self, "Quantum teleportation", "Input-state polar angle theta (radians):", pi / 2, 0, pi, 6
+        )
+        if not accepted:
+            return
+        phi, accepted = QInputDialog.getDouble(
+            self, "Quantum teleportation", "Input-state phase phi (radians):", pi / 3, -pi, pi, 6
+        )
+        if accepted:
+            self._generate_algorithm(lambda: quantum_teleportation(theta, phi))
+
+    def _generate_algorithm(self, build: Callable[[], GeneratedAlgorithm]) -> None:
+        try:
+            generated = build()
+        except ValueError as error:
+            self._warn("Generate algorithm circuit", str(error), error)
+            return
+        opened = self._open_unsaved_circuit(
+            generated.circuit, generated.name, "opening an algorithm circuit", "Generate algorithm circuit"
+        )
+        if opened:
+            summary = generated.prediction
+            if generated.oracle_calls is not None:
+                unit = "oracle call" if generated.oracle_calls == 1 else "oracle calls"
+                summary = f"{generated.oracle_calls} {unit}. {summary}"
+            self.statusBar().showMessage(f"{generated.name}: {summary}")
 
     def _open_unsaved_circuit(self, circuit: Circuit, name: str, action: str, title: str) -> bool:
         """Replace the open circuit with one that has no file yet. Return whether it opened."""
@@ -1140,6 +1235,7 @@ class SimulatorWindow(QMainWindow):
         self._place_gate(step, wire)
 
     def _refresh_circuit(self) -> None:
+        self.statusBar().clearMessage()
         session = self.session
         self.circuit_view.render_circuit(
             n_qubits=session.qubits,

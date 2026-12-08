@@ -1,8 +1,8 @@
 # Test results
 
-**Passed** - 197 tests run
+**Passed** - 205 tests run
 
-197 passed, 0 failed
+205 passed, 0 failed
 
 ## Quantum tests
 
@@ -114,14 +114,44 @@
 
 ### Circuit equivalences
 
-- <a id="test_hadamard_conjugation"></a>[PASS] **[H, X, H gives the same state as Z.](quantum/test_circuit_equivalences.py#L21)** <details><summary>Circuit</summary><img src="circuit_images/test_hadamard_conjugation_1.png" width="886" alt="Circuit"></details>
-- <a id="test_hadamard_twice"></a>[PASS] TO CHECK YOUR OWN CODE: **[H twice restores the starting state.](quantum/test_circuit_equivalences.py#L25)** <details><summary>Circuit</summary><img src="circuit_images/test_hadamard_twice_1.png" width="284" alt="Circuit"></details>
-- <a id="test_swap_decomposition"></a>[PASS] **[Three CNOTs with alternating control give the same state as SWAP.](quantum/test_circuit_equivalences.py#L34)** <details><summary>Circuit</summary><img src="circuit_images/test_swap_decomposition_1.png" width="886" alt="Circuit"></details>
+- <a id="test_hadamard_conjugation"></a>[PASS] **[H, X, H gives the same state as Z.](quantum/test_circuit_equivalences.py#L22)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_hadamard_conjugation_1.png" width="886" alt="Circuit"><br>Expected: <code>0010: 0.3536, 0011: 0.3536i, 0110: -0.25-0.25i, 0111: 0.25-0.25i, 1010: 0.3536, 1011: -0.3536i, 1110: -0.25-0.25i, 1111: -0.25+0.25i</code><br>Received: <code>0010: 0.3536, 0011: 0.3536i, 0110: -0.25-0.25i, 0111: 0.25-0.25i, 1010: 0.3536, 1011: -0.3536i, 1110: -0.25-0.25i, 1111: -0.25+0.25i</code></details>
+- <a id="test_hadamard_twice"></a>[PASS] TO CHECK YOUR OWN CODE: **[H twice restores the starting state.](quantum/test_circuit_equivalences.py#L26)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_hadamard_twice_1.png" width="284" alt="Circuit"><br>Expected: <code>110: 1</code><br>Received: <code>110: 1</code></details>
+- <a id="test_swap_decomposition"></a>[PASS] **[Three CNOTs with alternating control give the same state as SWAP.](quantum/test_circuit_equivalences.py#L36)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_swap_decomposition_1.png" width="886" alt="Circuit"><br>Expected: <code>0010: 0.3536, 0011: 0.3536, 0110: 0.25+0.25i, 0111: 0.25+0.25i, 1010: 0.3536i, 1011: -0.3536i, 1110: -0.25+0.25i, 1111: 0.25-0.25i</code><br>Received: <code>0010: 0.3536, 0011: 0.3536, 0110: 0.25+0.25i, 0111: 0.25+0.25i, 1010: 0.3536i, 1011: -0.3536i, 1110: -0.25+0.25i, 1111: 0.25-0.25i</code></details>
 
 ### Circuit results
 
-- <a id="test_results_for_bell_state"></a>[PASS] TO CHECK YOUR OWN CODE: **[H then CNOT gives |00> and |11>, each with amplitude 1/sqrt(2) and probability 1/2.](quantum/test_circuit_results.py#L16)** <details><summary>Circuit</summary><img src="circuit_images/test_results_for_bell_state_1.png" width="284" alt="Circuit"></details>
-- <a id="test_results_for_four_qubit_circuit"></a>[PASS] TO CHECK YOUR OWN CODE: **[A 12-gate circuit with phase gates gives the expected complex amplitudes and probabilities.](quantum/test_circuit_results.py#L28)** <details><summary>Circuit</summary><img src="circuit_images/test_results_for_four_qubit_circuit_1.png" width="1144" alt="Circuit"></details>
+- <a id="test_results_for_bell_state"></a>[PASS] TO CHECK YOUR OWN CODE: **[H then CNOT gives |00> and |11>, each with amplitude 1/sqrt(2) and probability 1/2.](quantum/test_circuit_results.py#L16)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_results_for_bell_state_1.png" width="284" alt="Circuit"><br>Expected: <code>00: 0.7071, 11: 0.7071</code><br>Received: <code>00: 0.7071, 11: 0.7071</code></details>
+- <a id="test_results_for_four_qubit_circuit"></a>[PASS] TO CHECK YOUR OWN CODE: **[A 12-gate circuit with phase gates gives the expected complex amplitudes and probabilities.](quantum/test_circuit_results.py#L29)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_results_for_four_qubit_circuit_1.png" width="1144" alt="Circuit"><br>Expected: <code>1000: 0.3536+0.25i, 1001: 0.25i, 1010: 0.3536-0.25i, 1011: -0.25i, 1100: 0.25i, 1101: 0.3536-0.25i, 1110: -0.25i, 1111: 0.3536+0.25i</code><br>Received: <code>1000: 0.3536+0.25i, 1001: 0.25i, 1010: 0.3536-0.25i, 1011: -0.25i, 1100: 0.25i, 1101: 0.3536-0.25i, 1110: -0.25i, 1111: 0.3536+0.25i</code></details>
+
+### Algorithms generators
+
+- <a id="test_bernstein_vazirani_recovers_the_hidden_string"></a>[PASS] **[Bernstein-Vazirani: one query gives the hidden string on the input wires, including leading zeros.](quantum/algorithms/test_algorithms_generators.py#L52)** <details><summary>Circuits, expected vs received</summary><img src="circuit_images/test_bernstein_vazirani_recovers_the_hidden_string_1.png" width="370" alt="Circuit"><br>Expected: <code>001: 1</code><br>Received: <code>001: 1</code><br><br><img src="circuit_images/test_bernstein_vazirani_recovers_the_hidden_string_2.png" width="456" alt="Circuit"><br>Expected: <code>110: 1</code><br>Received: <code>110: 1</code><br><br><img src="circuit_images/test_bernstein_vazirani_recovers_the_hidden_string_3.png" width="284" alt="Circuit"><br>Expected: <code>000: 1</code><br>Received: <code>000: 1</code></details>
+  - [PASS] [`(hidden='001')`](quantum/algorithms/test_algorithms_generators.py#L52)
+  - [PASS] [`(hidden='110')`](quantum/algorithms/test_algorithms_generators.py#L52)
+  - [PASS] [`(hidden='000')`](quantum/algorithms/test_algorithms_generators.py#L52)
+- <a id="test_deutsch_jozsa_truth_tables"></a>[PASS] **[Deutsch-Jozsa: constant truth tables give all zeros on the input wires, balanced ones never do, and other tables have no promised result.](quantum/algorithms/test_algorithms_generators.py#L31)** <details><summary>Circuits, expected vs received</summary><img src="circuit_images/test_deutsch_jozsa_truth_tables_1.png" width="284" alt="Circuit"><br>Expected: <code>00: 1</code><br>Received: <code>00: 1</code><br><br><img src="circuit_images/test_deutsch_jozsa_truth_tables_2.png" width="1058" alt="Circuit"><br>Expected: <code>00: 1</code><br>Received: <code>00: 1</code><br><br><img src="circuit_images/test_deutsch_jozsa_truth_tables_3.png" width="628" alt="Circuit"><br>Expected: <code>10: 1</code><br>Received: <code>10: 1</code><br><br><img src="circuit_images/test_deutsch_jozsa_truth_tables_4.png" width="628" alt="Circuit"><br>Expected: <code>01: 1</code><br>Received: <code>01: 1</code><br><br><img src="circuit_images/test_deutsch_jozsa_truth_tables_5.png" width="972" alt="Circuit"><br>Expected: <code>001: 0.25, 010: 0.25, 100: 0.25, 111: 0.25</code><br>Received: <code>001: 0.25, 010: 0.25, 100: 0.25, 111: 0.25</code><br><br><img src="circuit_images/test_deutsch_jozsa_truth_tables_6.png" width="370" alt="Circuit"><br>Expected: <code>00: 0.25, 01: 0.25, 10: 0.25, 11: 0.25</code><br>Received: <code>00: 0.25, 01: 0.25, 10: 0.25, 11: 0.25</code></details>
+  - [PASS] [`(table='0000')`](quantum/algorithms/test_algorithms_generators.py#L31)
+  - [PASS] [`(table='1111')`](quantum/algorithms/test_algorithms_generators.py#L31)
+  - [PASS] [`(table='0011')`](quantum/algorithms/test_algorithms_generators.py#L31)
+  - [PASS] [`(table='0101')`](quantum/algorithms/test_algorithms_generators.py#L31)
+  - [PASS] [`(table='00010111')`](quantum/algorithms/test_algorithms_generators.py#L31)
+  - [PASS] [`(table='0001')`](quantum/algorithms/test_algorithms_generators.py#L31)
+- <a id="test_grover_amplification"></a>[PASS] **[Grover: 0, automatic and custom iteration counts give the ideal probability of each marked state.](quantum/algorithms/test_algorithms_generators.py#L62)** <details><summary>Circuits, expected vs received</summary><img src="circuit_images/test_grover_amplification_1.png" width="198" alt="Circuit"><br>Expected: <code>101: 0.125</code><br>Received: <code>101: 0.125</code><br><br><img src="circuit_images/test_grover_amplification_2.png" width="1574" alt="Circuit"><br>Expected: <code>101: 0.9453</code><br>Received: <code>101: 0.9453</code><br><br><img src="circuit_images/test_grover_amplification_3.png" width="1058" alt="Circuit"><br>Expected: <code>001: 0.5, 110: 0.5</code><br>Received: <code>001: 0.5, 110: 0.5</code></details>
+  - [PASS] [`(marks=('101',), iterations=0)`](quantum/algorithms/test_algorithms_generators.py#L62)
+  - [PASS] [`(marks=('101',), iterations=None)`](quantum/algorithms/test_algorithms_generators.py#L62)
+  - [PASS] [`(marks=('001', '110'), iterations=1)`](quantum/algorithms/test_algorithms_generators.py#L62)
+- <a id="test_invalid_algorithm_parameters"></a>[PASS] **[Deutsch-Jozsa, Bernstein-Vazirani and Grover reject invalid truth tables, hidden strings, marked states, iteration counts and circuits over 1000 gates.](quantum/algorithms/test_algorithms_generators.py#L92)**
+  - [PASS] [`(generator='deutsch_jozsa', args=('001',))`](quantum/algorithms/test_algorithms_generators.py#L92)
+  - [PASS] [`(generator='bernstein_vazirani', args=('1x',))`](quantum/algorithms/test_algorithms_generators.py#L92)
+  - [PASS] [`(generator='grover', args=(['01', '1'],))`](quantum/algorithms/test_algorithms_generators.py#L92)
+  - [PASS] [`(generator='grover', args=(['01', '01'],))`](quantum/algorithms/test_algorithms_generators.py#L92)
+  - [PASS] [`(generator='grover', args=(['01'], -1))`](quantum/algorithms/test_algorithms_generators.py#L92)
+  - [PASS] [`(generator='grover', args=(['01'], 1000))`](quantum/algorithms/test_algorithms_generators.py#L92)
+- <a id="test_teleportation_moves_the_input_state_to_q2"></a>[PASS] **[Teleportation: q2 ends in the input state of q0 for |0>, |1>, |+i> and a state with a complex phase.](quantum/algorithms/test_algorithms_generators.py#L79)** <details><summary>Circuits, expected vs received</summary><img src="circuit_images/test_teleportation_moves_the_input_state_to_q2_1.png" width="542" alt="Circuit"><br>Expected: <code>q2 = [[1, 0], [0, 0]]</code><br>Received: <code>q2 = [[1, 0], [0, 0]]</code><br><br><img src="circuit_images/test_teleportation_moves_the_input_state_to_q2_2.png" width="542" alt="Circuit"><br>Expected: <code>q2 = [[0, 0], [0, 1]]</code><br>Received: <code>q2 = [[0, 0], [0, 1]]</code><br><br><img src="circuit_images/test_teleportation_moves_the_input_state_to_q2_3.png" width="542" alt="Circuit"><br>Expected: <code>q2 = [[0.5, -0.5i], [0.5i, 0.5]]</code><br>Received: <code>q2 = [[0.5, -0.5i], [0.5i, 0.5]]</code><br><br><img src="circuit_images/test_teleportation_moves_the_input_state_to_q2_4.png" width="542" alt="Circuit"><br>Expected: <code>q2 = [[0.6812, 0.341+0.3177i], [0.341-0.3177i, 0.3188]]</code><br>Received: <code>q2 = [[0.6812, 0.341+0.3177i], [0.341-0.3177i, 0.3188]]</code></details>
+  - [PASS] [`(theta=0, phi=0)`](quantum/algorithms/test_algorithms_generators.py#L79)
+  - [PASS] [`(theta=3.141592653589793, phi=0)`](quantum/algorithms/test_algorithms_generators.py#L79)
+  - [PASS] [`(theta=1.5707963267948966, phi=1.5707963267948966)`](quantum/algorithms/test_algorithms_generators.py#L79)
+  - [PASS] [`(theta=1.2, phi=-0.75)`](quantum/algorithms/test_algorithms_generators.py#L79)
 
 ### Bloch
 
@@ -131,9 +161,9 @@
 
 ### Circuit gates
 
-- <a id="test_bell_circuit_gate_on_separated_wires"></a>[PASS] **[A Bell gate built from H and CNOT, placed on q3 and q1, makes a Bell pair on those two wires.](quantum/test_circuit_gates.py#L29)** <details><summary>Circuit</summary><img src="circuit_images/test_bell_circuit_gate_on_separated_wires_1.png" width="198" alt="Circuit"></details>
-- <a id="test_controlled_cnot_is_toffoli"></a>[PASS] **[Adding a control to CNOT gives the Toffoli gate.](quantum/test_circuit_gates.py#L63)**
-- <a id="test_controlled_nested_circuit_gate_matches_controlled_operations"></a>[PASS] **[A control added to a gate built from other custom gates controls every gate inside it.](quantum/test_circuit_gates.py#L38)** <details><summary>Circuit</summary><img src="circuit_images/test_controlled_nested_circuit_gate_matches_controlled_operations_1.png" width="284" alt="Circuit"></details>
+- <a id="test_bell_circuit_gate_on_separated_wires"></a>[PASS] **[A Bell gate built from H and CNOT, placed on q3 and q1, makes a Bell pair on those two wires.](quantum/test_circuit_gates.py#L29)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_bell_circuit_gate_on_separated_wires_1.png" width="198" alt="Circuit"><br>Expected: <code>0000: 0.7071, 0101: 0.7071</code><br>Received: <code>0000: 0.7071, 0101: 0.7071</code></details>
+- <a id="test_controlled_cnot_is_toffoli"></a>[PASS] **[Adding a control to CNOT gives the Toffoli gate.](quantum/test_circuit_gates.py#L65)**
+- <a id="test_controlled_nested_circuit_gate_matches_controlled_operations"></a>[PASS] **[A control added to a gate built from other custom gates controls every gate inside it.](quantum/test_circuit_gates.py#L39)** <details><summary>Circuit, expected vs received</summary><img src="circuit_images/test_controlled_nested_circuit_gate_matches_controlled_operations_1.png" width="284" alt="Circuit"><br>Expected: <code>00011: -0.3536i, 01000: 0.5, 01001: 0.3536, 01010: 0.5, 10001: 0.3536i, 11011: -0.3536</code><br>Received: <code>00011: -0.3536i, 01000: 0.5, 01001: 0.3536, 01010: 0.5, 10001: 0.3536i, 11011: -0.3536</code></details>
 
 ### Density state
 
@@ -447,6 +477,12 @@
   - [PASS] [`(gate=[[1, 0], [0, 1]], wires=(0, 1))`](application/test_validation.py#L13)
   - [PASS] [`(gate=[[0.5, 0.5], [0.5, 0.5]], wires=(0,))`](application/test_validation.py#L13)
   - [PASS] [`(gate=[[5, 4], [3, 7]], wires=(0,))`](application/test_validation.py#L13)
+
+### Algorithms
+
+- <a id="test_balanced_circuit_run_and_unsaved_prompt"></a>[PASS] **[Deutsch-Jozsa from the menu: a balanced table runs to 10, then New circuit asks before discarding it.](application/window/test_algorithms.py#L13)**
+- <a id="test_cancelled_and_invalid_generators_preserve_the_editor"></a>[PASS] **[Bernstein-Vazirani from the menu stays open after a cancelled Grover prompt and an invalid Deutsch-Jozsa table.](application/window/test_algorithms.py#L41)**
+- <a id="test_teleportation_angles_open_in_editor"></a>[PASS] **[Teleportation from the menu: the two angles become editable RY and RZ gates in an unsaved three-qubit circuit.](application/window/test_algorithms.py#L31)**
 
 ### Assistant
 

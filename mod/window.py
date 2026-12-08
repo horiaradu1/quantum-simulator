@@ -1,0 +1,1472 @@
+"""Connect the desktop circuit editor to the simulator. Run main() to open the window."""
+
+import sys
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+from functools import partial
+from importlib.resources import files
+from importlib.resources.abc import Traversable
+from pathlib import Path
+from time import perf_counter
+
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDesktopServices,
+    QIcon,
+    QIntValidator,
+    QKeySequence,
+    QPixmap,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QStackedWidget,
+    QTabWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..algorithms import GeneratedAlgorithm, bernstein_vazirani, deutsch_jozsa, grover, quantum_teleportation
+from ..application.debugger import DebugSession
+from ..application.editor import EditorSession, Placement
+from ..application.gate_expressions import parse_angle
+from ..application.result_history import RecordedMeasurement
+from ..circuits.circuit import MAX_QUBITS
+from ..circuits.gate_catalog import format_angle
+from ..circuits.gate_library import (
+    MAX_CIRCUIT_GATE_WIRES,
+    ClashChoice,
+    GateDefinition,
+    GateLibrary,
+    NameClash,
+    outermost_gates,
+)
+from ..integrations.qasm_file import export_qasm
+from ..quantum import SimulatedState
+from ..quantum.density_state import MAX_DENSITY_QUBITS, DensityMatrixState
+from ..quantum.state import MAX_STATE_QUBITS
+from ..serialization.circuit_file import load_circuit, save_circuit, shared_circuits
+from ..serialization.gate_file import export_gates, load_gates, save_gates
+from ..serialization.json_file import DATA_DIRECTORY
+from ..simulation.simulators import QUIKQUAK, SIMULATORS, Action, check_run
+from .arrow_spin_box import ArrowSpinBox, use_arrow_style
+from .basis_state_spin_box import BasisStateSpinBox
+from .bloch_sphere import BlochSphere
+from .circuit_view import CircuitView
+from .debug_dialog import DebugDialog
+from .fitting_button import FittingButton
+from .flow_layout import FlowLayout
+from .gate_button import GateButton
+from .gate_dialogs import CircuitGateDialog, ControlledGateDialog, MatrixGateDialog
+from .gate_manager import GateManagerDialog
+from .outcomes_table import OutcomesTable
+from .result_labels import MAX_NAMED_WIRES, describe_outcome, wire_result_labels
+from .result_tools import CompareStatesDialog, MatrixViewer
+from .shot_plots import ShotPlotsDialog
+from .styles import WINDOW_STYLE
+
+_BASIS_DESCRIPTIONS = {
+    "computational": "0/1 basis",
+    "hadamard": "+/- basis",
+}
+_APP_NAME = "QuikQuak"
+_IMAGES = files("quantum_simulator") / "resources" / "images"
+_DUCK_PATH = _IMAGES / "QuikQuakLogoV2.svg"
+_LOGO_PATH = _IMAGES / "MScQCLogo.png"
+_LOGO_HEIGHT = 52
+_MINIMUM_SIZE = QSize(720, 560)
+_DESIGN_SIZE = QSize(1000, 720)
+_SCREEN_FRACTION = 0.8
+_LOADING_MESSAGE = "Please wait while the qubits compare notes."
+
+
+def _panel() -> tuple[QFrame, QVBoxLayout]:
+    frame = QFrame()
+    frame.setObjectName("panel")
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(14, 11, 14, 11)
+    layout.setSpacing(8)
+    return frame, layout
+
+
+def _section_title(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName("sectionTitle")
+    return label
+
+
+def _angle_text(angle: float) -> str:
+    """Text for an angle."""
+    text = format_angle(angle, explicit_product=True)
+    try:
+        if parse_angle(text) == angle:
+            return text
+    except ValueError:
+        pass
+    return repr(angle)
+
+
+def _existing_folder(folder: Path) -> str:
+    """Where a file dialog starts: the folder if it exists."""
+    return str(folder) if folder.is_dir() else ""
+
+
+class SimulatorWindow(QMainWindow):
+    """Forward edits to the editor session, run the circuit, and display or measure its final state."""
+
+    def __init__(self, data_directory: Path = DATA_DIRECTORY):
+        super().__init__()
+        self.setWindowTitle(_APP_NAME)
+        self.setWindowIcon(QIcon(str(_DUCK_PATH)))
+        self.setMinimumSize(_MINIMUM_SIZE)
+        self.setStyleSheet(WINDOW_STYLE)
+
+        self.session = EditorSession(qubits=min(2, MAX_QUBITS))
+        self.debug_session: DebugSession | None = None
+        self._debug_matrix: MatrixViewer | None = None
+        self.saved_circuits = data_directory / "circuits"
+        self.saved_gates = data_directory / "gates"
+        self.saved_exports = data_directory / "integration"
+        self._circuit_path = None
+        self._circuit_name = "Untitled"
+        self._open_gate_path: Path | None = None
+        self._open_gate_file_gates: tuple[GateDefinition, ...] = ()
+        self._run_steps: Iterator[None] | None = None
+        self._run_timer = QTimer(self)
+        self._run_timer.timeout.connect(self._advance_run)
+
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+        self.pages = QStackedWidget()
+        self.setCentralWidget(self.pages)
+        self.pages.addWidget(root)
+        self.loading_screen = self._build_loading_screen()
+        self.pages.addWidget(self.loading_screen)
+        self._build_menu()
+        layout.addWidget(self._build_controls())
+
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(8)
+        splitter.addWidget(self._build_circuit())
+        splitter.addWidget(self._build_results())
+        splitter.setSizes([340, 210])
+        layout.addWidget(splitter, 1)
+        footer = QHBoxLayout()
+        self.duck_logo = QLabel()
+        duck_size = QSize(_LOGO_HEIGHT, _LOGO_HEIGHT)
+        self.duck_logo.setPixmap(self.windowIcon().pixmap(duck_size, self.devicePixelRatioF()))
+        footer.addWidget(self.duck_logo)
+        brand = QLabel(f"<b>{_APP_NAME}</b> and the Quantum Duck")
+        brand_font = brand.font()
+        brand_font.setPointSize(brand_font.pointSize() + 2)
+        brand.setFont(brand_font)
+        footer.addWidget(brand)
+        footer.addStretch()
+        self.logo = self._build_logo()
+        footer.addWidget(self.logo)
+        layout.addLayout(footer)
+
+        self.qubit_count.valueChanged.connect(self._change_qubits)
+        self.initial_state.valueChanged.connect(self._edit_initial_state)
+        self.initial_state.lineEdit().textChanged.connect(self._edit_initial_state)
+        self.initial_state.editingFinished.connect(self._update_run_availability)
+        self.simulation_mode.currentIndexChanged.connect(self._change_simulation)
+        self.noise_probability.valueChanged.connect(self._change_noise)
+        self.idle_noise.toggled.connect(self._change_idle_noise)
+        self.seed.textChanged.connect(self._change_seed)
+        self.simulator_choice.currentIndexChanged.connect(self._change_simulator)
+        self.debug_mode.toggled.connect(self._change_debug_mode)
+        self.measure_basis.currentIndexChanged.connect(self._change_measure_basis)
+        self._change_qubits(self.qubit_count.value())
+        self.setMinimumWidth(max(self.minimumWidth(), root.minimumSizeHint().width()))
+        self._fit_to_screen()
+
+    def _build_loading_screen(self) -> QFrame:
+        frame, layout = _panel()
+        layout.addStretch()
+        title = _section_title("Spooky action at a distance in progress...")
+        layout.addWidget(title, 0, Qt.AlignmentFlag.AlignCenter)
+        self.loading_message = QLabel(_LOADING_MESSAGE)
+        layout.addWidget(self.loading_message, 0, Qt.AlignmentFlag.AlignCenter)
+        progress = QProgressBar()
+        progress.setAccessibleName("Simulation in progress")
+        progress.setRange(0, 0)
+        progress.setTextVisible(False)
+        progress.setFixedSize(240, 10)
+        layout.addWidget(progress, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
+        return frame
+
+    def _fit_to_screen(self) -> None:
+        """Open centred and scaled to the screen, but never below the minimum size."""
+        available = self.screen().availableGeometry()
+        width_scale = available.width() / _DESIGN_SIZE.width()
+        height_scale = available.height() / _DESIGN_SIZE.height()
+        scale = _SCREEN_FRACTION * min(width_scale, height_scale)
+        width = max(self.minimumWidth(), round(_DESIGN_SIZE.width() * scale))
+        height = max(_MINIMUM_SIZE.height(), round(_DESIGN_SIZE.height() * scale))
+        self.resize(width, height)
+
+        frame = self.frameGeometry()
+        frame.moveCenter(available.center())
+        self.move(frame.topLeft())
+
+    def _build_menu(self) -> None:
+        file_menu = self.menuBar().addMenu("&File")
+        self.new_circuit_action = file_menu.addAction("&New circuit")
+        self.new_circuit_action.setShortcut(QKeySequence.StandardKey.New)
+        self.new_circuit_action.triggered.connect(self._new_circuit)
+        self.open_action = file_menu.addAction("&Open circuit...")
+        self.open_action.setShortcut(QKeySequence.StandardKey.Open)
+        self.open_action.triggered.connect(self._choose_circuit_file)
+        self.open_gate_action = file_menu.addAction("Open &gate...")
+        self.open_gate_action.triggered.connect(self._choose_gate_file)
+        self.save_action = file_menu.addAction("&Save")
+        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.triggered.connect(self._save)
+        self.save_as_action = file_menu.addAction("Save &As...")
+        self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
+        self.save_as_action.triggered.connect(self._save_as)
+
+        gates_menu = self.menuBar().addMenu("&Gates")
+        self.new_matrix_gate_action = gates_menu.addAction("New &matrix gate...")
+        self.new_matrix_gate_action.triggered.connect(self._define_matrix_gate)
+        self.new_controlled_gate_action = gates_menu.addAction("New &controlled gate...")
+        self.new_controlled_gate_action.triggered.connect(self._define_controlled_gate)
+        self.define_circuit_gate_action = gates_menu.addAction("&Define gate from circuit...")
+        self.define_circuit_gate_action.triggered.connect(self._define_circuit_gate)
+        gates_menu.addSeparator()
+        self.manage_gates_action = gates_menu.addAction("Manage &gates...")
+        self.manage_gates_action.triggered.connect(self._manage_gates)
+
+        debug_menu = self.menuBar().addMenu("&Debug")
+        debug_menu.setToolTipsVisible(True)
+        self.start_debug_action = debug_menu.addAction("Start debugger...")
+        self.start_debug_action.triggered.connect(self._open_debugger)
+
+        integration_menu = self.menuBar().addMenu("&Integration")
+        self.export_qasm_action = integration_menu.addAction("Export &OpenQASM 3...")
+        self.export_qasm_action.triggered.connect(self._export_qasm)
+
+        self.examples_menu = file_menu.addMenu("&Examples")
+        for name, path in shared_circuits().items():
+            action = self.examples_menu.addAction(name)
+            action.triggered.connect(partial(self._open_circuit, path, example=True))
+
+        algorithms_menu = self.menuBar().addMenu("&Algorithms")
+        self.deutsch_jozsa_action = algorithms_menu.addAction("Deutsch-Jozsa...")
+        self.deutsch_jozsa_action.triggered.connect(self._create_deutsch_jozsa_circuit)
+        self.bernstein_vazirani_action = algorithms_menu.addAction("Bernstein-Vazirani...")
+        self.bernstein_vazirani_action.triggered.connect(self._create_bernstein_vazirani_circuit)
+        self.grover_action = algorithms_menu.addAction("Grover search...")
+        self.grover_action.triggered.connect(self._create_grover_circuit)
+        self.quantum_teleportation_action = algorithms_menu.addAction("Quantum teleportation...")
+        self.quantum_teleportation_action.triggered.connect(self._create_quantum_teleportation_circuit)
+
+    def _build_controls(self) -> QFrame:
+        frame, layout = _panel()
+        layout.addLayout(self._build_settings_row())
+        layout.addLayout(self._build_run_settings_row())
+        layout.addLayout(self._build_gate_palette())
+        return frame
+
+    def _build_settings_row(self) -> QHBoxLayout:
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+
+        self.qubit_count = ArrowSpinBox()
+        self.qubit_count.setObjectName("qubitCount")
+
+        self.qubit_count.setRange(1, 2**31 - 1)
+        self.qubit_count.setValue(self.session.qubits)
+        self.qubit_count.setMinimumSize(64, 30)
+
+        self.qubit_count.setKeyboardTracking(False)
+        qubits_label = QLabel("&Qubits")
+        qubits_label.setBuddy(self.qubit_count)
+        controls.addWidget(qubits_label)
+        controls.addWidget(self.qubit_count)
+        controls.addSpacing(8)
+
+        self.initial_state = BasisStateSpinBox()
+        self.initial_state.setObjectName("initialState")
+        self.initial_state.setMinimumWidth(115)
+        self.initial_state.setMinimumHeight(30)
+        initial_label = QLabel("&Initial state")
+        initial_label.setBuddy(self.initial_state)
+        controls.addWidget(initial_label)
+        controls.addWidget(self.initial_state)
+        controls.addStretch()
+
+        self.debug_mode = QCheckBox("Debug Mode")
+        controls.addWidget(self.debug_mode)
+        self.seed = QLineEdit()
+        self.seed.setPlaceholderText("Random")
+        self.seed.setValidator(QIntValidator(0, 2**31 - 1, self.seed))
+        self.seed.setFixedWidth(90)
+        self.seed.setMinimumHeight(30)
+        self.seed.setToolTip(
+            "Leave empty for random runs. A number repeats the same noise and measurement outcomes.\n"
+            "The seed used for a random run appears beside this field."
+        )
+        seed_label = QLabel("S&eed")
+        seed_label.setBuddy(self.seed)
+        controls.addWidget(seed_label)
+        controls.addWidget(self.seed)
+        self.last_seed_label = QLabel()
+        self.last_seed_label.setObjectName("hint")
+        self.last_seed_label.setAccessibleName("Last seed")
+        self.last_seed_label.setFixedWidth(self.last_seed_label.fontMetrics().horizontalAdvance("888888"))
+        self.last_seed_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        controls.addWidget(self.last_seed_label)
+
+        self.simulator_choice = QComboBox()
+        for simulator in SIMULATORS:
+            self.simulator_choice.addItem(simulator.name)
+        self.simulator_choice.setToolTip(
+            "The simulator Run uses. Each result keeps the name of the simulator that produced it."
+        )
+        simulator_label = QLabel("Sim&ulator")
+        simulator_label.setBuddy(self.simulator_choice)
+        controls.addWidget(simulator_label)
+        controls.addWidget(self.simulator_choice)
+        self.run_button = QPushButton("&Run")
+        self.run_button.setObjectName("runButton")
+        self.run_button.setMinimumWidth(90)
+        self.run_button.clicked.connect(self._run)
+        controls.addWidget(self.run_button)
+        controls.addSpacing(8)
+
+        self.measure_basis = QComboBox()
+        self.measure_basis.addItem("0/1 (computational)", "computational")
+        self.measure_basis.addItem("+/- (Hadamard)", "hadamard")
+        self.basis_label = QLabel("&Basis")
+        self.basis_label.setBuddy(self.measure_basis)
+        controls.addWidget(self.basis_label)
+        controls.addWidget(self.measure_basis)
+        self.measure_button = FittingButton()
+        self.measure_button.setMinimumWidth(90)
+        self.measure_button.clicked.connect(self._measure)
+        controls.addWidget(self.measure_button)
+        return controls
+
+    def _build_run_settings_row(self) -> QHBoxLayout:
+        """Choose how Run simulates. These choices and the measure basis are saved with the circuit."""
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+
+        self.simulation_mode = QComboBox()
+        self.simulation_mode.addItem("State vector", False)
+        self.simulation_mode.addItem("Density matrix", True)
+        self.simulation_mode.setToolTip(
+            f"A state vector shows amplitudes for up to {MAX_STATE_QUBITS} qubits.\n"
+            f"A density matrix shows exact noisy probabilities for up to {MAX_DENSITY_QUBITS} qubits."
+        )
+        simulation_label = QLabel("&Simulation")
+        simulation_label.setBuddy(self.simulation_mode)
+        controls.addWidget(simulation_label)
+        controls.addWidget(self.simulation_mode)
+        controls.addSpacing(8)
+
+        self.noise_probability = QDoubleSpinBox()
+        use_arrow_style(self.noise_probability)
+        self.noise_probability.setRange(0, 1)
+        self.noise_probability.setDecimals(6)
+        self.noise_probability.setSingleStep(0.01)
+        self.noise_probability.setKeyboardTracking(False)
+        self.noise_probability.setMinimumSize(80, 30)
+        self.noise_probability.setToolTip(
+            "After each gate, a bit flip (X) and then a phase flip (Z), each with this probability."
+        )
+        noise_label = QLabel("&Noise p")
+        noise_label.setBuddy(self.noise_probability)
+        controls.addWidget(noise_label)
+        controls.addWidget(self.noise_probability)
+        controls.addSpacing(8)
+
+        self.idle_noise = QCheckBox("Apply noise to i&dle qubits")
+        self.idle_noise.setChecked(self.session.run_settings.idle_noise)
+        self.idle_noise.setEnabled(False)
+        self.idle_noise.setToolTip(
+            "On: every qubit gets the noise after each gate.\nOff: only the wires the gate acts on get it."
+        )
+        controls.addWidget(self.idle_noise)
+
+        self.simulator_message = QLabel()
+        self.simulator_message.setObjectName("hint")
+        self.simulator_message.setAccessibleName("Simulator support")
+        self.simulator_message.setWordWrap(True)
+        self.simulator_message.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.simulator_message, 1)
+        return controls
+
+    def _build_gate_palette(self) -> QHBoxLayout:
+        palette = QHBoxLayout()
+        palette.setSpacing(6)
+        title = _section_title("Gates")
+        palette.addWidget(title, 0, Qt.AlignmentFlag.AlignTop)
+        palette.addSpacing(6)
+
+        self._gate_button_layout = FlowLayout()
+        self._gate_button_layout.setSpacing(6)
+        self._gate_button_group = QButtonGroup(self)
+        self.gate_buttons: dict[str, GateButton] = {}
+        self._add_missing_gate_buttons()
+        self.gate_buttons[self.session.selected_gate].setChecked(True)
+        palette.addLayout(self._gate_button_layout, 1)
+        return palette
+
+    def _add_missing_gate_buttons(self) -> None:
+        for gate_id in self.session.library.gate_ids():
+            if gate_id in self.gate_buttons:
+                continue
+            button = GateButton(gate_id, self.session.library.spec(gate_id).label)
+            button.setCheckable(True)
+            button.clicked.connect(partial(self._select_gate, gate_id))
+            self._gate_button_group.addButton(button)
+            self._gate_button_layout.addWidget(button)
+            self.gate_buttons[gate_id] = button
+
+    def _build_circuit(self) -> QFrame:
+        frame, layout = _panel()
+        heading = QHBoxLayout()
+        self.circuit_title = _section_title("")
+        self.circuit_title.setTextFormat(Qt.TextFormat.PlainText)
+        self._show_title()
+        heading.addWidget(self.circuit_title)
+        heading.addStretch()
+        self.back_button = QPushButton("Back")
+        self.next_button = QPushButton("Next")
+        for button, direction in ((self.back_button, -1), (self.next_button, 1)):
+            button.clicked.connect(partial(self._step_debug, direction))
+            button.hide()
+            heading.addWidget(button)
+        self.save_button = QPushButton("Save")
+        self.save_button.clicked.connect(self.save_action.trigger)
+        heading.addWidget(self.save_button)
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.clicked.connect(self._clear_circuit)
+        heading.addWidget(self.clear_button)
+        layout.addLayout(heading)
+
+        self.circuit_view = CircuitView(library=self.session.library)
+        self.circuit_view.gate_dropped.connect(self._drop_gate)
+        self.circuit_view.cell_clicked.connect(self._place_gate)
+        self.circuit_view.cell_double_clicked.connect(self._edit_angle)
+        self.circuit_view.cell_removed.connect(self._remove_gate)
+        self.circuit_view.wire_selection_changed.connect(self._show_measure_target)
+        layout.addWidget(self.circuit_view, 1)
+        self.circuit_hint = QLabel()
+        self.circuit_hint.setObjectName("hint")
+        self.circuit_hint.setWordWrap(True)
+        layout.addWidget(self.circuit_hint)
+        self._show_measure_target()
+        return frame
+
+    def _build_results(self) -> QFrame:
+        frame, layout = _panel()
+        heading = QHBoxLayout()
+        heading.addWidget(_section_title("Results"))
+        self.result_source = QLabel()
+        self.result_source.setObjectName("hint")
+        self.result_source.setAccessibleName("Result source")
+        heading.addWidget(self.result_source)
+        heading.addStretch()
+        self.result_summary = QLabel()
+        self.result_summary.setObjectName("hint")
+        heading.addWidget(self.result_summary)
+        layout.addLayout(heading)
+
+        tools = QHBoxLayout()
+        self.matrix_button = QPushButton("Density matrix")
+        self.matrix_button.clicked.connect(self._view_matrix)
+        self.compare_button = QPushButton("Compare states...")
+        self.compare_button.setToolTip("Compare two results, such as before and after a measurement, by fidelity.")
+        self.compare_button.clicked.connect(self._compare_states)
+        self.shot_plots_button = QPushButton("Simulation plots...")
+        self.shot_plots_button.clicked.connect(self._show_shot_plots)
+        for button in (self.matrix_button, self.compare_button, self.shot_plots_button):
+            tools.addWidget(button)
+        tools.addStretch()
+        layout.addLayout(tools)
+        self.results_table = OutcomesTable()
+        self.bloch_sphere = BlochSphere()
+        self.result_tabs = QTabWidget()
+        self.result_tabs.addTab(self.results_table, "Outcomes")
+        self.result_tabs.addTab(self.bloch_sphere, "Bloch sphere")
+        self.result_tabs.currentChanged.connect(self._size_result_tabs)
+        layout.addWidget(self.result_tabs, 1)
+        return frame
+
+    def _size_result_tabs(self) -> None:
+        if self.result_tabs.currentWidget() is self.bloch_sphere:
+            self.result_tabs.setMinimumHeight(190)
+            QTimer.singleShot(0, self, self._fit_bloch_tab)
+        else:
+            self.result_tabs.setMinimumHeight(0)
+            self.setMinimumHeight(_MINIMUM_SIZE.height())
+
+    def _fit_bloch_tab(self) -> None:
+        if self.result_tabs.currentWidget() is self.bloch_sphere:
+            self.setMinimumHeight(max(_MINIMUM_SIZE.height(), self.minimumSizeHint().height()))
+
+    def _build_logo(self) -> QToolButton:
+        logo = QToolButton()
+        logo.setAutoRaise(True)
+        logo.setAccessibleName("Open the MSc Quantum Computing website")
+        logo.setCursor(Qt.CursorShape.PointingHandCursor)
+        website = QUrl("https://quantum.upb.ro/")
+        logo.setToolTip(website.toDisplayString())
+        logo.clicked.connect(lambda: QDesktopServices.openUrl(website))
+        # Scale to device pixels so the logo stays sharp on high-DPI screens.
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(str(_LOGO_PATH)).scaledToHeight(
+            round(_LOGO_HEIGHT * ratio), Qt.TransformationMode.SmoothTransformation
+        )
+        pixmap.setDevicePixelRatio(ratio)
+        logo.setIcon(QIcon(pixmap))
+        logo.setIconSize(pixmap.deviceIndependentSize().toSize())
+        return logo
+
+    def _change_qubits(self, count: int) -> None:
+        if count > MAX_QUBITS:
+            QMessageBox.warning(self, "Too many qubits", f"The circuit editor supports up to {MAX_QUBITS} qubits.")
+            self._restore_qubit_count()
+            return
+        removes_gates = bool(self.session.gates_removed_by(count))
+        if removes_gates and not self._confirm_gate_removal(count):
+            self._restore_qubit_count()
+            return
+
+        with QSignalBlocker(self.initial_state), QSignalBlocker(self.initial_state.lineEdit()):
+            self.initial_state.set_qubit_count(count)
+
+        self.session.set_qubit_count(count)
+        self._update_gate_buttons()
+        self._refresh_circuit()
+        self._invalidate_results()
+
+    def _restore_qubit_count(self) -> None:
+        with QSignalBlocker(self.qubit_count):
+            self.qubit_count.setValue(self.session.qubits)
+
+    def _confirm_gate_removal(self, count: int) -> bool:
+        answer = QMessageBox.question(
+            self, "Remove gates",
+            f"Lowering to {count} qubits removes the gates on the removed wires. Continue?",
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer == QMessageBox.StandardButton.Ok
+
+    def _edit_initial_state(self) -> None:
+        self.session.modified = True
+        self._invalidate_results(keep_display=True)
+
+    def _change_simulation(self) -> None:
+        self._update_run_settings(density=self.simulation_mode.currentData())
+        self._invalidate_results(keep_display=True)
+
+    def _change_noise(self, probability: float) -> None:
+        self._update_run_settings(p=probability)
+        self.idle_noise.setEnabled(probability > 0)
+        self._invalidate_results(keep_display=True)
+
+    def _change_idle_noise(self, applies: bool) -> None:
+        self._update_run_settings(idle_noise=applies)
+        self._invalidate_results(keep_display=True)
+
+    def _change_seed(self, text: str) -> None:
+        self._update_run_settings(seed=int(text) if text else None)
+        self._invalidate_results(keep_display=True)
+
+    def _change_simulator(self, index: int) -> None:
+        """Run settings stay as they are, so a conflict is explained instead of changed."""
+        self.session.simulator = SIMULATORS[index]
+        self._invalidate_results(keep_display=True)
+
+    def _change_measure_basis(self) -> None:
+        self._update_run_settings(basis=self.measure_basis.currentData())
+
+    def _update_run_settings(self, **changes) -> None:
+        """Keep the chosen settings with the circuit, so later runs use them and saving writes them."""
+        self.session.settings = replace(self.session.run_settings, **changes)
+        self.session.modified = True
+
+    def _show_run_settings(self) -> None:
+        settings = self.session.run_settings
+        with (
+            QSignalBlocker(self.simulation_mode),
+            QSignalBlocker(self.noise_probability),
+            QSignalBlocker(self.idle_noise),
+            QSignalBlocker(self.seed),
+            QSignalBlocker(self.measure_basis),
+        ):
+            self.simulation_mode.setCurrentIndex(self.simulation_mode.findData(settings.density))
+            self.noise_probability.setValue(settings.p)
+            self.idle_noise.setChecked(settings.idle_noise)
+            self.idle_noise.setEnabled(settings.p > 0)
+            self.seed.setText("" if settings.seed is None else str(settings.seed))
+            self.measure_basis.setCurrentIndex(self.measure_basis.findData(settings.basis))
+
+    def _update_gate_buttons(self) -> None:
+        for gate_id, button in self.gate_buttons.items():
+            button.setEnabled(self.session.can_place(gate_id))
+        self.gate_buttons[self.session.selected_gate].setChecked(True)
+
+    def _save(self) -> bool:
+        """Save the open gate or circuit. Return whether it was saved."""
+        if self.session.open_gate is not None:
+            return self._save_open_gate(self._open_gate_path)
+        if self._circuit_path is None:
+            return self._save_as()
+        return self._save_circuit(self._circuit_path)
+
+    def _save_as(self) -> bool:
+        gate = self.session.open_gate
+        if gate is not None:
+            suggested = self._open_gate_path
+            kind = "Gate"
+        else:
+            suggested = self._circuit_path or self.saved_circuits / f"{self._circuit_name}.json"
+            kind = "Circuit"
+        try:
+            suggested.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            suggested = Path(suggested.name)
+        filename, _ = QFileDialog.getSaveFileName(
+            self, f"Save {kind.lower()} as", str(suggested), f"{kind} files (*.json)"
+        )
+        if not filename:
+            return False
+        if gate is not None:
+            return self._save_open_gate(Path(filename))
+        return self._save_circuit(Path(filename))
+
+    def _save_circuit(self, path: Path) -> bool:
+        if not self.initial_state.hasAcceptableInput():
+            QMessageBox.warning(self, "Save circuit", "Enter a complete initial state before saving.")
+            return False
+        circuit = self.session.circuit(self.initial_state.text())
+        try:
+            save_circuit(path, circuit, self.session.settings)
+        except OSError as error:
+            QMessageBox.warning(self, "Save circuit", f"Could not save {path.name}: {error.strerror or error}.")
+            return False
+        self.session.modified = False
+        self.session.record_file(path, circuit.definitions)
+        self._circuit_path = path
+        self._show_circuit_name(path.stem)
+        return True
+
+    def _export_qasm(self) -> None:
+        title = "Export OpenQASM 3"
+        if not self.initial_state.hasAcceptableInput():
+            QMessageBox.warning(self, title, "Enter a complete initial state before exporting.")
+            return
+
+        try:
+            self.saved_exports.mkdir(parents=True, exist_ok=True)
+            directory = str(self.saved_exports)
+        except OSError:
+            directory = ""
+
+        dialog = QFileDialog(self, title, directory, "OpenQASM files (*.qasm)")
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix("qasm")
+        dialog.selectFile(f"{self._circuit_name}.qasm")
+        filename = dialog.selectedFiles()[0] if dialog.exec() else ""
+        dialog.deleteLater()
+        if not filename:
+            return
+
+        circuit = self.session.circuit(self.initial_state.text())
+        try:
+            export_qasm(Path(filename), circuit)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, title, str(error))
+
+    def _confirm_discard(self, action: str) -> bool:
+        """Offer to save unsaved changes before an action replaces them. Return whether to go ahead."""
+        if not self.session.modified:
+            return True
+        document = "circuit" if self.session.open_gate is None else "gate"
+        answer = QMessageBox.question(
+            self, "Unsaved changes", f"The {document} has unsaved changes. Save them before {action}?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return self._save()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def _choose_circuit_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open circuit", _existing_folder(self.saved_circuits), "Circuit files (*.json)"
+        )
+        if path:
+            self._open_circuit(Path(path))
+
+    def _open_circuit(self, path: Traversable, *, example: bool = False) -> None:
+        if not self._confirm_discard("opening a circuit"):
+            return
+        # Loading the session first means a rejected file or a cancelled rename changes nothing.
+        try:
+            circuit, settings = load_circuit(path)
+            opened = self.session.load(circuit, settings, self._resolve_name_clash)
+        except ValueError as error:
+            QMessageBox.warning(self, "Open circuit", str(error))
+            return
+        if not opened:
+            return
+        if isinstance(path, Path):
+            self.session.record_file(path, circuit.definitions)
+        self._circuit_path = path if isinstance(path, Path) and not example else None
+        self._circuit_name = Path(path.name).stem
+        self._show_editor_contents(int(circuit.initial_bits, 2))
+
+    def _create_deutsch_jozsa_circuit(self) -> None:
+        truth_table, accepted = QInputDialog.getText(
+            self,
+            "Deutsch-Jozsa",
+            "Boolean function truth table (ordered from 00...0 to 11...1):",
+            QLineEdit.EchoMode.Normal,
+            "0000",
+        )
+        if accepted:
+            self._generate_algorithm(lambda: deutsch_jozsa(truth_table))
+
+    def _create_bernstein_vazirani_circuit(self) -> None:
+        hidden_string, accepted = QInputDialog.getText(
+            self, "Bernstein-Vazirani", "Hidden bitstring:", QLineEdit.EchoMode.Normal, "101"
+        )
+        if accepted:
+            self._generate_algorithm(lambda: bernstein_vazirani(hidden_string))
+
+    def _create_grover_circuit(self) -> None:
+        marked_text, accepted = QInputDialog.getText(
+            self,
+            "Grover search",
+            "Comma-separated marked bitstrings:",
+            QLineEdit.EchoMode.Normal,
+            "11",
+        )
+        if not accepted:
+            return
+        iteration_mode, accepted = QInputDialog.getItem(
+            self,
+            "Grover search",
+            "Iteration count:",
+            ("Automatic (recommended)", "Custom"),
+            0,
+            False,
+        )
+        if not accepted:
+            return
+        selected_iterations = None
+        if iteration_mode == "Custom":
+            selected_iterations, accepted = QInputDialog.getInt(
+                self, "Grover search", "Number of iterations:", 1, 0, 1000
+            )
+            if not accepted:
+                return
+        marked_states = tuple(state.strip() for state in marked_text.split(","))
+        self._generate_algorithm(lambda: grover(marked_states, selected_iterations))
+
+    def _create_quantum_teleportation_circuit(self) -> None:
+        theta, accepted = QInputDialog.getDouble(
+            self, "Quantum teleportation", "Input-state polar angle θ (radians):", pi / 2, 0, pi, 6
+        )
+        if not accepted:
+            return
+        phi, accepted = QInputDialog.getDouble(
+            self, "Quantum teleportation", "Input-state phase φ (radians):", pi / 3, -pi, pi, 6
+        )
+        if accepted:
+            self._generate_algorithm(lambda: quantum_teleportation(theta, phi))
+
+    def _generate_algorithm(self, build: Callable[[], GeneratedAlgorithm]) -> None:
+        try:
+            generated = build()
+        except ValueError as error:
+            QMessageBox.warning(self, "Generate algorithm circuit", str(error))
+            return
+        if not self._confirm_discard("opening an algorithm circuit"):
+            return
+        try:
+            opened = self.session.load(generated.circuit, choose_name=self._resolve_name_clash)
+        except ValueError as error:
+            QMessageBox.warning(self, "Generate algorithm circuit", str(error))
+            return
+        if not opened:
+            return
+
+        self._circuit_path = None
+        self._circuit_name = generated.name
+        self._show_editor_contents(int(generated.circuit.initial_bits, 2))
+        if generated.oracle_calls is None:
+            message = (
+                f"{generated.name}: coherently transfers the input state from q0 to q2. "
+                "Run to inspect probabilities."
+            )
+        else:
+            query_count = "oracle call" if generated.oracle_calls == 1 else "oracle calls"
+            if generated.name == "Grover":
+                expected = f"marked inputs: {', '.join(generated.expected_inputs or ())}"
+            elif generated.expected_inputs is None:
+                expected = "no promised result (function is neither constant nor balanced)"
+            else:
+                expected = f"expected input: {', '.join(generated.expected_inputs)}"
+            message = (
+                f"{generated.name}: {generated.oracle_calls} {query_count}; {expected}. "
+                "Run to inspect probabilities."
+            )
+        self.statusBar().showMessage(message)
+
+    def _show_editor_contents(self, initial_value: int) -> None:
+        """Show what the session now edits, a circuit or a gate: its register, heading, gates and buttons."""
+        with QSignalBlocker(self.qubit_count):
+            self.qubit_count.setValue(self.session.qubits)
+        with QSignalBlocker(self.initial_state), QSignalBlocker(self.initial_state.lineEdit()):
+            self.initial_state.set_qubit_count(self.session.qubits)
+            self.initial_state.setValue(initial_value)
+        # An open gate keeps its wire count, so every use of it still fits.
+        self.qubit_count.setEnabled(self.session.open_gate is None)
+        self.circuit_view.clear_wire_selection()
+        self._show_run_settings()
+        self.last_seed_label.clear()
+        self._show_title()
+        self._add_missing_gate_buttons()
+        self._update_gate_buttons()
+        self._refresh_circuit()
+        self._invalidate_results()
+
+    def _show_title(self) -> None:
+        """Name what is open in the heading, such as Circuit: test or Gate: Inner."""
+        if self.session.open_gate is None:
+            self.circuit_title.setText(f"Circuit: {self._circuit_name}")
+        else:
+            self.circuit_title.setText(f"Gate: {self.session.open_gate}")
+
+    def _resolve_name_clash(self, clash: NameClash) -> str | ClashChoice | None:
+        """Ask whether to use the local gate, rename the incoming one, or cancel the whole open."""
+        incoming = clash.incoming.gate_id
+        question = f"Use your {incoming}, or rename the incoming one?" if clash.can_use_local else "Rename it?"
+        box = QMessageBox(
+            QMessageBox.Icon.Question, "Gate name in use", f"{clash.problem} {question}",
+            QMessageBox.StandardButton.Cancel, self,
+        )
+        use_local = box.addButton("Use mine", QMessageBox.ButtonRole.AcceptRole) if clash.can_use_local else None
+        rename = box.addButton("Rename...", QMessageBox.ButtonRole.ActionRole)
+        box.exec()
+        if use_local is not None and box.clickedButton() == use_local:
+            return ClashChoice.USE_LOCAL
+        if box.clickedButton() != rename:
+            return None
+        name, accepted = QInputDialog.getText(
+            self, "Rename incoming gate", f"New name for the incoming {incoming}:",
+            QLineEdit.EchoMode.Normal, clash.suggestion,
+        )
+        return name.strip() if accepted else None
+
+    def _new_circuit(self) -> None:
+        if not self._confirm_discard("starting a new circuit"):
+            return
+        self.session.new_circuit()
+        self._circuit_path = None
+        self._circuit_name = "Untitled"
+        self._show_editor_contents(0)
+
+    def _choose_gate_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open gate", _existing_folder(self.saved_gates), "Gate files (*.json)"
+        )
+        if path:
+            self._open_gate_file(Path(path))
+
+    def _open_gate_file(self, path: Path) -> None:
+        """Add a gate file's gates to the palette, and open its gate from a circuit for editing if it has one.
+
+        Nothing changes until every name clash is settled and, when a gate will replace the open
+        document, the user agrees to leave it.
+        """
+        try:
+            definitions = load_gates(path)
+            gate_import = self.session.library.plan_import(definitions, self._resolve_name_clash)
+        except ValueError as error:
+            QMessageBox.warning(self, "Open gate", str(error))
+            return
+        if gate_import is None:
+            return
+
+        # The gate the user ended up with decides: Use mine can swap in a matrix or controlled gate.
+        editable = self.session.gates_to_edit(definitions, gate_import)
+        gate_id = editable[0] if editable else None
+        if len(editable) > 1:
+            gate_id, accepted = QInputDialog.getItem(self, "Open gate", "Gate to edit:", editable, 0, False)
+            if not accepted:
+                return
+        if gate_id is not None and not self._confirm_discard("opening a gate"):
+            return
+
+        self.session.apply_import(gate_import)
+        self.session.record_file(path, definitions)
+        self._add_missing_gate_buttons()
+        self._update_gate_buttons()
+        if gate_id is None:
+            QMessageBox.information(
+                self, "Open gate", "The file has no gate from a circuit to edit. Its gates are now in the palette."
+            )
+            return
+        self.session.edit_gate(gate_id)
+        # Saving writes back to this file, keeping every other gate in it.
+        self._open_gate_path = path
+        self._open_gate_file_gates = definitions
+        self._original_gate_name = next(
+            gate.gate_id for gate in outermost_gates(definitions) if gate_import.new_name(gate.gate_id) == gate_id
+        )
+        self._show_editor_contents(0)
+
+    def _save_open_gate(self, path: Path) -> bool:
+        """Write the edited gate back to the file it came from, then apply the edits everywhere it is used.
+
+        If the write fails, the edits stay pending so the user can save again.
+        """
+        gate_id = self.session.open_gate
+
+        def write(library: GateLibrary) -> tuple[GateDefinition, ...]:
+            previous = {gate.gate_id: gate for gate in self._open_gate_file_gates}
+            others = [gate.gate_id for gate in outermost_gates(self._open_gate_file_gates)
+                      if gate.gate_id != self._original_gate_name]
+            protected = GateLibrary(previous.values()).definitions_for(others)
+            protected_names = {gate.gate_id for gate in protected}
+            previous.pop(self._original_gate_name)
+            for gate in library.definitions_for([gate_id]):
+                if gate.gate_id in protected_names and gate != previous[gate.gate_id]:
+                    raise ValueError(f"Saving would change {gate.gate_id} used by another gate in this file.")
+                previous[gate.gate_id] = gate
+            definitions = GateLibrary(previous.values()).user_definitions
+            save_gates(path, definitions)
+            self._open_gate_path = path
+            self.session.record_file(self._open_gate_path, definitions)
+            self._open_gate_file_gates = definitions
+            self._original_gate_name = gate_id
+            return definitions
+
+        try:
+            self.session.save_gate(write)
+        except ValueError as error:
+            QMessageBox.warning(self, "Save gate", str(error))
+            return False
+        except OSError as error:
+            self._warn_gate_not_saved(gate_id, error)
+            return False
+        return True
+
+    def _save_gate_file(self, library: GateLibrary, gate_id: str) -> tuple[GateDefinition, ...] | None:
+        """Ask where to save a gate, then write it with every custom gate it uses.
+
+        Return the definitions written, or None if the user cancels or the write fails.
+        The file dialog asks before replacing an existing file.
+        """
+        try:
+            self.saved_gates.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            self._warn_gate_not_saved(gate_id, error)
+            return None
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save gate", str(self.saved_gates / f"{gate_id}.json"), "Gate files (*.json)"
+        )
+        if not path:
+            return None
+        try:
+            destination = Path(path)
+            written = export_gates(destination, library, [gate_id])
+            self.session.record_file(destination, written)
+            return written
+        except OSError as error:
+            self._warn_gate_not_saved(gate_id, error)
+            return None
+
+    def _save_new_gate(self, definition: GateDefinition) -> tuple[GateDefinition, ...] | None:
+        """Save a gate that a creation dialog is about to add, from a copy of the library that holds it."""
+        library = self.session.library.copy()
+        library.add(definition)
+        return self._save_gate_file(library, definition.gate_id)
+
+    def _save_gate_as(self, gate_id: str) -> None:
+        """Save any custom gate to a file the user picks. It counts as saved only once the file is written."""
+        self._save_gate_file(self.session.library, gate_id)
+
+    def _warn_gate_not_saved(self, gate_id: str, error: OSError) -> None:
+        QMessageBox.warning(self, "Save gate", f"Could not save {gate_id}: {error.strerror or error}.")
+
+    def _define_matrix_gate(self) -> None:
+        self._create_gate(MatrixGateDialog(self.session.library, self, self._save_new_gate))
+
+    def _define_controlled_gate(self) -> None:
+        self._create_gate(ControlledGateDialog(self.session.library, self, self._save_new_gate))
+
+    def _define_circuit_gate(self) -> None:
+        if not self.session.gates:
+            QMessageBox.warning(
+                self, "Define gate from circuit", "Place the gates for the new gate in the circuit first."
+            )
+            return
+        if self.session.qubits > MAX_CIRCUIT_GATE_WIRES:
+            QMessageBox.warning(
+                self, "Define gate from circuit",
+                f"A gate from a circuit acts on at most {MAX_CIRCUIT_GATE_WIRES} wires. Use fewer qubits.",
+            )
+            return
+        dialog = CircuitGateDialog(
+            self.session.library, self.session.gate_from_circuit, self.session.qubits, self, self._save_new_gate
+        )
+        self._create_gate(dialog)
+
+    def _create_gate(self, dialog: MatrixGateDialog | ControlledGateDialog | CircuitGateDialog) -> None:
+        """Add the gate a creation dialog defines. Create and save... has already written its file."""
+        if not dialog.exec():
+            return
+        self._add_definition(dialog.definition())
+
+    def _manage_gates(self) -> None:
+        dialog = GateManagerDialog(self.session, self, self._save_gate_as)
+        dialog.gate_deleted.connect(self._remove_gate_button)
+        dialog.exec()
+
+    def _remove_gate_button(self, gate_id: str) -> None:
+        button = self.gate_buttons.pop(gate_id)
+        self._gate_button_group.removeButton(button)
+        self._gate_button_layout.removeWidget(button)
+        button.hide()
+        button.deleteLater()
+        self._update_gate_buttons()
+        self._refresh_circuit()
+
+    def _add_definition(self, definition: GateDefinition) -> None:
+        self.session.add_gate(definition)
+        self._add_missing_gate_buttons()
+        self._update_gate_buttons()
+        if self.session.can_place(definition.gate_id):
+            self._select_gate(definition.gate_id)
+
+    def _select_gate(self, gate_id: str) -> None:
+        self.session.select_gate(gate_id)
+        self.gate_buttons[gate_id].setChecked(True)
+        self._refresh_circuit()
+
+    def _drop_gate(self, gate_id: str, step: int, wire: int) -> None:
+        button = self.gate_buttons.get(gate_id)
+        if button is None or not button.isEnabled():
+            return
+        if gate_id != self.session.selected_gate:
+            self._select_gate(gate_id)
+        self._place_gate(step, wire)
+
+    def _refresh_circuit(self) -> None:
+        session = self.session
+        self.circuit_view.render_circuit(
+            n_qubits=session.qubits,
+            gates=session.gates,
+            column_count=session.column_count,
+            pending_gate=session.pending_gate,
+        )
+        self.clear_button.setEnabled(bool(session.gates or session.pending_wires))
+        self.circuit_hint.setText(
+            "Drag a gate onto a wire and click its other wires in that column. Right-click a gate to remove it. "
+            "Double-click a rotation to change its angle. Click wire names to choose the wires to measure."
+        )
+
+    def _place_gate(self, step: int, wire: int) -> None:
+        placement = self.session.place(step, wire)
+        if placement is Placement.NEEDS_ANGLE:
+            angle = self._ask_angle(self.session.selected_gate)
+            if angle is not None:
+                placement = self.session.place(step, wire, angle)
+        self._refresh_circuit()
+        if placement is Placement.REPEATED_WIRE:
+            self.circuit_hint.setText("Choose a different wire.")
+        elif placement is Placement.BLOCKED:
+            self.circuit_hint.setText("A gate already crosses these wires.")
+        elif placement is Placement.PLACED:
+            self._invalidate_results()
+
+    def _edit_angle(self, step: int, wire: int) -> None:
+        """Ask for a new angle for the rotation placed on this cell. Other gates have no angle to edit."""
+        gate = self.session.gate_at(step, wire)
+        if gate is None or gate.angle is None:
+            return
+        angle = self._ask_angle(gate.name, gate.angle)
+        if angle is None or angle == gate.angle:
+            return
+        self.session.set_angle(step, wire, angle)
+        self._refresh_circuit()
+        self._invalidate_results()
+
+    def _ask_angle(self, gate_id: str, angle: float | None = None) -> float | None:
+        """Ask for a rotation angle, starting from angle, until the answer can be read. Return None if the user cancels."""
+        title = f"{self.session.library.spec(gate_id).label} angle"
+        text = "pi/2" if angle is None else _angle_text(angle)
+        while True:
+            text, accepted = QInputDialog.getText(
+                self, title, "Angle in radians, such as pi/2, -pi/4 or 0.5:", QLineEdit.EchoMode.Normal, text,
+            )
+            if not accepted:
+                return None
+            try:
+                return parse_angle(text)
+            except ValueError as error:
+                QMessageBox.warning(self, title, str(error))
+
+    def _remove_gate(self, step: int, wire: int) -> None:
+        removed = self.session.remove_at(step, wire)
+        self._refresh_circuit()
+        if removed:
+            self._invalidate_results()
+
+    def _clear_circuit(self) -> None:
+        self.session.clear()
+        self._refresh_circuit()
+        self._invalidate_results()
+
+    def _show_circuit_name(self, name: str) -> None:
+        self._circuit_name = name
+        self._show_title()
+
+    def _invalidate_results(self, *, keep_display: bool = False) -> None:
+        if self.debug_session is not None:
+            self.debug_session = None
+            self.circuit_view.highlight_column(None)
+            keep_display = False
+        if self._debug_matrix is not None:
+            self._debug_matrix.close()
+            self._debug_matrix.deleteLater()
+            self._debug_matrix = None
+        self.back_button.setEnabled(False)
+        self.next_button.setEnabled(False)
+        self.session.invalidate_result()
+        self.measure_button.setEnabled(False)
+        self._show_measure_target()
+        if keep_display and self.results_table.rowCount():
+            summary = self.result_summary.text()
+            if not summary.startswith("Last run"):
+                self.result_summary.setText(f"Last run - {summary}")
+            self._update_run_availability()
+            return
+        self.matrix_button.setEnabled(False)
+        self.circuit_view.set_wire_results(())
+        self.circuit_view.set_initial_state("")
+        self.circuit_view.set_noise_flips(())
+        self.results_table.setRowCount(0)
+        self.bloch_sphere.set_state(None)
+        self.last_seed_label.clear()
+        self.result_source.clear()
+        self._update_run_availability()
+
+    def _update_run_availability(self) -> None:
+        """Enable Run when the selected simulator can run the settings, and only the actions it supports."""
+        valid_basis = self.initial_state.hasAcceptableInput()
+        simulator = self.session.simulator
+        check = check_run(simulator, self.session.run_settings, self.debug_mode.isChecked())
+        self.simulator_message.setText(check.message)
+        self.run_button.setEnabled(valid_basis and check.can_run)
+        self.run_button.setToolTip("" if check.can_run else check.message)
+        debug_note = simulator.unsupported_note(Action.DEBUG)
+        self.start_debug_action.setEnabled(valid_basis and debug_note is None)
+        self.start_debug_action.setToolTip(debug_note or "")
+        shots_note = simulator.unsupported_note(Action.SHOTS)
+        self.shot_plots_button.setEnabled(valid_basis and shots_note is None)
+        self.shot_plots_button.setToolTip(shots_note or "")
+        if self.session.result is not None or self.results_table.rowCount():
+            return
+        if valid_basis:
+            self.result_summary.setText("Run the circuit to see results.")
+        else:
+            count = self.qubit_count.value()
+            self.result_summary.setText(f"Enter {count} {'bit' if count == 1 else 'bits'} (0 or 1).")
+
+    def _run(self) -> None:
+        if self._run_steps is not None or not self.initial_state.hasAcceptableInput():
+            return
+        if not check_run(self.session.simulator, self.session.run_settings, self.debug_mode.isChecked()).can_run:
+            return
+        # A gate still waiting for wires is not part of the circuit, so drop it.
+        if self.session.pending_wires:
+            self.session.reset_placement()
+            self._refresh_circuit()
+        # The display stays as Last run, so a run that fails still shows the previous result.
+        self._invalidate_results(keep_display=True)
+        initial_bits = self.initial_state.text()
+        if self.debug_mode.isChecked():
+            self._run_steps = self._start_debug(initial_bits)
+            self._show_loading()
+            return
+        simulator = self.session.simulator
+        name = self.session.open_gate or self._circuit_name
+        try:
+            # The session fixes the circuit, simulator, settings and run ID now, as Run is pressed.
+            run = self.session.run_steps(initial_bits, name)
+        except ValueError as error:
+            self._show_run_failure(error)
+            return
+        self._run_steps = self._simulate(run, initial_bits)
+        self._show_loading(_LOADING_MESSAGE if simulator is QUIKQUAK else f"Running {simulator.name}...")
+
+    def _show_loading(self, message: str = _LOADING_MESSAGE) -> None:
+        self.loading_message.setText(message)
+        self.pages.setCurrentWidget(self.loading_screen)
+        self.menuBar().setEnabled(False)
+        self._run_timer.start(1)
+
+    def _change_debug_mode(self, enabled: bool):
+        self.back_button.setVisible(enabled)
+        self.next_button.setVisible(enabled)
+        self._invalidate_results()
+
+    def _open_debugger(self):
+        try:
+            circuit = self.session.circuit(self.initial_state.text())
+            session = DebugSession(circuit, self.session.run_settings)
+        except ValueError as error:
+            QMessageBox.warning(self, "Start debugger", str(error))
+            return
+        dialog = DebugDialog(session, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _start_debug(self, initial_bits: str) -> Iterator[None]:
+        circuit = self.session.circuit(initial_bits)
+        self.debug_session = DebugSession(circuit, self.session.run_settings)
+        self.circuit_view.set_initial_state(initial_bits)
+        drawn_seed = self.session.run_settings.seed is None
+        self.last_seed_label.setText(str(self.debug_session.settings.seed) if drawn_seed else "")
+        self.result_source.setText(f"from {QUIKQUAK.name}")
+        yield from self._show_debug_step(0)
+
+    def _step_debug(self, direction: int):
+        if self._run_steps is not None or self.debug_session is None:
+            return
+        self._run_steps = self._show_debug_step(self.debug_session.step + direction)
+        self._advance_run()
+        if self._run_steps is not None:
+            self._show_loading()
+
+    def _show_debug_step(self, step: int) -> Iterator[None]:
+        debug = self.debug_session
+        yield from debug.seek(step)
+        self.circuit_view.highlight_column(debug.current_column)
+        self.circuit_view.set_noise_flips(debug.noise_flips)
+        records = debug.measurements.get(step)
+        last = records[-1] if records else None
+        yield from self._display_results(debug.state, last)
+        total = len(debug.columns)
+        operation = f"Column {debug.current_column + 1}" if step else "Initial state"
+        detail = self.result_summary.text()
+        if last is not None:
+            outcome = describe_outcome(last.wires, last.bits, last.basis, debug.state.n_qubits)
+            detail = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[last.basis]}"
+        self.result_summary.setText(f"Step {step} of {total} - {operation} - {detail}")
+        self.back_button.setEnabled(step > 0)
+        self.next_button.setEnabled(step < total)
+        self.matrix_button.setEnabled(True)
+        self.measure_button.setEnabled(True)
+        if self._debug_matrix is not None and self._debug_matrix.isVisible():
+            self._debug_matrix.set_state(debug.state)
+
+    def _advance_run(self) -> None:
+        if self._run_steps is None:
+            return
+        # Return to Qt between batches so loading, resizing and closing stay responsive.
+        deadline = perf_counter() + 0.008
+        try:
+            while perf_counter() < deadline:
+                next(self._run_steps)
+        except StopIteration:
+            self._finish_run()
+        except Exception as error:
+            self._finish_run()
+            self._show_run_failure(error)
+
+    def _show_run_failure(self, error: Exception) -> None:
+        """Say what failed and what to try. The previous result, its source and the history stay."""
+        self._invalidate_results(keep_display=True)
+        simulator = self.session.simulator
+        message = f"{simulator.name} run failed: {str(error).rstrip('.')}."
+        if simulator is not QUIKQUAK and not isinstance(error, ValueError):
+            message += f" Run again, or select {QUIKQUAK.name}."
+        if self.results_table.rowCount():
+            message = f"Last run shown. {message}"
+        self.result_summary.setText(message)
+
+    def _finish_run(self) -> None:
+        self._run_timer.stop()
+        self._run_steps = None
+        self.pages.setCurrentIndex(0)
+        self.menuBar().setEnabled(True)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._confirm_discard("closing") or not self._confirm_losing_gates():
+            event.ignore()
+            return
+        if self._run_steps is not None:
+            self._finish_run()
+            self._invalidate_results()
+        super().closeEvent(event)
+
+    def _confirm_losing_gates(self) -> bool:
+        """Custom gates are not saved automatically, so ask before closing loses one. Return whether to close."""
+        if not self.session.unsaved_gates:
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved gates",
+            "Some custom gates aren't saved. Close without them?",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer == QMessageBox.StandardButton.Discard
+
+    def _simulate(self, run: Iterator[None], initial_bits: str) -> Iterator[None]:
+        yield from run
+        snapshot = self.session.results.current
+        self.circuit_view.set_initial_state(initial_bits)
+        self.circuit_view.set_noise_flips(self.session.noise_flips)
+        yield from self._display_results(self.session.result)
+        self.result_source.setText(f"from {snapshot.simulator.name}")
+        seed = snapshot.settings.seed
+        drawn_seed = self.session.run_settings.seed is None and seed is not None
+        self.last_seed_label.setText(str(seed) if drawn_seed else "")
+        self.measure_button.setEnabled(self._measure_note() is None)
+        self._show_measure_target()
+        self.matrix_button.setEnabled(True)
+
+    def _view_matrix(self) -> None:
+        try:
+            if self.debug_session is not None:
+                if self._debug_matrix is None:
+                    self._debug_matrix = MatrixViewer(self.debug_session.state, self)
+                else:
+                    self._debug_matrix.set_state(self.debug_session.state)
+                self._debug_matrix.show()
+                self._debug_matrix.raise_()
+                return
+            dialog = MatrixViewer(self.session.results.current.state, self)
+        except ValueError as error:
+            prefix = "Last run - " if self.session.result is None else ""
+            self.result_summary.setText(f"{prefix}{error}")
+            return
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _compare_states(self) -> None:
+        """Compare two results. While the editor has unrun changes, the current result is labelled Last run."""
+        dialog = CompareStatesDialog(
+            self.session.results, self.session.result is None, _existing_folder(self.saved_circuits), self
+        )
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _display_results(self, state: SimulatedState, measurement: RecordedMeasurement | None = None) -> Iterator[None]:
+        self.bloch_sphere.set_state(state)
+        is_density = isinstance(state, DensityMatrixState)
+        self.circuit_view.set_wire_results(wire_result_labels(state), measurement)
+        yield from self.results_table.show_state(state)
+        outcome_count = self.results_table.rowCount()
+        label = "outcome" if outcome_count == 1 else "outcomes"
+        summary = f"{outcome_count} nonzero {label}"
+        noisy = self.session.run_settings.p > 0
+        if noisy and is_density:
+            summary += ", exact average over noise"
+        elif noisy:
+            source = self.debug_session or self.session
+            flip_count = sum(len(drawn) for _, flips in source.noise_flips for drawn in flips.values())
+            summary += f", {flip_count} {'flip' if flip_count == 1 else 'flips'}"
+        self.result_summary.setText(summary)
+
+    def _show_shot_plots(self) -> None:
+        circuit = self.session.circuit(self.initial_state.text())
+        dialog = ShotPlotsDialog(circuit, self.session.run_settings, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _show_measure_target(self) -> None:
+        """Name the selected wires on Measure, top to bottom, or count them when the names do not fit."""
+        wires = self.circuit_view.selected_wires
+        names = ", ".join(f"q{wire}" for wire in wires)
+        if len(wires) > 1:
+            short = f"{len(wires)} wires"
+            full = names if len(wires) <= MAX_NAMED_WIRES else short
+        else:
+            full = short = names or "all"
+        self.measure_button.set_captions(f"&Measure {full}", f"&Measure {short}")
+        selection = f"Measures {names}. " if wires else ""
+        target = f"{selection}Click wire names on the circuit to choose the wires to measure."
+        self.measure_button.setToolTip(self._measure_note() or target)
+
+    def _measure_note(self) -> str | None:
+        """Why the current result cannot be measured, or None if it can or there is none."""
+        if self.debug_session is not None or self.session.result is None:
+            return None
+        return self.session.results.current.simulator.unsupported_note(Action.MEASURE)
+
+    def _measure(self) -> None:
+        if self._run_steps is not None:
+            return
+        basis = self.session.run_settings.basis
+        wires = self.circuit_view.selected_wires
+        if self.debug_session is not None:
+            self.debug_session.measure(wires, basis)
+            self._run_steps = self._show_debug_step(self.debug_session.step)
+        elif self.session.result is not None:
+            bits = self.session.measure(wires, basis)
+            outcome = describe_outcome(wires, bits, basis, self.session.result.n_qubits)
+            message = f"Measured {outcome} in the {_BASIS_DESCRIPTIONS[basis]}"
+            self._run_steps = self._show_measurement(message)
+        else:
+            return
+        self._advance_run()
+        if self._run_steps is not None:
+            self._show_loading()
+
+    def _show_measurement(self, message):
+        yield from self._display_results(self.session.result, self.session.results.current.measurements[-1])
+        self.result_summary.setText(message)
+
+
+def main() -> int:
+    if sys.platform == "win32":
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("QuikQuak.Simulator")
+    app = QApplication(sys.argv)
+    app.setApplicationName(_APP_NAME)
+    app.setWindowIcon(QIcon(str(_DUCK_PATH)))
+    # TODO Check whether the system is in dark mode and use that instead of forcing light mode. Or put a toggle, or choose another scheme
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    font = app.font()
+    font.setPointSize(10)
+    if sys.platform == "win32":
+        font.setFamily("Segoe UI")
+    app.setFont(font)
+    window = SimulatorWindow()
+    window.show()
+    return app.exec()
