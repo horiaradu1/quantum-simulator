@@ -534,6 +534,8 @@ The quantum engine is independent of the GUI.
 
 ### Documentation
 
+The demo Jupyter notebooks in `docs/` include the [main demo](docs/demo.ipynb), [Grover’s search circuit](docs/demo_grover.ipynb) and a [Bell circuit](docs/demo_test.ipynb).
+
 | Path | Description |
 |---|---|
 | `docs/assignment/` | Original project assignment |
