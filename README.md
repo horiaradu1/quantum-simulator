@@ -5,6 +5,25 @@ A quantum circuit simulator developed as a team project for the Introduction to 
 - [Assignment PDF](docs/assignment/IQC_QuantumSimulatorTasks.pdf)
 - [Known issues](docs/known-issues.md)
 
+## Features
+
+- Build circuits by dragging gates onto wires in the [interactive desktop GUI](#circuit-editor).
+- Toggle **Settings > Dark mode** to switch between light and dark themes.
+- Define [custom gates](#custom-gates) from matrices or circuits.
+- [Simulate and measure qubits](#simulation-and-measurement) or [compare backends](#simulation-backends).
+- [Inspect states and plot shot results](#state-visualization-and-analysis).
+- [Debug circuits](#circuit-debugger) one column at a time.
+- [Model noise and reconstruct states](#quantum-noise).
+- [Test error correction](#error-correction) in Python.
+- Generate [built-in algorithms](#quantum-algorithms) or open [Amazon Braket algorithms](#amazon-braket-algorithms).
+- [Save and share circuits](#import-and-export) or [export Python code for quantum SDKs](#export-python-code).
+- [Export circuit diagrams as PNG and simulation results as CSV](#import-and-export).
+- Run on [IBM Quantum](#ibm-quantum-hardware) or [Amazon Braket](#amazon-braket-hardware) devices.
+- [Build and explain circuits with Ollama](#local-ai-assistant).
+- [Inspect the application log](#logging).
+- Automate simulations with the [Python API](#python-api) or [HTTP server](#http-server).
+- [Run the test suites](#tests) and review circuit images alongside expected and actual results.
+
 ## Setup
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). No separate Python installation is required.
@@ -35,7 +54,6 @@ Simulation limits can be configured in [quikquak.toml](quikquak.toml). Restart t
 - Place multi-qubit gates by selecting their wires in order, controls first.
 - Configure Rx, Ry and Rz angles in radians, e.g. `pi/2`. Double-click to edit.
 - Use **Superposition...** to initialize qubits in custom superposition states.
-- Switch between light and dark mode under **Settings**.
 
 ### Simulation and measurement
 
@@ -65,8 +83,8 @@ Each additional qubit doubles state-vector storage and quadruples density-matrix
 | Cirq | Ideal state vector |
 | PennyLane | Ideal state vector |
 | Amazon Braket | Ideal state vector |
-| TKET | Work in progress |
-| Q# | Work in progress |
+| TKET | Ideal state vector, up to 11 qubits |
+| Q# | Ideal state vector |
 
 Select a simulator beside **Run**.
 
@@ -77,7 +95,7 @@ See [density-matrix comparison](docs/known-issues.md#backend-comparison-in-densi
 ### State visualization and analysis
 
 - **Outcomes:** Inspect amplitudes, phases and probabilities.
-- **Density matrix:** Inspect populations and coherences.
+- **Density matrix:** Select wires to inspect their reduced density matrix and purity.
 - **Bloch sphere:** Visualize individual qubit states.
 - **Compare states...:** Calculate fidelity between current, previous or imported states.
 - **Simulation plots...:** Compare shot frequencies with exact probabilities when available. Run up to 1,000,000 shots.
@@ -90,7 +108,7 @@ See [density-matrix comparison](docs/known-issues.md#backend-comparison-in-densi
 - **Apply noise to idle qubits:** Include qubits not acted on by the gate.
 - **Noise channels...:** Configure noise for specific gates, columns or wires in QuikQuak's density-matrix mode.
 - **Decoherence time...:** Estimate T1 and T2 under amplitude damping and perform one- or two-qubit state tomography.
-- **Tomography...:** Rebuild one or two qubits of the last run or an example state, compare with the exact state and plot a shot sweep.
+- **Tomography...:** Reconstruct one or two qubits from repeated measurements. Compare fidelity, trace distance and Frobenius distance with the exact state. Plot a shot sweep to see how accuracy changes.
 
 Supported configurable noise channels:
 
@@ -104,10 +122,24 @@ Supported configurable noise channels:
 
 State-vector simulation produces individual stochastic noise trajectories. Density-matrix simulation calculates the exact ensemble evolution.
 
+### Error correction
+
+Compare protected and unprotected quantum memory with the three-qubit bit-flip and phase-flip codes:
+
+```python
+from quantum_simulator.quantum import bit_flip_code, phase_flip_code
+
+for code in (bit_flip_code, phase_flip_code):
+    result = code.memory_experiment(p=0.1, amplitudes=(0.6, 0.8), rounds=2)
+    print(code.__name__, result.unprotected, result.protected)
+```
+
+Each result gives the fidelity after the requested number of noisy rounds.
+
 ### Custom gates
 
-- Create gates from unitary matrices or existing circuits.
-- Add controls to existing gates.
+- Use **Gates > New matrix gate** to enter a unitary matrix, or **Define gate from circuit** to reuse the current circuit.
+- Choose **Gates > New controlled gate** and select a base gate. Place the control first, then the target wires. They can be nonadjacent.
 - Import, export and manage custom gates.
 - Use **Visualize gate** to inspect the internal structure of custom gates.
 
@@ -131,7 +163,18 @@ Open example circuits from **File > Examples**.
 - Bell states
 - Superdense coding
 - Quantum teleportation
-- [Amazon Braket Algorithm Library](https://github.com/amazon-braket/amazon-braket-algorithm-library) (Apache-2.0)
+
+### Amazon Braket algorithms
+
+Choose **File > Examples > Amazon Braket**, select an algorithm and set its inputs. Click **Open in editor** to edit, simulate or export the generated circuit. Each dialog links to the source and notebook in the [Amazon Braket Algorithm Library](https://github.com/amazon-braket/amazon-braket-algorithm-library) (Apache-2.0).
+
+| Group | Available circuits |
+|---|---|
+| Search and oracles | Bernstein-Vazirani, Deutsch-Jozsa, Grover, Simon |
+| Transforms and estimation | Quantum Fourier transform and its inverse, phase estimation, quantum counting |
+| Arithmetic and linear systems | Shor factoring for 15, HHL |
+| Physics experiments | Bell inequality, CHSH inequality, Rabi oscillations, quantum walk |
+| Variational circuits | QAOA, quantum circuit Born machine, VQE ansatz |
 
 ### Algorithm experiments
 
@@ -157,10 +200,19 @@ For Deutsch-Jozsa and Bernstein-Vazirani, read the input register separately fro
 | OpenQASM 3 | Yes | Yes |
 | Python (selected SDK) | No | Yes |
 | Circuit PNG | No | Yes |
+| Outcomes CSV | No | Yes |
 
 Circuit files include their custom gates and simulation settings.
 
-Use the **File**, **Gates** and **Integration** menus to access the corresponding import and export options.
+- Use **File > Save As** or **Open circuit** for circuit JSON. Use **Gates > Manage gates** for custom gates.
+- Choose **Integration > Import OpenQASM 3** or **Export OpenQASM 3** to exchange circuits.
+- Select **File > Export circuit as PNG** for a diagram. After a run, select **Export CSV** for the outcome table.
+
+### Export Python code
+
+- Choose **Integration > Export Python**, select a library and save the generated `.py` file.
+- Targets include Qiskit, Cirq, PennyLane, Amazon Braket, TKET and Q#.
+- For Qiskit Aer or IBM hardware, use **Run on Real Quantum Devices > Export Python (Qiskit Aer / IBM)**.
 
 ### Logging
 
@@ -177,10 +229,11 @@ Logs can be filtered, cleared or exported.
 
 Open **Debug > Start debugger** for a separate debugger window, or enable **Debug Mode** before running the circuit.
 
-- Step forward and backward through circuit columns.
+- In **Debug Mode**, select **QuikQuak**, click **Run**, then use **Back** and **Next** to step through occupied columns.
+- In the separate debugger, select a column in the timeline or click **Restart** to return to the initial state.
 - Inspect intermediate amplitudes, probabilities and density matrices.
 - Visualize individual qubit states using the Bloch sphere.
-- Measure selected qubits at intermediate steps.
+- In **Debug Mode**, measure selected qubits at an intermediate step. The debugger records the measurement and replays it when you revisit that step.
 - Reproduce noise and measurement outcomes using a seed.
 
 The debugger currently steps through occupied columns rather than individual gates.
@@ -229,7 +282,7 @@ For example:
 ollama pull qwen2.5:7b
 ```
 
-Open **AI > Local assistant (Ollama)...**.
+Open **AI Assistant > Local assistant (Ollama)...**.
 
 - **Build circuit:** Generate a quantum circuit from a description.
 - **Open last proposal in editor:** Load the generated circuit.
@@ -387,7 +440,7 @@ uv run --locked python -X utf8 tests/run_tests.py
 
 Results are displayed in the terminal and saved to the [test report](tests/test_results.md).
 
-The report includes test results, circuit details, expected and received values where recorded, and tracebacks for failures.
+Expand a circuit test in the report to see its diagram and recorded results. For example, the [Bell state test](tests/test_results.md#test_results_for_bell_state) shows the circuit and compares expected and actual amplitudes. Failed tests include tracebacks.
 
 ### Test suites
 
